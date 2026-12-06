@@ -99,8 +99,11 @@ jobs:
           command -v /usr/bin/time >/dev/null || sudo apt-get install -y -q time
           args=(--date "$RUN_DATE")
           if [ "$BACKTEST" = "true" ]; then
+            # The backtest reads the same earlier days as a live run (hysteresis, rain rule, audit history), so copy
+            # every pulled day and the cache, but not the day itself.
             mkdir -p data/live_backtest
-            cp -r data/live/cache data/live_backtest/cache
+            cp -r data/live/. data/live_backtest/
+            rm -rf "data/live_backtest/$RUN_DATE"
             python - <<'PY'
           import yaml
           cfg = yaml.safe_load(open("configs/live_run.yaml", encoding="utf-8"))

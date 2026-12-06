@@ -1,0 +1,9 @@
+# The freeze records of the live models (data/processed/hazard/model_*_live/FROZEN.json) hold sha256 digests of these
+# files as checked out on Windows, with CRLF line endings. Check them out with CRLF everywhere so the freeze check
+# passes on Linux runners too.
+configs/hazard_v3.yaml eol=crlf
+configs/hazard_model_v4_live.yaml eol=crlf
+configs/hazard_model_v4_static_live.yaml eol=crlf
+reports/phase6_v3_cv_report.json eol=crlf
+reports/phase7_static_susceptibility.json eol=crlf
+reports/phase8_leads_v5_heldout.json eol=crlf
