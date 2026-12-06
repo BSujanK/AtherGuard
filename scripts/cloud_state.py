@@ -1,7 +1,8 @@
 """Keeps the daily live run's data state in a private Hugging Face dataset, so the run can happen on a GitHub Actions runner.
 
     python scripts/cloud_state.py pull --date YYYY-MM-DD      dataset -> working tree, before the run
-    python scripts/cloud_state.py push --date YYYY-MM-DD      files the run created or changed -> dataset, one commit
+    python scripts/cloud_state.py push --date YYYY-MM-DD [--scratch NAME]
+                                                              files the run created or changed -> dataset, one commit
     python scripts/cloud_state.py seed --date YYYY-MM-DD      the whole state set of the working tree -> dataset (first time)
     python scripts/cloud_state.py squash                      squash the dataset history (the year files are rewritten daily)
     python scripts/cloud_state.py pull-live [--since YYYY-MM-DD] [--live-dir DIR]
@@ -110,8 +111,8 @@ def changed_files(root: Path, patterns: list[str], pulled: dict[str, str]) -> li
     return [path for path in local_files(root, patterns) if pulled.get(path) != sha256_of(root / path)]
 
 
-def run_status(root: Path, day: date) -> str:
-    summary = root / LIVE_DIR / day.isoformat() / "run.json"
+def run_status(root: Path, day: date, live_dir: str = LIVE_DIR) -> str:
+    summary = root / live_dir / day.isoformat() / "run.json"
     if not summary.is_file():
         return "no run.json"
     record = json.loads(summary.read_text(encoding="utf-8"))
@@ -143,15 +144,19 @@ def pull(root: Path, day: date) -> int:
     return 0
 
 
-def push(root: Path, day: date) -> int:
+def push(root: Path, day: date, scratch: str | None = None) -> int:
+    """Upload what the run of `day` created or changed. A backtest writes to `data/<scratch>` and `reports/<scratch>`
+    instead of the live directories (a configuration override); those are uploaded too and its status is read there."""
     token, repo = settings()
     record = root / PULLED_RECORD
     pulled = json.loads(record.read_text(encoding="utf-8")) if record.is_file() else {}
-    files = changed_files(root, state_patterns(day), pulled)
+    patterns = state_patterns(day) + ([f"data/{scratch}/*", f"reports/{scratch}/*"] if scratch else [])
+    files = changed_files(root, patterns, pulled)
     if not files:
         print(f"nothing to push for {day}")
         return 0
-    commit(HfApi(), repo, token, root, files, f"{day}: {run_status(root, day)}")
+    status = run_status(root, day, f"data/{scratch}" if scratch else LIVE_DIR)
+    commit(HfApi(), repo, token, root, files, f"{day}: {'backtest, ' if scratch else ''}{status}")
     print(f"pushed {len(files)} files for {day}")
     return 0
 
@@ -214,6 +219,8 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
         command = sub.add_parser(name)
         command.add_argument("--date", type=date.fromisoformat, required=True, help="the IST date of the run, YYYY-MM-DD")
         command.add_argument("--root", type=Path, default=REPO_ROOT, help="the working tree (default: this repository)")
+        if name == "push":
+            command.add_argument("--scratch", help="folder name under data/ and reports/ that a backtest wrote to")
     sub.add_parser("squash")
     live = sub.add_parser("pull-live")
     live.add_argument("--since", type=date.fromisoformat, default=None, help="only days after this one, YYYY-MM-DD")
@@ -228,7 +235,9 @@ def main(argv: list[str] | None = None) -> int:
             return squash()
         if args.command == "pull-live":
             return pull_live(args.live_dir, args.since)
-        return {"pull": pull, "push": push, "seed": seed}[args.command](args.root, args.date)
+        if args.command == "push":
+            return push(args.root, args.date, args.scratch)
+        return {"pull": pull, "seed": seed}[args.command](args.root, args.date)
     except Exception as exc:
         # The text of a Hub error names the repository: the log of a public repository must not.
         status = getattr(getattr(exc, "response", None), "status_code", None)

@@ -1,0 +1,168 @@
+name: live-daily
+
+# The daily live run (python -m aetherguard.live run) on a GitHub runner, 11:00 IST, with its data state in a private
+# Hugging Face dataset (scripts/cloud_state.py; docs/superpowers/specs/2026-12-06-aetherguard-cloud-daily-run.md).
+# The run is idempotent: a complete day is skipped, a day flagged retry_recommended is recomputed, so the three later
+# schedules are retries. The log of a public repository is public: nothing here prints data rows or secrets.
+
+on:
+  schedule:
+    - cron: "30 5 * * *"
+    - cron: "0 6 * * *"
+    - cron: "30 6 * * *"
+    - cron: "0 7 * * *"
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "IST date to run, YYYY-MM-DD (default: today)"
+        required: false
+        type: string
+      backtest:
+        description: "Backtest: only inputs issued before the data cut-off of the date; writes to scratch folders"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: live-daily
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+env:
+  HF_HUB_DISABLE_PROGRESS_BARS: "1"
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Keep this workflow enabled
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api -X PUT repos/${{ github.repository }}/actions/workflows/live-daily.yml/enable
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - run: python -m pip install -e ".[live,cloud]"
+
+      - name: Resolve the run date
+        id: when
+        env:
+          INPUT_DATE: ${{ inputs.date }}
+          INPUT_BACKTEST: ${{ inputs.backtest }}
+        run: |
+          date="${INPUT_DATE:-$(TZ=Asia/Kolkata date +%F)}"
+          if ! [[ "$date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || ! date -d "$date" >/dev/null 2>&1; then
+            echo "::error::date must be YYYY-MM-DD"
+            exit 1
+          fi
+          echo "date=$date" >> "$GITHUB_OUTPUT"
+          echo "backtest=$([ "$INPUT_BACKTEST" = "true" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "first_of_month=$([ "${date:8:2}" = "01" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Earthdata login
+        env:
+          EARTHDATA_USERNAME: ${{ secrets.EARTHDATA_USERNAME }}
+          EARTHDATA_PASSWORD: ${{ secrets.EARTHDATA_PASSWORD }}
+        run: |
+          umask 077
+          printf 'machine urs.earthdata.nasa.gov login %s password %s\n' "$EARTHDATA_USERNAME" "$EARTHDATA_PASSWORD" > ~/.netrc
+          chmod 600 ~/.netrc
+
+      - name: Pull the state
+        id: pull
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          AETHERGUARD_STATE_REPO: ${{ vars.AETHERGUARD_STATE_REPO }}
+          RUN_DATE: ${{ steps.when.outputs.date }}
+        run: python scripts/cloud_state.py pull --date "$RUN_DATE"
+
+      - name: Run
+        id: run
+        env:
+          RUN_DATE: ${{ steps.when.outputs.date }}
+          BACKTEST: ${{ steps.when.outputs.backtest }}
+        run: |
+          command -v /usr/bin/time >/dev/null || sudo apt-get install -y -q time
+          args=(--date "$RUN_DATE")
+          if [ "$BACKTEST" = "true" ]; then
+            mkdir -p data/live_backtest
+            cp -r data/live/cache data/live_backtest/cache
+            python - <<'PY'
+          import yaml
+          cfg = yaml.safe_load(open("configs/live_run.yaml", encoding="utf-8"))
+          cfg.update(live_dir="data/live_backtest", report_dir="reports/live_backtest",
+                     replay_dir="data/processed/alerts/replay_backtest")
+          yaml.safe_dump(cfg, open("configs/live_run_backtest.yaml", "w", encoding="utf-8"), sort_keys=False)
+          PY
+            args+=(--backtest --config configs/live_run_backtest.yaml)
+          fi
+          set +e
+          /usr/bin/time -v -o "$RUNNER_TEMP/time.txt" python -m aetherguard.live run "${args[@]}"
+          code=$?
+          set -e
+          cat "$RUNNER_TEMP/time.txt"
+          echo "peak_kb=$(awk '/Maximum resident set size/ {print $NF}' "$RUNNER_TEMP/time.txt")" >> "$GITHUB_OUTPUT"
+          if [ "$code" -eq 3 ]; then
+            echo "::warning::published with retry_recommended: the rain of the IMD day could not be assembled; a later schedule recomputes it"
+          elif [ "$code" -ne 0 ]; then
+            exit "$code"
+          fi
+
+      - name: Push the state
+        id: push
+        if: always() && steps.pull.outcome == 'success'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          AETHERGUARD_STATE_REPO: ${{ vars.AETHERGUARD_STATE_REPO }}
+          RUN_DATE: ${{ steps.when.outputs.date }}
+          BACKTEST: ${{ steps.when.outputs.backtest }}
+        run: |
+          scratch=()
+          [ "$BACKTEST" = "true" ] && scratch=(--scratch live_backtest)
+          python scripts/cloud_state.py push --date "$RUN_DATE" "${scratch[@]}"
+
+      - name: Summary
+        if: always() && steps.when.outcome == 'success'
+        env:
+          RUN_DATE: ${{ steps.when.outputs.date }}
+          BACKTEST: ${{ steps.when.outputs.backtest }}
+          PEAK_KB: ${{ steps.run.outputs.peak_kb }}
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os
+          from pathlib import Path
+          day, backtest = os.environ["RUN_DATE"], os.environ["BACKTEST"] == "true"
+          path = Path("data/live_backtest" if backtest else "data/live") / day / "run.json"
+          print(f"## Live run {day}" + (" (backtest)" if backtest else ""))
+          if not path.is_file():
+              print("The run wrote no run.json: it did not finish.")
+          else:
+              run = json.loads(path.read_text(encoding="utf-8"))
+              levels = run["leads"]["0"]["levels"]
+              print(f"- status: {run['status']}" + (", retry recommended" if run["retry_recommended"] else ""))
+              print(f"- failed sources: {', '.join(run['failed_sources']) or 'none'}")
+              print(f"- late sources: {', '.join(run['late_sources']) or 'none'}")
+              print(f"- audit violations: {run['audit']['total_violations']}")
+              print("- lead 0 levels: " + ", ".join(f"{name} {count}" for name, count in levels.items()))
+              print(f"- run time: {run['seconds']} s")
+          if os.environ["PEAK_KB"]:
+              print(f"- peak memory: {int(os.environ['PEAK_KB']) / 1024:.0f} MiB")
+          PY
+
+      - name: Squash the dataset history
+        if: always() && github.event_name == 'schedule' && steps.when.outputs.first_of_month == 'true' && steps.push.outcome == 'success'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          AETHERGUARD_STATE_REPO: ${{ vars.AETHERGUARD_STATE_REPO }}
+        run: python scripts/cloud_state.py squash

@@ -114,6 +114,17 @@ def test_push_uploads_only_the_new_and_changed_files_under_the_patterns(hub, tmp
     assert hub["commits"][0]["message"] == "2026-12-05: complete, retry recommended"
 
 
+def test_push_of_a_backtest_uploads_its_scratch_folders_and_reads_the_status_there(hub, tmp_path):
+    write(tmp_path, "data/live_backtest/2026-12-05/run.json", json.dumps({"status": "complete"}).encode())
+    write(tmp_path, "reports/live_backtest/audit/2026-12-05.json")
+    write(tmp_path, "data/live_other/2026-12-05/run.json")
+    argv = ["push", "--date", DAY.isoformat(), "--root", str(tmp_path), "--scratch", "live_backtest"]
+    assert cloud_state.main(argv) == 0
+    assert sorted(hub["commits"][0]["paths"]) == ["data/live_backtest/2026-12-05/run.json",
+                                                   "reports/live_backtest/audit/2026-12-05.json"]
+    assert hub["commits"][0]["message"] == "2026-12-05: backtest, complete"
+
+
 def test_push_without_changes_makes_no_commit(hub, tmp_path):
     hub["files"] = {"data/live/2026-12-04/run.json": b"{}"}
     assert cloud_state.main(["pull", "--date", DAY.isoformat(), "--root", str(tmp_path)]) == 0
