@@ -61,6 +61,20 @@ The full suite is `.venv/Scripts/python -m pytest -W error` (3,278 tests, offlin
 The commands below need the data tree under `data/` (git-ignored, built by the pipeline) and, for the IMERG downloads, a
 NASA Earthdata login in `~/_netrc` (Windows) or `~/.netrc`. They were not run in the clean environment above.
 
+### Run it yourself
+
+The frozen models, static tables and rain stores are in a public dataset, so a clone can run the daily chain without
+rebuilding the pipeline:
+
+```bash
+python -m pip install -e ".[live,cloud]"
+python scripts/run_kit.py fetch          # about 0.4 GB from BSujanK/aetherguard-run-kit into data/, checksums verified
+# put your NASA Earthdata login in ~/.netrc:  machine urs.earthdata.nasa.gov login <user> password <password>
+python -m aetherguard.live run
+```
+
+`docs/running.md` has the details and the licence note.
+
 ### Run the daily alerts
 
 ```bash

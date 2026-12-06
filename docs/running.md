@@ -72,6 +72,34 @@ To show the cloud's days in the local dashboard, run `powershell -File scripts/p
 days newer than the newest local one into `data/live`; `HF_TOKEN` and `AETHERGUARD_STATE_REPO` must be set in the user
 environment.
 
+## The run kit
+
+`scripts/run_kit.py` packs what a run reads into a public Hugging Face dataset, `BSujanK/aetherguard-run-kit`, so
+someone with a clone and an Earthdata login can run the chain without the pipeline's data tree.
+
+```bash
+python scripts/run_kit.py fetch                  # anonymous; unpacks into data/ and checks every SHA-256 in MANIFEST.json
+python -m aetherguard.live run                   # needs ~/.netrc for urs.earthdata.nasa.gov
+```
+
+The kit holds the frozen models and integrity engine, the alert configuration, the static tables, the IMERG daily stores
+of the run year and the one before, the half-hourly rain days of the last two weeks, the GHCN station lists and two
+caches, 0.4 GB in all, as of the day named in its `MANIFEST.json`. The run brings the rain stores up to date from NASA, so
+it downloads more the further the date is from the kit's. It holds no output of a daily run and no IMD data (the run
+downloads IMD's real-time grids itself), no place names, no landslide labels or splits, and the road-density column of
+the static table is blank because GRIP4 is not redistributed (no model reads it). `LICENSES.md` in the kit lists the
+source, licence and attribution of every file; the lines it marks "unverified" are not stated in this repository.
+
+The maintainer builds and publishes it from the machine that holds the data tree:
+
+```bash
+python scripts/run_kit.py build --day 2026-12-05 --data data --out ../run-kit-staging
+HF_TOKEN=... python scripts/run_kit.py publish --dir ../run-kit-staging    # creates the dataset public, one commit
+```
+
+`build` stops if a path of an excluded kind (a daily run's folder, anything IMD, BIPAD, places, replay, labels, splits,
+held-out) or a personal path in a text file would be copied.
+
 ## The API and the dashboard
 
 ```bash
