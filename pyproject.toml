@@ -34,6 +34,7 @@ live = [
   "h5py",
   "h5netcdf",
 ]
+cloud = ["huggingface_hub>=2.6"]   # scripts/cloud_state.py: the daily run's state in a private Hugging Face dataset
 basemap = ["h5py"]   # aetherguard.serve.basemap (reads the ETOPO 2022 netCDF4 tiles; already pinned via `live`)
 serve = [
   "fastapi>=0.115",

@@ -17,7 +17,7 @@ jobs:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: pyproject.toml
-      - run: python -m pip install -e ".[serve,audit,live,challengers,dev]"
+      - run: python -m pip install -e ".[serve,audit,live,challengers,cloud,dev]"
       - run: python -m pytest -W error -q -p no:cacheprovider
 
   dashboard:
