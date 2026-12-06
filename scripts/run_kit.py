@@ -5,7 +5,7 @@
     python scripts/run_kit.py fetch [--root REPO_ROOT] [--repo ID]      anonymous; unpacks into <root>/data and verifies
 
 `build` copies the state set of one run date (the models, static tables, rain stores and caches the run reads) and
-writes MANIFEST.json, README.md and LICENSES.md beside it. It leaves out everything whose terms do not allow
+writes MANIFEST.json, the dataset card README.md (from scripts/run_kit_card.md) and LICENSE beside it. It leaves out everything whose terms do not allow
 redistribution or that holds results of a run (see `forbidden`) and stops if one of those paths would be copied.
 """
 from __future__ import annotations
@@ -33,7 +33,8 @@ INTENSITY_DAYS = 14                 # day files D-14..D: the lag-1 model reads D
 FORBIDDEN_TEXT = ("imd", "bipad", "processed/places", "processed/alerts/replay", "labels", "splits", "heldout", "raw/manual")
 PERSONAL_PATH = re.compile(r"[A-Za-z]:[\\/]+Users[\\/]|/Users/|/home/\w")
 TEXT_SUFFIXES = {".json", ".txt", ".md", ".yaml", ".yml"}
-KIT_DOCUMENTS = ("MANIFEST.json", "README.md", "LICENSES.md")
+REPO_ROOT = Path(__file__).resolve().parents[1]
+CARD_TEMPLATE = Path(__file__).with_name("run_kit_card.md")
 
 STATIC_PATTERNS = (
     "processed/hazard/model_v3_live/*",
@@ -57,7 +58,7 @@ STATIC_PATTERNS = (
 )
 OPTIONAL = ("processed/basemap/india_basemap.json",)     # and the Early store of the year before: the laptop never built one for 2025
 
-LICENCES = """# Licences and attribution
+LICENCE_TABLE = """# Licences of the AetherGuard run kit
 
 Every file of this kit comes from a public source or is derived from one. The column "Read from" says where the licence
 line was read in the AetherGuard repository; "unverified" marks a statement the repository does not make, which has to
@@ -65,7 +66,7 @@ be checked against the source before the file is redistributed or cited.
 
 | Files | Source | Licence | Required attribution | Read from |
 |---|---|---|---|---|
-| `processed/hazard/model_v3_live`, `model_v4_live`, `model_v4_static_live`, `processed/integrity/model`, `processed/alerts/*.json`, `processed/features/cell_regions.parquet`, `processed/features/samples/samples_manifest.json` | AetherGuard (this project) | MIT | The copyright notice of the repository `LICENSE` | `LICENSE` |
+| `processed/hazard/model_v3_live`, `model_v4_live`, `model_v4_static_live`, `processed/integrity/model`, `processed/alerts/*.json`, `processed/features/cell_regions.parquet`, `processed/features/samples/samples_manifest.json` | AetherGuard (this project) | MIT, the text below | The copyright notice below | `LICENSE` of the repository |
 | `processed/terrain/cell_terrain.parquet`; `ter_steep25`, `ter_steep35` of `cell_static.parquet` | Copernicus DEM GLO-90 (ESA / Copernicus) | Free with attribution | Credit ESA / Copernicus; the exact wording is unverified | `docs/data.md`, `static_w5.LICENCES` |
 | `lc_*` columns of `cell_static.parquet` | ESA WorldCover 2021 v200 | CC BY 4.0 | Credit ESA WorldCover; the exact wording is unverified | `docs/data.md`, `static_w5.LICENCES` |
 | `soil_*` columns of `cell_static.parquet` | ISRIC SoilGrids 2.0 | CC BY 4.0 | Credit ISRIC SoilGrids; the exact wording is unverified | `docs/data.md`, `static_w5.LICENCES` |
@@ -87,27 +88,34 @@ from IMD itself), the outputs of any daily run, place names (GeoNames, OpenStree
 landslide labels, splits and held-out data.
 """
 
-README = """# AetherGuard run kit
-
-The data a fresh clone of [AetherGuard](https://github.com/BSujanK/AtherGuard) needs to run the daily live chain,
-as of {day}: the frozen models, the static tables, the IMERG rain stores for {previous} and {year}, the half-hourly rain
-days up to {day}, and two caches. It holds no daily output and no IMD data. `LICENSES.md` lists the source and licence of
-every file, `MANIFEST.json` the size and SHA-256 of each.
-
-## Run it
-
-```bash
-git clone https://github.com/BSujanK/AtherGuard && cd AtherGuard
-python -m pip install -e ".[live,cloud]"
-python scripts/run_kit.py fetch                     # no token needed; unpacks into data/ and checks every checksum
-# an Earthdata login (free) in ~/.netrc:  machine urs.earthdata.nasa.gov login <user> password <password>
-python -m aetherguard.live run
-```
-
-The run brings the IMERG stores up to date from NASA, so it needs the Earthdata login, and the further the date is from
-{day} the more it downloads. The `road_density` column of the static table is blank (see `LICENSES.md`); no model of the
-kit reads it.
-"""
+CONFIGS = (
+    ("terrain", "processed/terrain/cell_terrain.parquet", "Terrain statistics of every 0.05-degree cell of the domain."),
+    ("static", STATIC_TABLE, "Land-cover and soil shares and steep-slope shares of every cell."),
+    ("regions", "processed/features/cell_regions.parquet", "The country and the region (Himalaya, Western Ghats or neither) of every cell."),
+    ("station_climatology", "live/cache/station_climatology.parquet",
+     "Wet-day (at least 1 mm) rain percentiles of each rain gauge in the integrity engine's training years."),
+)
+MODELS = (
+    ("model_v3_live", "The incumbent: every lead while an input of another model is missing."),
+    ("model_v4_live", "Today's alerts (lead 0)."),
+    ("model_v4_static_live", "The forecast leads D+1 to D+3."),
+)
+GROUPS = (
+    ("Models: v3-live, v4-live, v4-static-live", ("processed/hazard/",), "AetherGuard, MIT"),
+    ("Sensor-integrity engine", ("processed/integrity/",), "AetherGuard, MIT"),
+    ("Alert configuration", ("processed/alerts/",), "AetherGuard, MIT"),
+    ("Cell regions and samples manifest", ("processed/features/cell_regions", "processed/features/samples/"),
+     "AetherGuard, MIT"),
+    ("Static layers per cell", ("processed/features/static_w5/",), "ESA WorldCover, ISRIC SoilGrids, Copernicus DEM"),
+    ("Terrain per cell", ("processed/terrain/",), "Copernicus DEM GLO-90"),
+    ("Base map", ("processed/basemap/",), "NOAA ETOPO 2022, Natural Earth"),
+    ("IMERG daily rain stores", ("processed/rain/imerg_",), "NASA GPM IMERG V07"),
+    ("Forecast bias-correction maps", ("processed/rain/forecast_maps",), "Fitted from NOAA GFS, ECMWF IFS open data and IMERG"),
+    ("Half-hourly rain-intensity days", ("processed/imerg_intensity/",), "NASA GPM IMERG V07"),
+    ("GHCN-Daily station lists", ("raw/ghcnd/",), "NOAA GHCN-Daily"),
+    ("Caches", ("live/cache/",), "Derived from IMERG and GHCN-Daily"),
+)
+PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
 
 
 def kit_patterns(day: date) -> list[str]:
@@ -135,8 +143,10 @@ def missing_files(day: date, data: Path, patterns: list[str]) -> list[str]:
     for pattern in patterns:
         if pattern.startswith(INTENSITY_DIR) or pattern in optional:
             continue
-        found = (data / pattern[:-2]).is_dir() and any(p.is_file() for p in (data / pattern[:-2]).rglob("*")) \
-            if pattern.endswith("/*") else (data / pattern).is_file()
+        if pattern.endswith("/*"):
+            found = any(p.is_file() for p in (data / pattern[:-2]).rglob("*"))
+        else:
+            found = (data / pattern).is_file()
         if not found:
             absent.append(pattern)
     return absent
@@ -147,6 +157,69 @@ def blank_roads(source: Path, target: Path) -> None:
     table = pd.read_parquet(source)
     table["road_density"] = pd.Series(np.nan, index=table.index, dtype=table["road_density"].dtype)
     table.to_parquet(target, index=False)
+
+
+def group_of(path: str) -> int:
+    for index, (_, prefixes, _) in enumerate(GROUPS):
+        if path.startswith(prefixes):
+            return index
+    raise SystemExit(f"no row of the card's table holds {path}")
+
+
+def inside_table(entries: list[dict]) -> str:
+    totals = [[0, 0] for _ in GROUPS]
+    for entry in entries:
+        group = totals[group_of(entry["path"])]
+        group[0] += 1
+        group[1] += entry["bytes"]
+    return "\n".join(f"| {label} | {files} | {f'{size / 1e6:.1f}' if size >= 50_000 else '<0.1'} | {source} |"
+                     for (label, _, source), (files, size) in zip(GROUPS, totals) if files)
+
+
+def models_table(out: Path) -> str:
+    rows = []
+    for name, use in MODELS:
+        folder = out / "processed" / "hazard" / name
+        inputs = len(json.loads((folder / "card.json").read_text(encoding="utf-8"))["columns"])
+        members = len(list((folder / "ensemble").glob("member_*.txt")))
+        rows.append(f"| `{name}` | {inputs} | {members} | {use} |")
+    return "\n".join(rows)
+
+
+def config_tables(out: Path) -> str:
+    sections = []
+    for name, path, description in CONFIGS:
+        table = pd.read_parquet(out / path)
+        if not isinstance(table.index, pd.RangeIndex):
+            table = table.rename_axis("station_id").reset_index()
+        fields = "\n".join(f"| `{column}` | {dtype} |" for column, dtype in table.dtypes.items())
+        sections.append(f"#### `{name}`\n\n`{path}`: {len(table):,} rows. {description}"
+                        + (" `station_id` is the index of the file." if name == "station_climatology" else "")
+                        + f"\n\n| Column | dtype |\n|---|---|\n{fields}")
+    return "\n\n".join(sections)
+
+
+def configs_yaml() -> str:
+    return "\n".join(f'- config_name: {name}\n' + ("  default: true\n" if index == 0 else "")
+                     + f'  data_files:\n  - split: train\n    path: "{path}"'
+                     for index, (name, path, _) in enumerate(CONFIGS))
+
+
+def render_card(day: date, out: Path, entries: list[dict]) -> str:
+    """The dataset card: scripts/run_kit_card.md with every `{{name}}` filled from the staged kit."""
+    report = json.loads((out / "processed/features/samples/samples_manifest.json").read_text(encoding="utf-8")
+                        )["report"]["slope_floor"]["candidate_cells"]["after_floor"]
+    rain_shape = np.load(out / f"processed/rain/imerg_late_{day.year}.npy", mmap_mode="r").shape
+    last = {run: json.loads((out / f"processed/rain/imerg_{run}_index.json").read_text(encoding="utf-8"))["last_day"]
+            for run in ("late", "early")}
+    values = {
+        "day": day.isoformat(), "configs_yaml": configs_yaml(), "inside_table": inside_table(entries),
+        "models_table": models_table(out), "tables": config_tables(out),
+        "total_files": str(len(entries)), "total_mb": f"{sum(e['bytes'] for e in entries) / 1e6:.1f}",
+        "cells_total": f"{report['total']:,}", "cells_himalaya": f"{report['himalaya']:,}",
+        "cells_ghats": f"{report['western_ghats']:,}", "rain_rows": str(rain_shape[1]), "rain_cols": str(rain_shape[2]),
+        "late_last": last["late"], "early_last": last["early"]}
+    return PLACEHOLDER.sub(lambda match: values[match.group(1)], CARD_TEMPLATE.read_text(encoding="utf-8"))
 
 
 def build(day: date, data: Path, out: Path) -> list[dict]:
@@ -175,8 +248,9 @@ def build(day: date, data: Path, out: Path) -> list[dict]:
     entries = [{"path": p, "bytes": (out / p).stat().st_size, "sha256": sha256_of(out / p)} for p in paths]
     (out / "MANIFEST.json").write_text(json.dumps({"schema": 1, "day": day.isoformat(), "files": entries}, indent=1) + "\n",
                                        encoding="utf-8")
-    (out / "README.md").write_text(README.format(day=day.isoformat(), year=day.year, previous=day.year - 1), encoding="utf-8")
-    (out / "LICENSES.md").write_text(LICENCES, encoding="utf-8")
+    (out / "README.md").write_text(render_card(day, out, entries), encoding="utf-8")
+    (out / "LICENSE").write_text(f"{LICENCE_TABLE}\n## MIT License, for the project's own files\n\n"
+                                 f"{(REPO_ROOT / 'LICENSE').read_text(encoding='utf-8')}", encoding="utf-8")
     return entries
 
 

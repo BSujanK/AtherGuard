@@ -87,7 +87,7 @@ of the run year and the one before, the half-hourly rain days of the last two we
 caches, 0.4 GB in all, as of the day named in its `MANIFEST.json`. The run brings the rain stores up to date from NASA, so
 it downloads more the further the date is from the kit's. It holds no output of a daily run and no IMD data (the run
 downloads IMD's real-time grids itself), no place names, no landslide labels or splits, and the road-density column of
-the static table is blank because GRIP4 is not redistributed (no model reads it). `LICENSES.md` in the kit lists the
+the static table is blank because GRIP4 is not redistributed (no model reads it). `LICENSE` in the kit lists the
 source, licence and attribution of every file; the lines it marks "unverified" are not stated in this repository.
 
 The maintainer builds and publishes it from the machine that holds the data tree:

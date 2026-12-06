@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+import yaml
 
 from aetherguard.features import static_w5
 
@@ -50,6 +51,23 @@ def data(tmp_path):
             write(root, pattern, pattern.encode())
     (root / run_kit.STATIC_TABLE).parent.mkdir(parents=True, exist_ok=True)
     static_table().to_parquet(root / run_kit.STATIC_TABLE, index=False)
+    pd.DataFrame({"cell_id": np.array([1, 2, 3], dtype=np.int64), "lat": [10.0, 10.05, 10.1], "slope_mean": [3.0, 4.0, 5.0]}
+                 ).to_parquet(root / "processed/terrain/cell_terrain.parquet", index=False)
+    pd.DataFrame({"cell_id": np.array([1, 2, 3], dtype=np.int64), "country_code": ["IN", "IN", "NP"],
+                  "region": ["himalaya", "himalaya", "himalaya"]}).to_parquet(
+        root / "processed/features/cell_regions.parquet", index=False)
+    pd.DataFrame({"p50": [5.0, 6.0], "p90": [20.0, 25.0], "p99": [60.0, 70.0]}, index=["ST1", "ST2"]).to_parquet(
+        root / "live/cache/station_climatology.parquet")
+    for name, inputs in (("model_v3_live", 26), ("model_v4_live", 41), ("model_v4_static_live", 35)):
+        write(root, f"processed/hazard/{name}/card.json", json.dumps({"columns": [f"x{i}" for i in range(inputs)]}).encode())
+        write(root, f"processed/hazard/{name}/ensemble/member_00.txt")
+        write(root, f"processed/hazard/{name}/ensemble/member_01.txt")
+    write(root, "processed/features/samples/samples_manifest.json", json.dumps({"report": {"slope_floor": {"candidate_cells": {
+        "after_floor": {"himalaya": 28744, "western_ghats": 8048, "total": 36792}}}}}).encode())
+    for run in ("late", "early"):
+        write(root, f"processed/rain/imerg_{run}_index.json", json.dumps({"last_day": "2026-12-0" + ("3" if run == "late" else "4")}).encode())
+        for year in (2025, 2026):
+            np.save(root / f"processed/rain/imerg_{run}_{year}.npy", np.zeros((2, 4, 5), dtype=np.float32))
     for path in NOT_IN_THE_KIT:
         write(root, path)
     return root
@@ -124,7 +142,7 @@ def test_the_manifest_lists_every_staged_file_with_its_checksum(data, tmp_path):
     manifest = json.loads((tmp_path / "staging" / "MANIFEST.json").read_text(encoding="utf-8"))
     assert manifest["day"] == "2026-12-05" and manifest["files"] == entries
     staged = {p.relative_to(tmp_path / "staging").as_posix() for p in (tmp_path / "staging").rglob("*") if p.is_file()}
-    assert staged == {e["path"] for e in entries} | {"MANIFEST.json", "README.md", "LICENSES.md"}
+    assert staged == {e["path"] for e in entries} | {"MANIFEST.json", "README.md", "LICENSE"}
     run_kit.verify_manifest(tmp_path / "staging")
 
 
@@ -205,11 +223,73 @@ def test_publish_refuses_a_staging_folder_that_does_not_match_its_manifest(data,
         run_kit.main(["publish", "--dir", str(staging), "--repo", "someone/kit"])
 
 
-def test_the_licence_file_names_every_source_and_the_readme_says_how_to_run(data, tmp_path):
+def front_matter(staging):
+    text = (staging / "README.md").read_text(encoding="utf-8")
+    assert text.startswith("---\n")
+    return yaml.safe_load(text.split("---\n")[1]), text
+
+
+def test_the_card_starts_with_front_matter_that_parses_and_has_the_keys_the_hub_reads(data, tmp_path):
     run_kit.build(DAY, data, tmp_path / "staging")
-    licences = (tmp_path / "staging" / "LICENSES.md").read_text(encoding="utf-8")
+    meta, _ = front_matter(tmp_path / "staging")
+    assert meta["pretty_name"] == "AetherGuard run kit" and meta["language"] == ["en"]
+    assert meta["license"] == "other" and meta["license_name"] == "aetherguard-run-kit-mixed"
+    assert meta["license_link"] == "LICENSE" and meta["task_categories"] == ["tabular-classification"]
+    assert {"geospatial", "landslides", "early-warning", "lightgbm", "tabular"} <= set(meta["tags"])
+    assert "size_categories" not in meta
+
+
+def test_every_config_of_the_card_points_at_a_file_of_the_kit(data, tmp_path):
+    run_kit.build(DAY, data, tmp_path / "staging")
+    meta, _ = front_matter(tmp_path / "staging")
+    configs = {c["config_name"]: c for c in meta["configs"]}
+    assert list(configs) == ["terrain", "static", "regions", "station_climatology"]
+    assert configs["terrain"]["default"] is True
+    assert [c.get("default") for c in meta["configs"]].count(True) == 1
+    for config in configs.values():
+        (split,) = config["data_files"]
+        assert split["split"] == "train" and (tmp_path / "staging" / split["path"]).is_file()
+
+
+def test_the_card_states_what_the_kit_holds_from_the_files_themselves(data, tmp_path):
+    run_kit.build(DAY, data, tmp_path / "staging")
+    _, text = front_matter(tmp_path / "staging")
+    assert "36,792 cells" in text and "28,744 in the Himalaya" in text
+    assert "| `model_v3_live` | 26 | 2 |" in text and "| `model_v4_live` | 41 | 2 |" in text
+    assert "| `model_v4_static_live` | 35 | 2 |" in text
+    assert "3 rows" in text and "`road_density` | float64" in text
+    assert "ST1" not in text and "station_id" in text
+    assert "(days of the year,\n  4, 5)" in text
+    assert "The Late store ends on 2026-12-03 and the Early store on 2026-12-04" in text
+    assert "2026-12-05" in text and "{{" not in text
+
+
+def test_the_inside_table_accounts_for_every_staged_file(data, tmp_path):
+    entries = run_kit.build(DAY, data, tmp_path / "staging")
+    _, text = front_matter(tmp_path / "staging")
+    labels = {label for label, _, _ in run_kit.GROUPS}
+    rows = [[cell.strip() for cell in line.strip("| ").split("|")] for line in text.splitlines() if line.startswith("| ")]
+    counts = {row[0]: int(row[1]) for row in rows if row[0] in labels}
+    assert sum(counts.values()) == len(entries) and counts["Models: v3-live, v4-live, v4-static-live"] > 0
+
+
+def test_a_file_outside_every_group_stops_the_build(data, tmp_path, monkeypatch):
+    monkeypatch.setattr(run_kit, "GROUPS", run_kit.GROUPS[1:])
+    with pytest.raises(SystemExit, match="processed/hazard"):
+        run_kit.build(DAY, data, tmp_path / "staging")
+
+
+def test_the_licence_file_names_every_source_and_holds_the_mit_text(data, tmp_path):
+    run_kit.build(DAY, data, tmp_path / "staging")
+    licences = (tmp_path / "staging" / "LICENSE").read_text(encoding="utf-8")
     for source in ("IMERG", "GHCN", "Copernicus DEM", "WorldCover", "SoilGrids", "ETOPO", "Natural Earth", "ECMWF", "GFS"):
         assert source in licences
     assert "road_density" in licences and "GRIP4" in licences
-    readme = (tmp_path / "staging" / "README.md").read_text(encoding="utf-8")
-    assert "run_kit.py fetch" in readme and "aetherguard.live run" in readme and "2026-12-05" in readme
+    assert "MIT License" in licences and "Permission is hereby granted, free of charge" in licences
+    assert not (tmp_path / "staging" / "LICENSES.md").exists()
+
+
+def test_the_card_says_how_to_fetch_and_run(data, tmp_path):
+    run_kit.build(DAY, data, tmp_path / "staging")
+    _, text = front_matter(tmp_path / "staging")
+    assert "run_kit.py fetch" in text and "aetherguard.live run" in text and "urs.earthdata.nasa.gov" in text
