@@ -35,6 +35,43 @@ freshness record per source and a bulletin, and re-derives the day in an indepen
 published. Its settings are in `configs/live_run.yaml`: the lead-0 model (`lead0_model_config`), the forecast-lead model
 (`lead_model_config`) and the October-December treatment (`year_round`).
 
+## The daily run on GitHub Actions
+
+The workflow `.github/workflows/live-daily.yml` runs the same command at 05:30 UTC (11:00 IST), with retries at 06:00, 06:30
+and 07:00 UTC. The data state (models, static tables, rain stores, the last 30 days of `data/live`, caches) lives in a
+private Hugging Face dataset, `<hf-user>/aetherguard-state`; `scripts/cloud_state.py` copies it to the runner before the
+run and the changes back afterwards. The design is in `docs/superpowers/specs/2026-12-06-aetherguard-cloud-daily-run.md`.
+
+Set once, in the repository settings under Secrets and variables, Actions:
+
+| Name | Kind | Holds |
+|---|---|---|
+| `EARTHDATA_USERNAME`, `EARTHDATA_PASSWORD` | secrets | the NASA Earthdata login (IMERG half-hourly days) |
+| `HF_TOKEN` | secret | a Hugging Face token that can write to the dataset |
+| `AETHERGUARD_STATE_REPO` | variable | `<hf-user>/aetherguard-state` |
+
+Seed the dataset once from the machine that holds the data tree, with `HF_TOKEN` and `AETHERGUARD_STATE_REPO` set in the
+shell and the `cloud` extra installed (`pip install -e ".[cloud]"`). Use the newest day the laptop has run:
+
+```bash
+.venv/Scripts/python scripts/cloud_state.py seed --date 2026-12-05    # creates the private dataset, one commit
+```
+
+Dispatch a run by hand from the Actions tab (workflow `live-daily`, Run workflow), or with
+`gh workflow run live-daily.yml -f date=2026-12-05 -f backtest=true`. `date` is the IST date (empty: today). A backtest
+takes only inputs issued before the data cut-off of the date and writes to `data/live_backtest` and
+`reports/live_backtest`, which are uploaded to the dataset next to the live days, so it never touches a published day.
+
+Read a run in the job summary: status (and whether a retry is recommended), failed and late sources, audit violations,
+the lead-0 level counts, run time and peak memory. It holds no data rows, since the log of a public repository is public.
+A run that publishes with `retry_recommended` ends green with a warning annotation; the next schedule recomputes it.
+The first day of each month, after the push, the workflow squashes the dataset history so the rewritten year files do
+not pile up.
+
+To show the cloud's days in the local dashboard, run `powershell -File scripts/pull_live.ps1`. It copies the finished
+days newer than the newest local one into `data/live`; `HF_TOKEN` and `AETHERGUARD_STATE_REPO` must be set in the user
+environment.
+
 ## The API and the dashboard
 
 ```bash
@@ -66,7 +103,7 @@ are CSV files in `data/raw/manual/reported_events/` with the header
 ## Tests
 
 ```bash
-.venv/Scripts/python -m pip install -e ".[serve,audit,live,challengers,dev]"   # every extra the tests import
+.venv/Scripts/python -m pip install -e ".[serve,audit,live,challengers,cloud,dev]"   # every extra the tests import
 .venv/Scripts/python -m pytest -W error          # default: offline, synthetic fixtures, no data tree
 .venv/Scripts/python -m pytest -m realdata       # checks against the real data under data/
 .venv/Scripts/python -m pytest -m live           # hits real network sources

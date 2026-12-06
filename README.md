@@ -43,7 +43,7 @@ Python 3.13. Tested on Windows in a fresh clone with no data; on Linux or macOS 
 ```bash
 git clone https://github.com/BSujanK/AtherGuard.git && cd AtherGuard
 py -3.13 -m venv .venv                     # Linux/macOS: python3.13 -m venv .venv
-.venv/Scripts/python -m pip install -e ".[serve,audit,live,challengers,dev]"
+.venv/Scripts/python -m pip install -e ".[serve,audit,live,challengers,cloud,dev]"
 .venv/Scripts/python -m pytest -q tests/test_live_run_scenarios.py
 ```
 
