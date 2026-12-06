@@ -157,7 +157,7 @@ escalation. Every published day is re-derived by an independent audit. Details: 
   burden, not an absolute false-alarm rate.
 - **Validated season.** Levels were validated on June to September; runs outside it are marked on every alert.
 - **Thin gauge coverage and satellite under-reading.** On 30 July 2024, the day of the Wayanad landslides, the IMD gauge
-  grid recorded 179 mm at Wayanad, CHIRPS 0 mm and ERA5 about 67 mm.
+  grid recorded 179.2 mm at Wayanad, CHIRPS 43.5 mm (0 mm on the UTC day) and ERA5 66.9 mm.
 - **Data terms.** Inputs keep their own licences ([docs/data.md](docs/data.md)); the Nepal BIPAD register has none and is
   never committed.
 

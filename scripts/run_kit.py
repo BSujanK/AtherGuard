@@ -89,7 +89,7 @@ landslide labels, splits and held-out data.
 """
 
 CONFIGS = (
-    ("terrain", "processed/terrain/cell_terrain.parquet", "Terrain statistics of every 0.05-degree cell of the domain."),
+    ("terrain", "processed/terrain/cell_terrain.parquet", "Terrain statistics of every 0.05-degree cell of the domain boxes; 36,792 of them are scored."),
     ("static", STATIC_TABLE, "Land-cover and soil shares and steep-slope shares of every cell."),
     ("regions", "processed/features/cell_regions.parquet", "The country and the region (Himalaya, Western Ghats or neither) of every cell."),
     ("station_climatology", "live/cache/station_climatology.parquet",

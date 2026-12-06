@@ -30,6 +30,8 @@ configs:
 
 <p align="center"><a href="https://github.com/BSujanK/AtherGuard">GitHub repository</a> · <a href="LICENSE">LICENSE</a></p>
 
+<p align="center"><img src="https://raw.githubusercontent.com/BSujanK/AtherGuard/main/docs/images/live-map.png" width="720" alt="The AetherGuard live map of 29 November 2026: every scored cell coloured by its alert level"></p>
+
 ## Quick start
 
 ```bash
@@ -151,7 +153,7 @@ These come from the Limitations section of the repository README.
   not an absolute false-alarm rate.
 - **Validated season.** Levels were validated on June to September.
 - **Thin gauge coverage and satellite under-reading.** On 30 July 2024, the day of the Wayanad landslides, the IMD gauge grid
-  recorded 179 mm at Wayanad, CHIRPS 0 mm and ERA5 about 67 mm.
+  recorded 179.2 mm at Wayanad, the nearest trusted gauge 154.9 mm, CHIRPS 43.5 mm (0 mm on the UTC day) and ERA5 66.9 mm.
 - **The rain stores stop before the run date.** The Late store ends on {{late_last}} and the Early store on {{early_last}}; a run
   on a later date downloads the missing days first.
 - **Hysteresis starts empty** in a fresh install (see the quick start).
