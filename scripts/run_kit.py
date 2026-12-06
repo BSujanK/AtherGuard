@@ -75,8 +75,10 @@ be checked against the source before the file is redistributed or cited.
 | `processed/rain/forecast_maps.json` | Quantile maps fitted from NOAA GFS and ECMWF IFS open-data forecasts against IMERG | GFS: public domain; ECMWF IFS open data: CC BY 4.0; IMERG as above | Credit ECMWF; the exact wording is unverified | `docs/data.md` |
 | `raw/ghcnd/ghcnd-stations.txt`, `ghcnd-inventory.txt`, `live/cache/station_climatology.parquet` | NOAA GHCN-Daily (the climatology is derived from its gauge records) | Public domain | none stated | `docs/data.md` |
 
-The models were trained on landslide records whose terms are in `docs/data.md`; no record is in this kit. Whether those
-terms reach the trained weights is unverified here.
+The three models were trained on the same 789 development positives (2007-2017 catalogue records, terms in
+`docs/data.md`); their cards were written on 2026-10-15 and 2026-11-11, before the BIPAD and GFLD records were loaded, so
+neither is in their training. No landslide record is in this kit. Whether the catalogue terms reach trained weights is
+not stated by those sources.
 
 ## Not in this kit
 
