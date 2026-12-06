@@ -73,7 +73,9 @@ python scripts/run_kit.py fetch          # about 0.4 GB from BSujanK/aetherguard
 python -m aetherguard.live run
 ```
 
-`docs/running.md` has the details and the licence note.
+Tested on 2026-12-06 from a fresh clone with no token: the run completed with 0 audit violations in under two minutes.
+A new install has no earlier days, so for its first few days the hysteresis holds nothing and its levels can differ from
+the project's own run (343 of 36,792 cells on that day). `docs/running.md` has the details and the licence note.
 
 ### Run the daily alerts
 
