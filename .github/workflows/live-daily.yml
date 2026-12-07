@@ -2,15 +2,20 @@ name: live-daily
 
 # The daily live run (python -m aetherguard.live run) on a GitHub runner, 11:00 IST, with its data state in a private
 # Hugging Face dataset (scripts/cloud_state.py; docs/superpowers/specs/2026-12-06-aetherguard-cloud-daily-run.md).
-# The run is idempotent: a complete day is skipped, a day flagged retry_recommended is recomputed, so the three later
+# The run is idempotent: a complete day is skipped, a day flagged retry_recommended is recomputed, so the later
 # schedules are retries. The log of a public repository is public: nothing here prints data rows or secrets.
 
 on:
+  # GitHub delays or drops scheduled runs at busy times (none of the four 05:30-07:00 UTC runs started on 2026-12-07), so
+  # the times avoid :00 and :30 and later ones run through the IST day; a run on a finished day exits in about a minute.
   schedule:
-    - cron: "30 5 * * *"
-    - cron: "0 6 * * *"
-    - cron: "30 6 * * *"
-    - cron: "0 7 * * *"
+    - cron: "37 5 * * *"
+    - cron: "7 6 * * *"
+    - cron: "37 6 * * *"
+    - cron: "7 7 * * *"
+    - cron: "17 9 * * *"
+    - cron: "47 12 * * *"
+    - cron: "17 16 * * *"
   workflow_dispatch:
     inputs:
       date:

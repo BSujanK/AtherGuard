@@ -59,7 +59,7 @@ is missing above is a bug in this list.
    - the pattern list is one pure function `state_patterns(day)` with unit tests (year boundary, the date windows).
    - Reads `HF_TOKEN` and `AETHERGUARD_STATE_REPO` from the environment; never prints them.
 2. `.github/workflows/live-daily.yml`:
-   - `schedule` at 05:30 UTC (11:00 IST) plus retries at 06:00, 06:30 and 07:00 UTC (the run is idempotent: a complete
+   - `schedule` at 05:37 UTC (11:07 IST) plus retries at 06:07, 06:37, 07:07, 09:17, 12:47 and 16:17 UTC (the run is idempotent: a complete
      day is skipped, `retry_recommended` days are recomputed); `workflow_dispatch` with optional `date` and `backtest`
      inputs;
    - `concurrency: live-daily` (no overlap), `timeout-minutes: 60`, `permissions: contents: read, actions: write`;
