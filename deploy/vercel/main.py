@@ -7,11 +7,13 @@ variable every request is refused.
 """
 import base64
 import hmac
+import importlib
 import os
 import shutil
 import sys
 import threading
 import time
+import types
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -19,7 +21,32 @@ ROOT = Path(os.environ.get("DASHBOARD_ROOT", "/tmp/aetherguard"))
 DATA = ROOT / "data"
 os.environ["AETHERGUARD_DATA_DIR"] = str(DATA)
 os.environ.setdefault("AETHERGUARD_REPLAY_DIR", str(DATA / "no-replay"))     # the replay store (0.8 GB) stays out
+os.environ.setdefault("HF_HOME", str(ROOT / "hf-home"))      # the home folder is read-only on Vercel
 sys.path.insert(0, str(HERE / "src"))
+
+
+def _stand_in(name: str) -> types.ModuleType:
+    """An importable placeholder for a library the dashboard imports but never calls; calling into it raises."""
+    def attribute(attr: str):
+        if attr.startswith("__"):
+            raise AttributeError(attr)
+
+        def missing(*args, **kwargs):
+            raise RuntimeError(f"{name}.{attr} is not installed in the dashboard deployment")
+        return missing
+    module = types.ModuleType(name)
+    module.__getattr__, module.__path__ = attribute, []
+    return module
+
+
+# Model training and calibration (lightgbm, which also needs libgomp, absent on Vercel; scikit-learn) and the basemap
+# build (h5py, shapely) are imported by the API's modules but never run by it. Leaving them out keeps the bundle small
+# enough that Vercel does not unpack it into /tmp, where the data goes.
+for _name in ("lightgbm", "sklearn", "sklearn.isotonic", "h5py", "shapely", "shapely.geometry"):
+    try:
+        importlib.import_module(_name)
+    except (ImportError, OSError):
+        sys.modules[_name] = _stand_in(_name)
 
 from huggingface_hub import HfApi, snapshot_download  # noqa: E402
 

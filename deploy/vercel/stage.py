@@ -13,7 +13,7 @@ if not (REPO / "dashboard" / "dist" / "index.html").is_file():
     sys.exit("build the dashboard first: cd dashboard && npm ci && npm run build")
 shutil.rmtree(OUT, ignore_errors=True)
 OUT.mkdir(parents=True)
-for name in ("main.py", "requirements.txt", ".python-version", ".vercelignore"):
+for name in ("main.py", "requirements.txt", ".python-version", ".vercelignore", "vercel.json"):
     shutil.copy2(HERE / name, OUT / name)
 skip = shutil.ignore_patterns("__pycache__", "*.pyc")
 shutil.copytree(REPO / "src" / "aetherguard", OUT / "src" / "aetherguard", ignore=skip)
