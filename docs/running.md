@@ -38,7 +38,7 @@ published. Its settings are in `configs/live_run.yaml`: the lead-0 model (`lead0
 ## The daily run on GitHub Actions
 
 The workflow `.github/workflows/live-daily.yml` runs the same command at 05:37 UTC (11:07 IST), with retries at 06:07, 06:37,
-07:07, 09:17, 12:47 and 16:17 UTC (GitHub delays or drops scheduled runs, and off-peak minutes fare better). The data state (models, static tables, rain stores, the last 30 days of `data/live`, caches) lives in a
+07:07, 09:17, 12:47 and 16:17 UTC (GitHub delays or drops scheduled runs, and off-peak minutes fare better; a scheduled run that starts before 10:45 IST does nothing, so a late retry cannot compute the next day before its rain is out). The data state (models, static tables, rain stores, the last 30 days of `data/live`, caches) lives in a
 private Hugging Face dataset, `<hf-user>/aetherguard-state`; `scripts/cloud_state.py` copies it to the runner before the
 run and the changes back afterwards. The design is in `docs/superpowers/specs/2026-12-06-aetherguard-cloud-daily-run.md`.
 
