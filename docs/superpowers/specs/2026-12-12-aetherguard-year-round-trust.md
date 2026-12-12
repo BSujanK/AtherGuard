@@ -1,7 +1,8 @@
 # Year-round trust: snow, out-of-season calibration and evidence (pre-declared)
 
-Status 2026-12-12: spec written, stage 1 started. Nothing here changes a published level until its stage passes and
-the user says yes to the wiring.
+Status 2026-12-12: stage 1 done (Late store complete, 7,376 days). Stage 2 failed its declared criteria on
+development data and is not adopted; its held-out look was not taken. Stage 3 amended before any stage-3 number (see
+there). Nothing here changes a published level until its stage passes and the user says yes to the wiring.
 
 ## 1. Why
 
@@ -86,12 +87,23 @@ Declared before any number:
 - Wiring into the live run (fetching the variable each day, the audit re-deriving it, the dashboard showing the
   liquid and snow parts) is a separate reviewed step and needs the user's yes.
 
+**Result (development, leave one year out; `reports/phase9_liquid_rain_trigger.md`): not adopted.** 2 of 5 criteria
+pass. June-September loses 1 slide (limit 0) and January-May loses 4 (limit 2). Western Ghats Warning+ rises by 2,155
+cell-days in October-May. The Himalaya falls by 181,974, 39% fewer above 3,000 m. The liquid minimum (7.30 mm against
+11.50 mm) is lower, so mostly-liquid cells pass more easily. The slides lost are high-elevation spring and early-monsoon
+slides with large totals and little liquid (for example 2017-04-06: 80 mm total, 1 mm liquid). Snow
+that falls before a slide is a signal, not noise, so a rule that discards it loses slides. The held-out look was not
+taken, so the held-out set stays unspent.
+
 ### Stage 3: model with phase-split inputs and per-season calibration
 
 Candidate `v5`: the v4 inputs with every accumulated-rain input replaced by its liquid part. It adds solid accumulations
-over 7 and 30 days as separate inputs (monotone constraint: none; their sign is not known in advance) and per-region,
-per-season isotonic calibration (June-September, October-December, January-May) fitted on out-of-fold development
-predictions. Half-hourly intensity inputs stay as they are; their phase split needs the half-hourly probability,
+over 7, 30 and 90 days as separate inputs (monotone constraint: none; their sign is not known in advance). The 90-day
+window was added after stage 2 showed spring slides on snow fallen weeks earlier; it was added before any stage-3
+number. It also adds per-region, per-season isotonic calibration (June-September, October-December, January-May).
+The calibration is fitted on out-of-fold development predictions and evaluated leave one year out: the calibration
+applied to a year is fitted without that year. The post-model rules, including the rain minimum on total
+7-day rain, stay as published. Half-hourly intensity inputs stay as they are; their phase split needs the half-hourly probability,
 which is not in the store.
 
 Declared before any number:
