@@ -11,8 +11,10 @@ DATA, OUT = Path(sys.argv[1]), Path(sys.argv[2])
 
 if not (REPO / "dashboard" / "dist" / "index.html").is_file():
     sys.exit("build the dashboard first: cd dashboard && npm ci && npm run build")
-shutil.rmtree(OUT, ignore_errors=True)
-OUT.mkdir(parents=True)
+OUT.mkdir(parents=True, exist_ok=True)
+for old in OUT.iterdir():                     # keep .vercel, the link to the Vercel project
+    if old.name != ".vercel":
+        shutil.rmtree(old) if old.is_dir() else old.unlink()
 for name in ("main.py", "requirements.txt", ".python-version", ".vercelignore", "vercel.json"):
     shutil.copy2(HERE / name, OUT / name)
 skip = shutil.ignore_patterns("__pycache__", "*.pyc")
