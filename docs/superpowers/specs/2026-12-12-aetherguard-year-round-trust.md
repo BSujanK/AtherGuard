@@ -1,8 +1,9 @@
 # Year-round trust: snow, out-of-season calibration and evidence (pre-declared)
 
 Status 2026-12-12: stage 1 done (Late store complete, 7,376 days). Stage 2 failed its declared criteria on
-development data and is not adopted; its held-out look was not taken. Stage 3 amended before any stage-3 number (see
-there). Nothing here changes a published level until its stage passes and the user says yes to the wiring.
+development data and is not adopted; its held-out look was not taken. Stage 3 amended before any stage-3 number, then failed
+its declared criteria on development data (3 of 6) and is not adopted. Two treatments of the snow error have now failed;
+the programme stops here for the user's direction (section 8). Nothing here changes a published level until its stage passes and the user says yes to the wiring.
 
 ## 1. Why
 
@@ -113,6 +114,16 @@ Declared before any number:
 - Out of season: E/O at Watch+ closer to 1 than v4 in both regions and both out-of-season periods.
 - Held-out look, once, with the v4 adoption criterion on the June-December panels; detection veto on W1 slides.
 - Adoption is a model change: it needs a freeze record, the integrity audit and the user's yes.
+
+**Result (development, 20 seeds; `reports/phase9_v5_phase_split.md`): not adopted.** 3 of 6 criteria pass.
+June-September precision ties v4 at the v4 burden (Himalaya 3.14 against 3.16 hits per 100k, seed sd 0.31; Western
+Ghats 2.10 against 2.11). Out-of-season E/O at Watch+ moves away from 1 in the Himalaya (Oct-Dec 12.1 against 7.8;
+Jan-May 9.4 against 6.2) and in Western Ghats Jan-May (1.68 against 1.60). It moves closer only in Western Ghats Oct-Dec (1.87
+against 1.99). Out-of-season development slides detected at v4's burden fall in the Himalaya (Oct-Dec 21.2 against
+22.6, Jan-May 59.4 against 64.8). The solid inputs carry 4.5% of the gain. Under leave-one-year-out calibration, one
+left-out year carries 30-66% of a stratum's expected events, so this E/O separates years more than models. That is a
+property of the measure on so few out-of-season events, recorded here and not used to reverse the verdict. The output
+directory is `hazard/v5_phase`, because `hazard/v5` belongs to the closed leads-v5 study.
 
 ### Stage 4: January-May held-out panels
 
