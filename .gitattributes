@@ -7,3 +7,4 @@ configs/hazard_model_v4_static_live.yaml eol=crlf
 reports/phase6_v3_cv_report.json eol=crlf
 reports/phase7_static_susceptibility.json eol=crlf
 reports/phase8_leads_v5_heldout.json eol=crlf
+deploy/hf-space/start.sh text eol=lf
