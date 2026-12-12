@@ -135,7 +135,7 @@ Avalanches and snow load; glacial lake outbursts; areas outside the 36,792 score
 
 ## 7. Verification commands (filled in as stages land)
 
-- Stage 1: `python -m aetherguard.ingest.imerg_phase status`
+- Stage 1: `python -m aetherguard.ingest.imerg_phase status --run late` (and `--run early`); fill or resume with `update --run late`
 
 ## 8. Open decisions for the user
 
