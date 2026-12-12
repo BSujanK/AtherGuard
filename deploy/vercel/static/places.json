@@ -1,0 +1,64 @@
+{
+ "schema_version": 1,
+ "name": "cell_places",
+ "source": "GeoNames",
+ "licence": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+ "attribution": "Place names: GeoNames (CC BY 4.0)",
+ "build_date": "2026-10-23",
+ "rule": "maximise log10(population + 10) - distance_km / 15 over the places of the cell's country (base-map mask: India, Nepal, Bhutan; any place for other land); great-circle distance from the cell centre; a district or state GeoNames does not give is left out",
+ "counts": {
+  "candidate_cells": 36792,
+  "replay_cells": 36797,
+  "cells": 36797,
+  "gazetteer_places": 9298,
+  "labelled_places": 1657,
+  "without_district": 1630,
+  "without_state": 0,
+  "far_cells": 14957,
+  "by_country": {
+   "India": 30717,
+   "Nepal": 4579,
+   "Bhutan": 1446,
+   "China": 47,
+   "Bangladesh": 6,
+   "Myanmar": 2
+  },
+  "distance_km": {
+   "median": 21.0,
+   "p90": 52.0,
+   "max": 206
+  }
+ },
+ "sources": [
+  {
+   "name": "GeoNames cities500 (populated places with population >= 500)",
+   "url": "https://download.geonames.org/export/dump/cities500.zip",
+   "licence": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+   "path": "raw/geonames/cities500.zip",
+   "size_bytes": 13902532,
+   "sha256": "8c9b0ad3de5a80493b48344d964972685405380cd2ae2206dc70fce2bf52ac9e"
+  },
+  {
+   "name": "GeoNames admin1 codes (state / province names, ASCII)",
+   "url": "https://download.geonames.org/export/dump/admin1CodesASCII.txt",
+   "licence": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+   "path": "raw/geonames/admin1CodesASCII.txt",
+   "size_bytes": 151583,
+   "sha256": "55153d45d5347e658eed69c1064563e929c6e199d51ed0649a61d2e629711d44"
+  },
+  {
+   "name": "GeoNames admin2 codes (district names)",
+   "url": "https://download.geonames.org/export/dump/admin2Codes.txt",
+   "licence": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+   "path": "raw/geonames/admin2Codes.txt",
+   "size_bytes": 2366292,
+   "sha256": "c412444c5bedaa0372a5227eddd096daa72467de9273bf1d1be3cdfc53e43a3d"
+  }
+ ],
+ "files": {
+  "cell_places.parquet": {
+   "size_bytes": 444530,
+   "sha256": "d2f3b8593966d816e9970ab6c75fdee493f7edea5a532401889fd0efe68a2766"
+  }
+ }
+}

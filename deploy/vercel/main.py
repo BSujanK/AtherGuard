@@ -1,13 +1,12 @@
-"""Vercel entry of the private AetherGuard dashboard: the project's API and built dashboard behind one password.
+"""Vercel entry of the AetherGuard dashboard: the project's API and the built dashboard.
 
-On a cold start the newest live runs (DASHBOARD_DAYS, default 5) and the terrain, basemap and place tables are copied from
+On a cold start the newest live runs (DASHBOARD_DAYS, default 3) and the terrain, basemap and place tables are copied from
 the private state dataset into /tmp; a request more than 30 minutes after the last copy starts a new one in the
-background. Every request needs HTTP Basic auth with the password in DASHBOARD_PASSWORD (any user name); without that
-variable every request is refused.
+background. The replay store keeps only its live set for those days. HF_TOKEN (read access to the state dataset)
+stays on the server.
 """
-import base64
-import hmac
 import importlib
+import json
 import os
 import shutil
 import sys
@@ -20,7 +19,6 @@ HERE = Path(__file__).resolve().parent
 ROOT = Path(os.environ.get("DASHBOARD_ROOT", "/tmp/aetherguard"))
 DATA = ROOT / "data"
 os.environ["AETHERGUARD_DATA_DIR"] = str(DATA)
-os.environ.setdefault("AETHERGUARD_REPLAY_DIR", str(DATA / "no-replay"))     # the replay store (0.8 GB) stays out
 os.environ.setdefault("HF_HOME", str(ROOT / "hf-home"))      # the home folder is read-only on Vercel
 sys.path.insert(0, str(HERE / "src"))
 
@@ -53,14 +51,30 @@ from huggingface_hub import HfApi, snapshot_download  # noqa: E402
 from aetherguard.serve.api import create_app  # noqa: E402
 
 STATE = "BSujanK/aetherguard-state"
-DAYS = int(os.environ.get("DASHBOARD_DAYS", "5"))
+DAYS = int(os.environ.get("DASHBOARD_DAYS", "3"))    # /tmp holds about 250 MB next to the unpacked libraries
 REFRESH_SECONDS = 1800
 DAY_FILES = ("run.json", "freshness.json", "alerts.parquet", "risk_D1.parquet", "risk_D2.parquet", "risk_D3.parquet",
              "features_D0.parquet")
+NEWEST_DAY_FILES = ("features_D1.parquet", "features_D2.parquet", "features_D3.parquet")   # forecast rain in the detail
+REPLAY = DATA / "processed" / "alerts" / "replay"     # the live set of the replay store: lead-0 detail and gauges
 STATIC = {"india_basemap.json": "basemap", "places.json": "places"}    # not in the state dataset; shipped here
 
 _lock = threading.Lock()
 _last_sync = 0.0
+
+
+def _trim_replay_manifest(days: list[str]) -> None:
+    """Keep only the live set, and only the days copied here, in the replay store's manifest."""
+    path = REPLAY / "store_manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    live = manifest["sets"]["live"]
+    live["dates"] = [d for d in live.get("dates", []) if d in days]
+    live["sensor_dates"] = [d for d in live.get("sensor_dates", []) if d in days]
+    live["sensor_gaps"] = {d: why for d, why in (live.get("sensor_gaps") or {}).items() if d in days}
+    manifest["sets"] = {"live": live}
+    part = path.with_suffix(".json.part")
+    part.write_text(json.dumps(manifest), encoding="utf-8")
+    os.replace(part, path)
 
 
 def sync() -> None:
@@ -73,14 +87,22 @@ def sync() -> None:
         listed = HfApi(token=token).list_repo_tree(STATE, repo_type="dataset", path_in_repo="data/live")
         days = sorted(p.path.rsplit("/", 1)[-1] for p in listed if p.path.rsplit("/", 1)[-1][:2] == "20")[-DAYS:]
         patterns = [f"data/live/{day}/{name}" for day in days for name in DAY_FILES]
-        patterns += ["data/processed/terrain/*", "data/processed/basemap/*", "data/processed/places/*"]
+        patterns += [f"data/live/{days[-1]}/{name}" for name in NEWEST_DAY_FILES]
+        patterns += [f"data/processed/alerts/replay/live/{kind}/{day}.parquet" for day in days for kind in ("alerts", "sensors")]
+        patterns += ["data/processed/alerts/replay/store_manifest.json", "data/processed/terrain/*",
+                     "data/processed/basemap/*", "data/processed/places/*"]
         snapshot_download(STATE, repo_type="dataset", local_dir=ROOT, token=token, allow_patterns=patterns)
         for name, folder in STATIC.items():
             shutil.copy2(HERE / "static" / name, DATA / "processed" / folder / name)
-        for old in (DATA / "live").iterdir():
-            if old.name not in days:
-                shutil.rmtree(old, ignore_errors=True)
-        (DATA / "no-replay").mkdir(exist_ok=True)
+        _trim_replay_manifest(days)
+        for folder in (DATA / "live", REPLAY / "live" / "alerts", REPLAY / "live" / "sensors"):
+            for old in folder.iterdir():
+                if old.name.removesuffix(".parquet") not in days:
+                    shutil.rmtree(old) if old.is_dir() else old.unlink()
+        for day in days[:-1]:
+            for name in NEWEST_DAY_FILES:
+                (DATA / "live" / day / name).unlink(missing_ok=True)
+        print(f"synced {days[0]}..{days[-1]}; {shutil.disk_usage(ROOT).free / 1e6:.0f} MB free in {ROOT}", flush=True)
         _last_sync = time.time()
     finally:
         _lock.release()
@@ -90,26 +112,8 @@ sync()
 api = create_app()
 
 
-def _authorised(headers: list[tuple[bytes, bytes]]) -> bool:
-    password = os.environ.get("DASHBOARD_PASSWORD", "")
-    value = dict(headers).get(b"authorization", b"").decode("latin-1")
-    if not password or not value.startswith("Basic "):
-        return False
-    try:
-        given = base64.b64decode(value[6:]).decode("utf-8").partition(":")[2]
-    except ValueError:
-        return False
-    return hmac.compare_digest(given.encode(), password.encode())
-
-
 async def app(scope, receive, send):
-    """ASGI wrapper: Basic auth on every HTTP request, then the AetherGuard app (streams pass through unbuffered)."""
-    if scope["type"] == "http":
-        if not _authorised(scope["headers"]):
-            await send({"type": "http.response.start", "status": 401,
-                        "headers": [(b"www-authenticate", b'Basic realm="AetherGuard"'), (b"content-type", b"text/plain")]})
-            await send({"type": "http.response.body", "body": b"Password required."})
-            return
-        if time.time() - _last_sync > REFRESH_SECONDS:
-            threading.Thread(target=sync, daemon=True).start()
+    """ASGI wrapper: start a background refresh of the data when it is older than 30 minutes, then the AetherGuard app."""
+    if scope["type"] == "http" and time.time() - _last_sync > REFRESH_SECONDS:
+        threading.Thread(target=sync, daemon=True).start()
     await api(scope, receive, send)

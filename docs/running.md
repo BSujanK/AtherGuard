@@ -116,17 +116,21 @@ Dashboard development: `cd dashboard`, then `npm ci`, `npm run dev` (Vite on `ht
 `npm run test` (Vitest), `npm run lint`, `npm run build`, and `npm run smoke -- http://127.0.0.1:8790` (headless Chromium
 checks every view shows real data with no console error).
 
-### The private dashboard on Vercel
+### The dashboard on Vercel
 
-`deploy/vercel` runs the same API and dashboard as one Python function on Vercel. On a cold start it copies the newest
-five live runs (about 45 MB each) and the terrain, basemap and place tables from the private state dataset into `/tmp`,
-and fetches new days 30 minutes after the last copy. Every request needs the password in the project's
-`DASHBOARD_PASSWORD` variable (any user name); the function also needs `HF_TOKEN` (read access to the state dataset).
-The replay store stays on the laptop.
+The public dashboard (https://aetherguard-dashboard.vercel.app) is the same API and dashboard as one Python function
+(`deploy/vercel`). On a cold start it copies the newest three live runs, the replay store's live set for those days and
+the terrain, basemap and place tables from the private state dataset into `/tmp` (about 215 MB, next to the unpacked
+libraries), and fetches new days 30 minutes after the last copy. The project's `HF_TOKEN` variable gives it read access
+to the state dataset; the token never reaches the browser.
+
+On every push to `main` that touches the code, the dashboard or `deploy/vercel`, the workflow
+`.github/workflows/dashboard-deploy.yml` builds the dashboard, stages the folder with `deploy/vercel/stage.py` and
+commits it to the branch `vercel-deploy`; Vercel deploys that branch to production. By hand:
 
 ```bash
 cd dashboard && npm ci && npm run build && cd ..
-python deploy/vercel/stage.py data <out dir>                        # the folder to upload
+python deploy/vercel/stage.py <out dir>                             # the folder Vercel deploys
 cd <out dir> && vercel deploy --prod
 ```
 

@@ -1,0 +1,61 @@
+name: dashboard-deploy
+
+# Builds the dashboard's Vercel folder (deploy/vercel/stage.py: the API package, its configs, the built dashboard and the
+# Vercel entry) and commits it to the branch vercel-deploy, which the Vercel project deploys to production. The daily
+# data does not pass through here: the deployed function reads it from the state dataset.
+
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", "configs/**", "dashboard/**", "deploy/vercel/**", ".github/workflows/dashboard-deploy.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dashboard-deploy
+  cancel-in-progress: false
+
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Build the dashboard
+        working-directory: dashboard
+        run: npm ci && npm run build
+
+      - name: Stage the Vercel folder
+        run: python deploy/vercel/stage.py "$RUNNER_TEMP/site"
+
+      - name: Commit it to vercel-deploy
+        run: |
+          branch="$RUNNER_TEMP/branch"
+          if git fetch --depth 1 origin vercel-deploy; then
+            git worktree add -B vercel-deploy "$branch" FETCH_HEAD
+          else
+            git worktree add --orphan -b vercel-deploy "$branch"
+          fi
+          rsync -a --delete --exclude .git "$RUNNER_TEMP/site/" "$branch/"
+          cd "$branch"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No change in the deployed folder"
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Dashboard build of ${GITHUB_SHA::7}"
+          git push origin vercel-deploy
