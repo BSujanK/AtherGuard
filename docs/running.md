@@ -116,6 +116,20 @@ Dashboard development: `cd dashboard`, then `npm ci`, `npm run dev` (Vite on `ht
 `npm run test` (Vitest), `npm run lint`, `npm run build`, and `npm run smoke -- http://127.0.0.1:8790` (headless Chromium
 checks every view shows real data with no console error).
 
+### The private dashboard on Vercel
+
+`deploy/vercel` runs the same API and dashboard as one Python function on Vercel. On a cold start it copies the newest
+five live runs (about 45 MB each) and the terrain, basemap and place tables from the private state dataset into `/tmp`,
+and fetches new days 30 minutes after the last copy. Every request needs the password in the project's
+`DASHBOARD_PASSWORD` variable (any user name); the function also needs `HF_TOKEN` (read access to the state dataset).
+The replay store stays on the laptop.
+
+```bash
+cd dashboard && npm ci && npm run build && cd ..
+python deploy/vercel/stage.py data <out dir>                        # the folder to upload
+cd <out dir> && vercel deploy --prod
+```
+
 ## Verification
 
 ```bash
