@@ -459,8 +459,13 @@ def evaluate_seed(study: dict, layout: cv.Layout, oofs: dict[str, cv.Oof]) -> di
             for name, (pos, neg) in pop.items():
                 p, n = masks[name]
                 for variant, treatment in treated[name].items():
-                    out[name]["natural"][variant].setdefault(region, {})[season] = {
-                        level: stratum_stats(pos, neg, p, n, treatment, level) for level in LEVELS}
+                    stats = {level: stratum_stats(pos, neg, p, n, treatment, level) for level in LEVELS}
+                    if variant == "season_loyo":
+                        stats[DECIDING_LEVEL]["by_year"] = {
+                            str(year): {k: v for k, v in stratum_stats(pos, neg, p & (pos.year == year), n & (neg.year == year),
+                                                                       treatment, DECIDING_LEVEL).items() if k in ("expected", "hits")}
+                            for year in np.unique(neg.year[n])}
+                    out[name]["natural"][variant].setdefault(region, {})[season] = stats
             ref_pos, ref_neg = pop[study["reference"]]
             ref_p, ref_n = masks[study["reference"]]
             for name, (pos, neg) in pop.items():
@@ -595,6 +600,10 @@ def summarise(study: dict, say=print) -> dict:
                 detail[key]["target_burden"] = spread([r["models"][reference]["matched"][region][season][level]["target_burden"] for r in records])
                 detail[key]["positives"] = records[0]["models"][reference]["matched"][region][season][level]["positives"]
 
+    by_year = {m: {k: {year: {q: float(sum(r["models"][m]["natural"]["season_loyo"][k.split("|")[0]][k.split("|")[1]][DECIDING_LEVEL]["by_year"][year][q]
+                                           for r in records)) for q in ("expected", "hits")}
+                       for year in records[0]["models"][m]["natural"]["season_loyo"][k.split("|")[0]][k.split("|")[1]][DECIDING_LEVEL]["by_year"]}
+                   for k in strata} for m in models}
     gains = {}
     for m in models:
         stored = [load_oof(study, m, i) for i in range(n)]
@@ -607,7 +616,7 @@ def summarise(study: dict, say=print) -> dict:
     reference_dev = json.loads((data_root() / study["reference_results"]).read_text(encoding="utf-8"))
     result = {"seeds": n, "base_seed": study["v4"]["base"]["seed"], "seed_stride": study["seed_stride"], "regions": regions,
               "deciding_level": DECIDING_LEVEL, "criteria": criteria, "passed": all(c["passed"] for c in criteria),
-              "cv": cv_table, "detail": detail, "importance": gains,
+              "cv": cv_table, "detail": detail, "by_year": by_year, "importance": gains,
               "calibration_fallbacks": {m: [list(f) for f in v] for m, v in fallbacks.items()},
               "positives_by_region_season": {f"{r}|{s}": detail[f"{r}|{s}|watch"]["positives"] for r in regions for s in SEASONS},
               "reference_development_run_seconds": reference_dev["seconds"], "summary_seconds": time.perf_counter() - started}
@@ -718,6 +727,20 @@ def markdown(study: dict, result: dict, checks: dict, mapping: list[dict]) -> st
                              f"{_f(100 * d[reference]['season_loyo']['burden']['mean'], 2)}% | {_f(100 * d[candidate]['season_loyo']['burden']['mean'], 2)}% | "
                              f"{_f(d[reference]['season_loyo']['expected_over_observed']['mean'])} | {_f(d[candidate]['season_loyo']['expected_over_observed']['mean'])} | "
                              f"{_f(d[reference]['live']['expected_over_observed']['mean'])} | {_f(d[candidate]['live']['expected_over_observed']['mean'])} |")
+    lines += ["", "## Where the out-of-season E/O comes from (not deciding)", "",
+              "Summed over the seeds, per left-out year: expected events of the Watch+ cell-days / hits, under the per-season "
+              "leave-one-year-out calibration. The E/O of the criteria is the column totals' ratio.", ""]
+    for key in result["by_year"][reference]:
+        region, season = key.split("|")
+        years = sorted(result["by_year"][reference][key])
+        lines += [f"{REGION_TEXT[region]}, {SEASON_TEXT[season]}:", "", "| model | " + " | ".join(years) + " |", "|---|" + "---|" * len(years)]
+        for m, label in ((reference, "v4"), (candidate, "v5")):
+            lines.append(f"| {label} | " + " | ".join(f"{result['by_year'][m][key][y]['expected']:.0f} / {result['by_year'][m][key][y]['hits']:.0f}" for y in years) + " |")
+        lines.append("")
+    top = [max(v["expected"] for v in result["by_year"][m][k].values()) / sum(v["expected"] for v in result["by_year"][m][k].values())
+           for m in (reference, candidate) for k in result["by_year"][m]]
+    lines += [f"In each stratum and model the single largest left-out year carries {min(top):.0%} to {max(top):.0%} of the expected "
+              "events, so the E/O of these criteria rests on a few years; why those years are large was not diagnosed.", ""]
     solid = [m["v5"] for m in mapping if m["v4"] is None]
     lines += ["", "## Solid inputs in v5 (not deciding)", "",
               "Gain share of a full-data refit at each seed (share of the model's total split gain), mean (sd) and mean rank among "
