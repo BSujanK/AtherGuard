@@ -1,0 +1,998 @@
+{
+  "created_utc": "2026-12-12T15:40:05Z",
+  "spec": "docs/superpowers/specs/2026-12-12-aetherguard-year-round-trust.md",
+  "years": [
+    2007,
+    2008,
+    2009,
+    2010,
+    2011,
+    2012,
+    2013,
+    2014,
+    2015,
+    2016,
+    2017
+  ],
+  "thresholds": {
+    "n_positives": 789,
+    "percentile": 5.0,
+    "live_minimum_mm": 11.504499244689944,
+    "total_from_stored_feature_mm": 11.504499244689944,
+    "total_recomputed_mm": 11.504499244689944,
+    "liquid_mm": 7.295497417449956,
+    "liquid_loyo_mm": {
+      "2007": 6.985412120819092,
+      "2008": 7.76062536239624,
+      "2009": 8.111625194549562,
+      "2010": 6.880204868316651,
+      "2011": 6.501447010040285,
+      "2012": 7.789619088172915,
+      "2013": 6.554746341705324,
+      "2014": 6.880204868316651,
+      "2015": 8.656441783905032,
+      "2016": 7.0629334449768075,
+      "2017": 8.429782390594482
+    },
+    "total_loyo_mm": {
+      "2007": 11.374999046325684,
+      "2008": 11.698749542236328,
+      "2009": 11.269374275207522,
+      "2010": 11.650186967849733,
+      "2011": 10.704562187194824,
+      "2012": 11.924937582015993,
+      "2013": 10.73043727874756,
+      "2014": 10.808062553405762,
+      "2015": 11.391186571121217,
+      "2016": 12.220562553405761,
+      "2017": 12.236406326293945
+    },
+    "reproduces_live_minimum": true,
+    "positives_below": {
+      "live_minimum": {
+        "total": 40,
+        "liquid": 52
+      },
+      "liquid_minimum": {
+        "total": 26,
+        "liquid": 40
+      }
+    },
+    "positives_by_month": {
+      "1": 6,
+      "2": 11,
+      "3": 11,
+      "4": 45,
+      "5": 24,
+      "6": 139,
+      "7": 220,
+      "8": 191,
+      "9": 97,
+      "10": 35,
+      "11": 8,
+      "12": 2
+    },
+    "recompute_max_abs_diff_mm": 0.0,
+    "liquid_below_total_share": 0.7629911280101395
+  },
+  "chain": {
+    "uncertain_high_off": [
+      "post_monsoon"
+    ]
+  },
+  "check": {
+    "panel": "jun_dec_2012",
+    "pairs": 2000,
+    "finite_in_panel": 2000,
+    "nan_in_panel_finite_here": 0,
+    "finite_in_panel_nan_here": 0,
+    "max_abs_diff_mm": 0.0,
+    "equal_exactly": 2000,
+    "tolerance_mm": 0.001,
+    "passed": true
+  },
+  "phase_gaps": {
+    "scored_cell_days": 147830256,
+    "with_phase_gap": 0,
+    "share": 0.0
+  },
+  "acc7_reconstruction_max_abs_diff_mm": 0.0,
+  "variants": {
+    "loyo": {
+      "seasons": {
+        "monsoon": {
+          "slides": 585,
+          "today_hits": {
+            "tolerant|1": 584,
+            "tolerant|2": 566,
+            "tolerant|3": 509,
+            "cell_exact|1": 568,
+            "cell_exact|2": 485,
+            "cell_exact|3": 349
+          },
+          "hits": {
+            "tolerant|1": 583,
+            "tolerant|2": 565,
+            "tolerant|3": 508,
+            "cell_exact|1": 570,
+            "cell_exact|2": 486,
+            "cell_exact|3": 350
+          },
+          "lost": {
+            "tolerant|1": 1,
+            "tolerant|2": 1,
+            "tolerant|3": 1,
+            "cell_exact|1": -2,
+            "cell_exact|2": -1,
+            "cell_exact|3": -1
+          },
+          "burden": {
+            "himalaya": {
+              "today": [
+                38574448,
+                19985513,
+                7528513,
+                2393907
+              ],
+              "loyo": [
+                38574448,
+                20283778,
+                7560620,
+                2395838
+              ]
+            },
+            "western_ghats": {
+              "today": [
+                10800416,
+                4351096,
+                890545,
+                237254
+              ],
+              "loyo": [
+                10800416,
+                4459196,
+                892718,
+                237663
+              ]
+            }
+          }
+        },
+        "post_monsoon": {
+          "slides": 42,
+          "today_hits": {
+            "tolerant|1": 37,
+            "tolerant|2": 33,
+            "tolerant|3": 27,
+            "cell_exact|1": 34,
+            "cell_exact|2": 27,
+            "cell_exact|3": 20
+          },
+          "hits": {
+            "tolerant|1": 38,
+            "tolerant|2": 33,
+            "tolerant|3": 27,
+            "cell_exact|1": 35,
+            "cell_exact|2": 27,
+            "cell_exact|3": 20
+          },
+          "lost": {
+            "tolerant|1": -1,
+            "tolerant|2": 0,
+            "tolerant|3": 0,
+            "cell_exact|1": -1,
+            "cell_exact|2": 0,
+            "cell_exact|3": 0
+          },
+          "burden": {
+            "himalaya": {
+              "today": [
+                29088928,
+                2440907,
+                733528,
+                169424
+              ],
+              "loyo": [
+                29088928,
+                2473494,
+                709869,
+                163191
+              ]
+            },
+            "western_ghats": {
+              "today": [
+                8144576,
+                1093144,
+                244528,
+                62105
+              ],
+              "loyo": [
+                8144576,
+                1130837,
+                245847,
+                62331
+              ]
+            }
+          }
+        },
+        "rest": {
+          "slides": 93,
+          "today_hits": {
+            "tolerant|1": 87,
+            "tolerant|2": 77,
+            "tolerant|3": 56,
+            "cell_exact|1": 75,
+            "cell_exact|2": 55,
+            "cell_exact|3": 33
+          },
+          "hits": {
+            "tolerant|1": 87,
+            "tolerant|2": 73,
+            "tolerant|3": 54,
+            "cell_exact|1": 72,
+            "cell_exact|2": 53,
+            "cell_exact|3": 32
+          },
+          "lost": {
+            "tolerant|1": 0,
+            "tolerant|2": 4,
+            "tolerant|3": 2,
+            "cell_exact|1": 3,
+            "cell_exact|2": 2,
+            "cell_exact|3": 1
+          },
+          "burden": {
+            "himalaya": {
+              "today": [
+                47830016,
+                9571164,
+                2399291,
+                550827
+              ],
+              "loyo": [
+                47830016,
+                9221616,
+                2240976,
+                513553
+              ]
+            },
+            "western_ghats": {
+              "today": [
+                13391872,
+                1050692,
+                115654,
+                24199
+              ],
+              "loyo": [
+                13391872,
+                1136250,
+                116490,
+                24270
+              ]
+            }
+          }
+        }
+      },
+      "warning_plus_oct_may": {
+        "himalaya": {
+          "today": 3132819,
+          "treatment": 2950845
+        },
+        "western_ghats": {
+          "today": 360182,
+          "treatment": 362337
+        }
+      },
+      "criteria": [
+        {
+          "criterion": "monsoon (Jun-Sep): at most 0 development slide(s) lost at any level and tolerance",
+          "observed": 1,
+          "limit": 0,
+          "passed": false
+        },
+        {
+          "criterion": "post-monsoon (Oct-Dec): at most 1 development slide(s) lost at any level and tolerance",
+          "observed": 0,
+          "limit": 1,
+          "passed": true
+        },
+        {
+          "criterion": "rest of year (Jan-May): at most 2 development slide(s) lost at any level and tolerance",
+          "observed": 4,
+          "limit": 2,
+          "passed": false
+        },
+        {
+          "criterion": "Himalaya: Warning+ published cell-days fall in October-May",
+          "observed": -181974,
+          "limit": "below 0",
+          "passed": true
+        },
+        {
+          "criterion": "Western Ghats: Warning+ published cell-days fall in October-May",
+          "observed": 2155,
+          "limit": "below 0",
+          "passed": false
+        }
+      ]
+    },
+    "full": {
+      "seasons": {
+        "monsoon": {
+          "slides": 585,
+          "today_hits": {
+            "tolerant|1": 584,
+            "tolerant|2": 566,
+            "tolerant|3": 509,
+            "cell_exact|1": 568,
+            "cell_exact|2": 485,
+            "cell_exact|3": 349
+          },
+          "hits": {
+            "tolerant|1": 583,
+            "tolerant|2": 566,
+            "tolerant|3": 508,
+            "cell_exact|1": 571,
+            "cell_exact|2": 486,
+            "cell_exact|3": 350
+          },
+          "lost": {
+            "tolerant|1": 1,
+            "tolerant|2": 0,
+            "tolerant|3": 1,
+            "cell_exact|1": -3,
+            "cell_exact|2": -1,
+            "cell_exact|3": -1
+          },
+          "burden": {
+            "himalaya": {
+              "today": [
+                38574448,
+                19985513,
+                7528513,
+                2393907
+              ],
+              "full": [
+                38574448,
+                20299555,
+                7561921,
+                2395923
+              ]
+            },
+            "western_ghats": {
+              "today": [
+                10800416,
+                4351096,
+                890545,
+                237254
+              ],
+              "full": [
+                10800416,
+                4464088,
+                892801,
+                237679
+              ]
+            }
+          }
+        },
+        "post_monsoon": {
+          "slides": 42,
+          "today_hits": {
+            "tolerant|1": 37,
+            "tolerant|2": 33,
+            "tolerant|3": 27,
+            "cell_exact|1": 34,
+            "cell_exact|2": 27,
+            "cell_exact|3": 20
+          },
+          "hits": {
+            "tolerant|1": 38,
+            "tolerant|2": 33,
+            "tolerant|3": 27,
+            "cell_exact|1": 35,
+            "cell_exact|2": 27,
+            "cell_exact|3": 20
+          },
+          "lost": {
+            "tolerant|1": -1,
+            "tolerant|2": 0,
+            "tolerant|3": 0,
+            "cell_exact|1": -1,
+            "cell_exact|2": 0,
+            "cell_exact|3": 0
+          },
+          "burden": {
+            "himalaya": {
+              "today": [
+                29088928,
+                2440907,
+                733528,
+                169424
+              ],
+              "full": [
+                29088928,
+                2480502,
+                711393,
+                163428
+              ]
+            },
+            "western_ghats": {
+              "today": [
+                8144576,
+                1093144,
+                244528,
+                62105
+              ],
+              "full": [
+                8144576,
+                1131928,
+                245887,
+                62336
+              ]
+            }
+          }
+        },
+        "rest": {
+          "slides": 93,
+          "today_hits": {
+            "tolerant|1": 87,
+            "tolerant|2": 77,
+            "tolerant|3": 56,
+            "cell_exact|1": 75,
+            "cell_exact|2": 55,
+            "cell_exact|3": 33
+          },
+          "hits": {
+            "tolerant|1": 87,
+            "tolerant|2": 74,
+            "tolerant|3": 54,
+            "cell_exact|1": 72,
+            "cell_exact|2": 53,
+            "cell_exact|3": 32
+          },
+          "lost": {
+            "tolerant|1": 0,
+            "tolerant|2": 3,
+            "tolerant|3": 2,
+            "cell_exact|1": 3,
+            "cell_exact|2": 2,
+            "cell_exact|3": 1
+          },
+          "burden": {
+            "himalaya": {
+              "today": [
+                47830016,
+                9571164,
+                2399291,
+                550827
+              ],
+              "full": [
+                47830016,
+                9249385,
+                2243652,
+                513872
+              ]
+            },
+            "western_ghats": {
+              "today": [
+                13391872,
+                1050692,
+                115654,
+                24199
+              ],
+              "full": [
+                13391872,
+                1139135,
+                116529,
+                24274
+              ]
+            }
+          }
+        }
+      },
+      "warning_plus_oct_may": {
+        "himalaya": {
+          "today": 3132819,
+          "treatment": 2955045
+        },
+        "western_ghats": {
+          "today": 360182,
+          "treatment": 362416
+        }
+      },
+      "criteria": [
+        {
+          "criterion": "monsoon (Jun-Sep): at most 0 development slide(s) lost at any level and tolerance",
+          "observed": 1,
+          "limit": 0,
+          "passed": false
+        },
+        {
+          "criterion": "post-monsoon (Oct-Dec): at most 1 development slide(s) lost at any level and tolerance",
+          "observed": 0,
+          "limit": 1,
+          "passed": true
+        },
+        {
+          "criterion": "rest of year (Jan-May): at most 2 development slide(s) lost at any level and tolerance",
+          "observed": 3,
+          "limit": 2,
+          "passed": false
+        },
+        {
+          "criterion": "Himalaya: Warning+ published cell-days fall in October-May",
+          "observed": -177774,
+          "limit": "below 0",
+          "passed": true
+        },
+        {
+          "criterion": "Western Ghats: Warning+ published cell-days fall in October-May",
+          "observed": 2234,
+          "limit": "below 0",
+          "passed": false
+        }
+      ]
+    }
+  },
+  "bands": {
+    "loyo": [
+      {
+        "region": "himalaya",
+        "season": "monsoon",
+        "band": 0,
+        "scored_cell_days": 18066004,
+        "today_warning_plus": 2691390,
+        "treatment_warning_plus": 2695832,
+        "reduction": -0.0016504482813712862
+      },
+      {
+        "region": "himalaya",
+        "season": "monsoon",
+        "band": 1,
+        "scored_cell_days": 6720736,
+        "today_warning_plus": 3271211,
+        "treatment_warning_plus": 3297496,
+        "reduction": -0.008035250553999784
+      },
+      {
+        "region": "himalaya",
+        "season": "monsoon",
+        "band": 2,
+        "scored_cell_days": 3563010,
+        "today_warning_plus": 1068674,
+        "treatment_warning_plus": 1082944,
+        "reduction": -0.013352996330031397
+      },
+      {
+        "region": "himalaya",
+        "season": "monsoon",
+        "band": 3,
+        "scored_cell_days": 3173830,
+        "today_warning_plus": 415836,
+        "treatment_warning_plus": 407278,
+        "reduction": 0.0205802287440241
+      },
+      {
+        "region": "himalaya",
+        "season": "monsoon",
+        "band": 4,
+        "scored_cell_days": 7050868,
+        "today_warning_plus": 81402,
+        "treatment_warning_plus": 77070,
+        "reduction": 0.05321736566669122
+      },
+      {
+        "region": "himalaya",
+        "season": "post_monsoon",
+        "band": 0,
+        "scored_cell_days": 13623544,
+        "today_warning_plus": 265365,
+        "treatment_warning_plus": 268515,
+        "reduction": -0.011870442597931241
+      },
+      {
+        "region": "himalaya",
+        "season": "post_monsoon",
+        "band": 1,
+        "scored_cell_days": 5068096,
+        "today_warning_plus": 320248,
+        "treatment_warning_plus": 322282,
+        "reduction": -0.00635132772101632
+      },
+      {
+        "region": "himalaya",
+        "season": "post_monsoon",
+        "band": 2,
+        "scored_cell_days": 2686860,
+        "today_warning_plus": 100662,
+        "treatment_warning_plus": 87432,
+        "reduction": 0.1314299338379925
+      },
+      {
+        "region": "himalaya",
+        "season": "post_monsoon",
+        "band": 3,
+        "scored_cell_days": 2393380,
+        "today_warning_plus": 39848,
+        "treatment_warning_plus": 27885,
+        "reduction": 0.30021582011644243
+      },
+      {
+        "region": "himalaya",
+        "season": "post_monsoon",
+        "band": 4,
+        "scored_cell_days": 5317048,
+        "today_warning_plus": 7405,
+        "treatment_warning_plus": 3755,
+        "reduction": 0.4929101958136395
+      },
+      {
+        "region": "himalaya",
+        "season": "rest",
+        "band": 0,
+        "scored_cell_days": 22400768,
+        "today_warning_plus": 690913,
+        "treatment_warning_plus": 695632,
+        "reduction": -0.006830092935000476
+      },
+      {
+        "region": "himalaya",
+        "season": "rest",
+        "band": 1,
+        "scored_cell_days": 8333312,
+        "today_warning_plus": 1094421,
+        "treatment_warning_plus": 1074255,
+        "reduction": 0.01842618151515729
+      },
+      {
+        "region": "himalaya",
+        "season": "rest",
+        "band": 2,
+        "scored_cell_days": 4417920,
+        "today_warning_plus": 438899,
+        "treatment_warning_plus": 367351,
+        "reduction": 0.16301700391206175
+      },
+      {
+        "region": "himalaya",
+        "season": "rest",
+        "band": 3,
+        "scored_cell_days": 3935360,
+        "today_warning_plus": 149337,
+        "treatment_warning_plus": 96238,
+        "reduction": 0.3555649303253715
+      },
+      {
+        "region": "himalaya",
+        "season": "rest",
+        "band": 4,
+        "scored_cell_days": 8742656,
+        "today_warning_plus": 25721,
+        "treatment_warning_plus": 7500,
+        "reduction": 0.7084094708603865
+      },
+      {
+        "region": "western_ghats",
+        "season": "monsoon",
+        "band": 0,
+        "scored_cell_days": 10270326,
+        "today_warning_plus": 784330,
+        "treatment_warning_plus": 785966,
+        "reduction": -0.002085856718473167
+      },
+      {
+        "region": "western_ghats",
+        "season": "monsoon",
+        "band": 1,
+        "scored_cell_days": 488488,
+        "today_warning_plus": 93753,
+        "treatment_warning_plus": 94185,
+        "reduction": -0.0046078525487185384
+      },
+      {
+        "region": "western_ghats",
+        "season": "monsoon",
+        "band": 2,
+        "scored_cell_days": 41602,
+        "today_warning_plus": 12462,
+        "treatment_warning_plus": 12567,
+        "reduction": -0.008425613866153148
+      },
+      {
+        "region": "western_ghats",
+        "season": "post_monsoon",
+        "band": 0,
+        "scored_cell_days": 7744836,
+        "today_warning_plus": 192091,
+        "treatment_warning_plus": 193074,
+        "reduction": -0.005117366248288624
+      },
+      {
+        "region": "western_ghats",
+        "season": "post_monsoon",
+        "band": 1,
+        "scored_cell_days": 368368,
+        "today_warning_plus": 46725,
+        "treatment_warning_plus": 46985,
+        "reduction": -0.00556447298020335
+      },
+      {
+        "region": "western_ghats",
+        "season": "post_monsoon",
+        "band": 2,
+        "scored_cell_days": 31372,
+        "today_warning_plus": 5712,
+        "treatment_warning_plus": 5788,
+        "reduction": -0.013305322128851493
+      },
+      {
+        "region": "western_ghats",
+        "season": "rest",
+        "band": 0,
+        "scored_cell_days": 12734592,
+        "today_warning_plus": 82537,
+        "treatment_warning_plus": 83003,
+        "reduction": -0.005645952724232739
+      },
+      {
+        "region": "western_ghats",
+        "season": "rest",
+        "band": 1,
+        "scored_cell_days": 605696,
+        "today_warning_plus": 29451,
+        "treatment_warning_plus": 29742,
+        "reduction": -0.009880818987470619
+      },
+      {
+        "region": "western_ghats",
+        "season": "rest",
+        "band": 2,
+        "scored_cell_days": 51584,
+        "today_warning_plus": 3666,
+        "treatment_warning_plus": 3745,
+        "reduction": -0.021549372613202333
+      }
+    ],
+    "full": [
+      {
+        "region": "himalaya",
+        "season": "monsoon",
+        "band": 0,
+        "scored_cell_days": 18066004,
+        "today_warning_plus": 2691390,
+        "treatment_warning_plus": 2695942,
+        "reduction": -0.0016913193554259909
+      },
+      {
+        "region": "himalaya",
+        "season": "monsoon",
+        "band": 1,
+        "scored_cell_days": 6720736,
+        "today_warning_plus": 3271211,
+        "treatment_warning_plus": 3297838,
+        "reduction": -0.008139798991871894
+      },
+      {
+        "region": "himalaya",
+        "season": "monsoon",
+        "band": 2,
+        "scored_cell_days": 3563010,
+        "today_warning_plus": 1068674,
+        "treatment_warning_plus": 1083399,
+        "reduction": -0.013778757600540592
+      },
+      {
+        "region": "himalaya",
+        "season": "monsoon",
+        "band": 3,
+        "scored_cell_days": 3173830,
+        "today_warning_plus": 415836,
+        "treatment_warning_plus": 407668,
+        "reduction": 0.019642359006916243
+      },
+      {
+        "region": "himalaya",
+        "season": "monsoon",
+        "band": 4,
+        "scored_cell_days": 7050868,
+        "today_warning_plus": 81402,
+        "treatment_warning_plus": 77074,
+        "reduction": 0.05316822682489375
+      },
+      {
+        "region": "himalaya",
+        "season": "post_monsoon",
+        "band": 0,
+        "scored_cell_days": 13623544,
+        "today_warning_plus": 265365,
+        "treatment_warning_plus": 268531,
+        "reduction": -0.011930736909539608
+      },
+      {
+        "region": "himalaya",
+        "season": "post_monsoon",
+        "band": 1,
+        "scored_cell_days": 5068096,
+        "today_warning_plus": 320248,
+        "treatment_warning_plus": 322891,
+        "reduction": -0.008252978941320377
+      },
+      {
+        "region": "himalaya",
+        "season": "post_monsoon",
+        "band": 2,
+        "scored_cell_days": 2686860,
+        "today_warning_plus": 100662,
+        "treatment_warning_plus": 88051,
+        "reduction": 0.12528064214897383
+      },
+      {
+        "region": "himalaya",
+        "season": "post_monsoon",
+        "band": 3,
+        "scored_cell_days": 2393380,
+        "today_warning_plus": 39848,
+        "treatment_warning_plus": 28144,
+        "reduction": 0.29371612126079105
+      },
+      {
+        "region": "himalaya",
+        "season": "post_monsoon",
+        "band": 4,
+        "scored_cell_days": 5317048,
+        "today_warning_plus": 7405,
+        "treatment_warning_plus": 3776,
+        "reduction": 0.4900742741390952
+      },
+      {
+        "region": "himalaya",
+        "season": "rest",
+        "band": 0,
+        "scored_cell_days": 22400768,
+        "today_warning_plus": 690913,
+        "treatment_warning_plus": 695769,
+        "reduction": -0.007028381286790175
+      },
+      {
+        "region": "himalaya",
+        "season": "rest",
+        "band": 1,
+        "scored_cell_days": 8333312,
+        "today_warning_plus": 1094421,
+        "treatment_warning_plus": 1075493,
+        "reduction": 0.01729498977084687
+      },
+      {
+        "region": "himalaya",
+        "season": "rest",
+        "band": 2,
+        "scored_cell_days": 4417920,
+        "today_warning_plus": 438899,
+        "treatment_warning_plus": 368318,
+        "reduction": 0.1608137635310174
+      },
+      {
+        "region": "himalaya",
+        "season": "rest",
+        "band": 3,
+        "scored_cell_days": 3935360,
+        "today_warning_plus": 149337,
+        "treatment_warning_plus": 96561,
+        "reduction": 0.35340203700355577
+      },
+      {
+        "region": "himalaya",
+        "season": "rest",
+        "band": 4,
+        "scored_cell_days": 8742656,
+        "today_warning_plus": 25721,
+        "treatment_warning_plus": 7511,
+        "reduction": 0.7079818047509817
+      },
+      {
+        "region": "western_ghats",
+        "season": "monsoon",
+        "band": 0,
+        "scored_cell_days": 10270326,
+        "today_warning_plus": 784330,
+        "treatment_warning_plus": 786013,
+        "reduction": -0.0021457804750550924
+      },
+      {
+        "region": "western_ghats",
+        "season": "monsoon",
+        "band": 1,
+        "scored_cell_days": 488488,
+        "today_warning_plus": 93753,
+        "treatment_warning_plus": 94216,
+        "reduction": -0.004938508634390271
+      },
+      {
+        "region": "western_ghats",
+        "season": "monsoon",
+        "band": 2,
+        "scored_cell_days": 41602,
+        "today_warning_plus": 12462,
+        "treatment_warning_plus": 12572,
+        "reduction": -0.008826833574065107
+      },
+      {
+        "region": "western_ghats",
+        "season": "post_monsoon",
+        "band": 0,
+        "scored_cell_days": 7744836,
+        "today_warning_plus": 192091,
+        "treatment_warning_plus": 193094,
+        "reduction": -0.005221483567684038
+      },
+      {
+        "region": "western_ghats",
+        "season": "post_monsoon",
+        "band": 1,
+        "scored_cell_days": 368368,
+        "today_warning_plus": 46725,
+        "treatment_warning_plus": 46997,
+        "reduction": -0.005821294810058886
+      },
+      {
+        "region": "western_ghats",
+        "season": "post_monsoon",
+        "band": 2,
+        "scored_cell_days": 31372,
+        "today_warning_plus": 5712,
+        "treatment_warning_plus": 5796,
+        "reduction": -0.014705882352941124
+      },
+      {
+        "region": "western_ghats",
+        "season": "rest",
+        "band": 0,
+        "scored_cell_days": 12734592,
+        "today_warning_plus": 82537,
+        "treatment_warning_plus": 83014,
+        "reduction": -0.0057792262863927135
+      },
+      {
+        "region": "western_ghats",
+        "season": "rest",
+        "band": 1,
+        "scored_cell_days": 605696,
+        "today_warning_plus": 29451,
+        "treatment_warning_plus": 29774,
+        "reduction": -0.010967369529048199
+      },
+      {
+        "region": "western_ghats",
+        "season": "rest",
+        "band": 2,
+        "scored_cell_days": 51584,
+        "today_warning_plus": 3666,
+        "treatment_warning_plus": 3741,
+        "reduction": -0.020458265139116305
+      }
+    ]
+  },
+  "slides": {
+    "monsoon": 585,
+    "post_monsoon": 42,
+    "rest": 93
+  },
+  "live_replay": {
+    "day": "2026-12-12",
+    "minimum_mm": 7.295497417449956,
+    "levels": {
+      "Warning": {
+        "published_cells": 1469,
+        "already_under_total_minimum": 0,
+        "liquid_acc_7_under_minimum": 380,
+        "of_which_total_acc_7_at_or_above_live_minimum": 380
+      },
+      "Emergency": {
+        "published_cells": 505,
+        "already_under_total_minimum": 0,
+        "liquid_acc_7_under_minimum": 139,
+        "of_which_total_acc_7_at_or_above_live_minimum": 139
+      }
+    },
+    "warning_plus_capped": 519
+  }
+}

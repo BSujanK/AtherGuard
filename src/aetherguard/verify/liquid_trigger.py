@@ -379,7 +379,7 @@ def evaluate_criteria(lost: dict[str, dict[str, int]], warning_plus: dict[str, d
     for region in REGIONS:
         today, treatment = warning_plus[region]["today"], warning_plus[region]["treatment"]
         out.append({"criterion": f"{YR.REGION_TEXT[region]}: Warning+ published cell-days fall in October-May",
-                    "observed": treatment - today, "limit": -1, "passed": treatment < today})
+                    "observed": treatment - today, "limit": "below 0", "passed": treatment < today})
     return out
 
 
@@ -573,14 +573,35 @@ def _p(x, digits: int = 1) -> str:
     return YR._p(x, digits)
 
 
+def findings(result: dict) -> list[str]:
+    """The answer, written from the numbers."""
+    t, loyo, live = result["thresholds"], result["variants"]["loyo"], result["live_replay"]
+    failed = [c for c in loyo["criteria"] if not c["passed"]]
+    out = [f"{len(loyo['criteria']) - len(failed)} of {len(loyo['criteria'])} declared criteria pass leave one year out; "
+           + ("none failed." if not failed else
+              "failed: " + "; ".join(f"{c['criterion'].split(':')[0]} (observed {c['observed']}, limit {c['limit']})"
+                                     for c in failed) + ".")]
+    out.append(f"The rain minimum on liquid rain is {t['liquid_mm']:.2f} mm against {t['live_minimum_mm']:.2f} mm on total "
+               "rain. A cell whose rain is almost all liquid passes a lower bar than today, so burden rises where there is "
+               "little snow.")
+    high = {r: [row for row in result["bands"]["loyo"] if row["region"] == r and row["season"] != "monsoon" and row["band"] >= 3]
+            for r in REGIONS}
+    today, treated = (sum(row[k] for row in high["himalaya"]) for k in ("today_warning_plus", "treatment_warning_plus"))
+    out.append(f"Himalaya above 3,000 m, October-May: Warning+ cell-days {today:,} today, {treated:,} with the liquid trigger "
+               f"({_p(1 - treated / today, 0)} fewer).")
+    out.append(f"Live day {live['day']}: {live['warning_plus_capped']} of the {live['levels']['Warning']['published_cells'] + live['levels']['Emergency']['published_cells']} "
+               f"Warning and Emergency cells have a liquid 7-day rain under {live['minimum_mm']:.2f} mm and would be capped.")
+    return out
+
+
 def markdown(result: dict) -> str:
     t, loyo, full = result["thresholds"], result["variants"]["loyo"], result["variants"]["full"]
     chk, gaps, live = result["check"], result["phase_gaps"], result["live_replay"]
     lines = ["# Rain trigger on liquid precipitation (phase 9, development)", "",
              f"Development years {result['years'][0]}-{result['years'][-1]}, out of fold, every scored cell "
              f"(`data/processed/alerts/{RESULTS}/summary.json`, from `python -m aetherguard.verify.liquid_trigger`). "
-             "Nothing here is wired into the live run.", "",
-             "## Declared criteria (spec section 4, stage 2), leave one year out", "",
+             "Nothing here is wired into the live run.", "", "## Answer", ""] + [f"- {x}" for x in findings(result)] + [
+             "", "## Declared criteria (spec section 4, stage 2), leave one year out", "",
              "| criterion | observed | limit | result |", "|---|---|---|---|"]
     for c in loyo["criteria"]:
         lines.append(f"| {c['criterion']} | {c['observed']} | {c['limit']} | {'PASS' if c['passed'] else 'FAIL'} |")
