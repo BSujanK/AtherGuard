@@ -1,0 +1,19 @@
+# Stage 3 of docs/superpowers/specs/2026-12-12-aetherguard-year-round-trust.md (development only, nothing held-out):
+#   python -m aetherguard.hazard.v5_phase check       # liquid inputs at p = 100 equal v4's; liquid + solid = total
+#   python -m aetherguard.hazard.v5_phase dev         # 20 seeds of year-blocked CV of v4 (reference) and v5; resumable
+#   python -m aetherguard.hazard.v5_phase summarise   # calibration, matched burden, the declared criteria
+#   python -m aetherguard.hazard.v5_phase report      # reports/phase9_v5_phase_split.{md,json}
+# v5 is v4 with every accumulated-rain input replaced by its liquid part (same code on x * p / 100, the climatology
+# recomputed on liquid over the same years, each input keeping the monotone constraint of the one it replaces), plus
+# the solid accumulations over `solid_windows` days (unconstrained). The half-hourly intensity inputs are unchanged.
+base_config: configs/hazard_v4.yaml     # v4's study: the v3-live configuration, the iint and static inputs
+output_dir: v5_phase                    # under data/processed/hazard; hazard/v5 holds the closed leads-v5 study
+report_stem: phase9_v5_phase_split
+spec: docs/superpowers/specs/2026-12-12-aetherguard-year-round-trust.md
+reference: v4                           # the candidate of the base study the comparison runs against
+candidate: v5
+solid_windows: [7, 30, 90]
+seeds: 20                               # base seed + seed_stride * i, i = 0 the frozen seed (v4 must reproduce its dev run)
+seed_stride: 1000                       # a fold uses seed + k, k < 7
+reference_results: processed/hazard/v4/dev_results.json     # under the data root: what seed 0 of v4 must reproduce
+reproduction_tolerance: 1.0e-12
