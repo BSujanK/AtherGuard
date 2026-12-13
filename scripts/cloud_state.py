@@ -74,6 +74,8 @@ def state_patterns(day: date) -> list[str]:
     for run in ("late", "early"):
         patterns.append(f"{RAIN_DIR}/imerg_{run}_index.json")
         patterns += [f"{RAIN_DIR}/imerg_{run}_{year}.npy" for year in (day.year - 1, day.year)]
+        patterns.append(f"{RAIN_DIR}/imerg_{run}_pliquid_index.json")
+        patterns += [f"{RAIN_DIR}/imerg_{run}_pliquid_{year}.npy" for year in (day.year - 1, day.year)]
     for d in _days(day, BEFORE_DAYS, AFTER_DAYS):
         patterns += [f"{RAIN_DIR}/ecmwf_imdday_{d.isoformat()}.npz", f"{RAIN_DIR}/gfs_imdday_{d.isoformat()}.npz",
                      f"{INTENSITY_DIR}/{d.year}/{d:%Y%m%d}.npz"]

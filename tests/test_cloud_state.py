@@ -65,6 +65,8 @@ def test_patterns_of_a_mid_year_day_hold_both_year_files_and_the_date_windows():
     for run in ("late", "early"):
         assert f"{rain}/imerg_{run}_2025.npy" in patterns and f"{rain}/imerg_{run}_2026.npy" in patterns
         assert f"{rain}/imerg_{run}_index.json" in patterns
+        assert f"{rain}/imerg_{run}_pliquid_index.json" in patterns
+        assert f"{rain}/imerg_{run}_pliquid_2025.npy" in patterns and f"{rain}/imerg_{run}_pliquid_2026.npy" in patterns
     ecmwf = sorted(p for p in patterns if "ecmwf_imdday_" in p)
     assert ecmwf[0] == f"{rain}/ecmwf_imdday_2026-06-01.npz" and ecmwf[-1] == f"{rain}/ecmwf_imdday_2026-06-19.npz"
     assert len(ecmwf) == 19
@@ -78,6 +80,7 @@ def test_patterns_of_early_january_reach_into_the_previous_year():
     patterns = cloud_state.state_patterns(date(2026, 1, 3))
     rain = "data/processed/rain"
     assert f"{rain}/imerg_late_2025.npy" in patterns and f"{rain}/imerg_early_2025.npy" in patterns
+    assert f"{rain}/imerg_late_pliquid_2025.npy" in patterns and f"{rain}/imerg_early_pliquid_2025.npy" in patterns
     assert f"{rain}/ecmwf_imdday_2025-12-20.npz" in patterns and f"{rain}/ecmwf_imdday_2026-01-07.npz" in patterns
     assert "data/processed/imerg_intensity/late/2025/20251220.npz" in patterns
     assert "data/processed/imerg_intensity/late/2026/20260107.npz" in patterns
