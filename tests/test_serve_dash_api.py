@@ -1380,3 +1380,52 @@ def test_the_second_opinion_detail_names_the_compared_day_and_its_numbers(tmp_pa
     assert dash_api.second_opinion_detail(folder.parent, "2026-01-01", 7) is None           # no run that day
     assert dash_api.season_detail(folder.parent, "2026-11-29", 0) == {"outside": True, "months": [6, 7, 8, 9]}
     assert dash_api.season_detail(folder.parent, "2026-01-01", 0) is None
+
+
+def test_the_season_detail_carries_the_words_of_the_leads_own_season(tmp_path):
+    folder = tmp_path / "live" / "2026-12-12"
+    folder.mkdir(parents=True)
+    (folder / "run.json").write_text(json.dumps({"season_of_validity": {
+        "months": [6, 7, 8, 9], "leads": {"0": True, "1": True},
+        "statement": {"0": {"words": "October to December: detection rests on 3 held-out landslides"},
+                      "1": {"words": "October to December: detection rests on 3 held-out landslides"}}}}), encoding="utf-8")
+    assert dash_api.season_detail(folder.parent, "2026-12-12", 1) == {
+        "outside": True, "months": [6, 7, 8, 9], "words": "October to December: detection rests on 3 held-out landslides"}
+
+
+def test_a_forecast_cell_serves_the_season_words_of_its_run(client, tmp_path):
+    folder = write_forecast(tmp_path / "live")
+    (folder / "run.json").write_text(json.dumps({"season_of_validity": {
+        "months": [6, 7, 8, 9], "leads": {"2": True}, "statement": {"2": {"words": "January to May: not checked"}}}}))
+    assert forecast_cell(client, 2).json()["season"] == {"outside": True, "months": [6, 7, 8, 9], "words": "January to May: not checked"}
+
+
+def write_phase(folder, below=0.5, run_json=True):
+    pd.DataFrame({"cell_id": np.int64([7, 8, 9]), "acc_7": np.float32([46.0, 0.5, 20.0]),
+                  "liquid_7": np.float32([34.0, 0.5, 4.0]),
+                  "liquid_share_7": np.float32([34 / 46, np.nan, 0.2])}).to_parquet(folder / "precip_phase.parquet", index=False)
+    if run_json:
+        (folder / "run.json").write_text(json.dumps({"precip_phase": {"status": "ok", "mostly_snow_liquid_share_below": below}}))
+
+
+def test_the_precip_phase_detail_gives_the_total_the_liquid_share_and_whether_it_is_mostly_snow(tmp_path):
+    folder = tmp_path / "live" / "2026-12-12"
+    folder.mkdir(parents=True)
+    write_phase(folder)
+    rainy = dash_api.precip_phase_detail(folder.parent, "2026-12-12", 7)
+    assert rainy["acc_7"] == 46.0 and rainy["liquid_7"] == 34.0 and rainy["mostly_snow"] is False
+    assert rainy["liquid_share_7"] == pytest.approx(34 / 46) and rainy["mostly_snow_below"] == 0.5
+    assert dash_api.precip_phase_detail(folder.parent, "2026-12-12", 9)["mostly_snow"] is True
+    dry = dash_api.precip_phase_detail(folder.parent, "2026-12-12", 8)
+    assert dry["liquid_share_7"] is None and dry["mostly_snow"] is None
+
+
+def test_there_is_no_precip_phase_detail_without_the_table_the_threshold_or_the_cell(tmp_path):
+    folder = tmp_path / "live" / "2026-12-12"
+    folder.mkdir(parents=True)
+    assert dash_api.precip_phase_detail(folder.parent, "2026-12-12", 7) is None             # an older run
+    write_phase(folder, run_json=False)
+    assert dash_api.precip_phase_detail(folder.parent, "2026-12-12", 7) is None             # no threshold to judge by
+    write_phase(folder)
+    assert dash_api.precip_phase_detail(folder.parent, "2026-12-12", 99) is None            # a cell the table lacks
+

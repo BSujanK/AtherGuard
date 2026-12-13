@@ -495,12 +495,35 @@ def second_opinion_detail(live_dir: Path, day: str, cell_id: int) -> dict | None
 
 def season_detail(live_dir: Path, day: str, lead: int) -> dict | None:
     """Whether the run of `day` scored `lead` outside the months its model and alert levels were validated on
-    (run.json `season_of_validity`), with those months; None when the run keeps no such record."""
+    (run.json `season_of_validity`), with those months and, when the run has a statement, its `words` for the season of
+    the lead's date; None when the run keeps no such record."""
     record = (run_summary(live_dir, day) or {}).get("season_of_validity") or {}
     leads = record.get("leads") or {}
     if str(lead) not in leads:
         return None
-    return {"outside": bool(leads[str(lead)]), "months": [int(m) for m in record.get("months") or []]}
+    words = ((record.get("statement") or {}).get(str(lead)) or {}).get("words")
+    return {"outside": bool(leads[str(lead)]), "months": [int(m) for m in record.get("months") or []],
+            **({"words": words} if words else {})}
+
+
+def precip_phase_detail(live_dir: Path, day: str, cell_id: int) -> dict | None:
+    """The share of a cell's last 7 days of precipitation that fell as rain (run.json `precip_phase`,
+    `precip_phase.parquet`): the 7-day total and its liquid part in mm, the liquid share, and whether the cell is mostly
+    snow by the run's threshold. None when the run wrote no such table (older runs, a failed or disabled step) or the table
+    has no row for the cell."""
+    path = live_dir / day / "precip_phase.parquet"
+    below = ((run_summary(live_dir, day) or {}).get("precip_phase") or {}).get("mostly_snow_liquid_share_below")
+    if below is None or not path.is_file():
+        return None
+    try:
+        row = _read_cell_row(path, cell_id, ["acc_7", "liquid_7", "liquid_share_7"])
+    except (KeyError, ValueError, OSError):
+        return None
+    if row is None or "liquid_share_7" not in row.index:
+        return None
+    share = _number(row["liquid_share_7"])
+    return {"acc_7": _number(row["acc_7"]), "liquid_7": _number(row["liquid_7"]), "liquid_share_7": share,
+            "mostly_snow_below": float(below), "mostly_snow": None if share is None else share < float(below)}
 
 
 def forecast_points(live_dir: Path, run_day: str, cell_id: int) -> list[dict]:

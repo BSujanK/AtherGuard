@@ -252,7 +252,9 @@ def create_app(store_dir: Path | None = None, *, live_dir: Path | None = None, d
                                                 reasons["raw_level"]) if name == dash_api.LIVE_SET else reasons.get("rain_rule"),
             second_opinion=dash_api.second_opinion_detail(config.live_dir, _day(date), int(row["cell_id"]))
             if name == dash_api.LIVE_SET else None,
-            season=dash_api.season_detail(config.live_dir, _day(date), 0) if name == dash_api.LIVE_SET else None)
+            season=dash_api.season_detail(config.live_dir, _day(date), 0) if name == dash_api.LIVE_SET else None,
+            precip_phase=dash_api.precip_phase_detail(config.live_dir, _day(date), int(row["cell_id"]))
+            if name == dash_api.LIVE_SET else None)
 
     @app.get("/sensors", response_model=sc.SensorsResponse)
     def sensors(request: Request, date: str = Query(pattern=DATE_PATTERN), bbox: str | None = None,
