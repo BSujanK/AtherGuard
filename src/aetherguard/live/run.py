@@ -44,6 +44,9 @@ Rules the run follows (spec sections 5 and 10)
   run.json `intensity` says why.
 * Season of validity (`live.season`): a lead dated outside the declared months (`season_of_validity`, June-September)
   is published unchanged and flagged `outside_validated_season` in run.json and the bulletin.
+* Precipitation phase (`live.precip_phase`): the share of each cell's last 7 days of precipitation that IMERG calls liquid,
+  written to `precip_phase.parquet` and summarised in run.json `precip_phase` and one bulletin line. It changes no level
+  or risk, and a failure there is recorded as `status: failed` while the run publishes as before.
 * Post-model rules (spec section 11, `live.postrules`, the file named by `post_rules`): the rain trigger caps cell-days
   without recent rain (`no_recent_rain`) before the hysteresis, which holds a level only while it rained within the hold
   window and over at most `blind_hold_days` days without a score (`held_while_blind`); a Warning+ point the ensemble does
@@ -89,7 +92,7 @@ from ..hazard.freeze import FROZEN_NAME, FrozenMismatchError, default_external_f
 from ..ingest import imerg as imerg_grid
 from ..ingest import imerg_hh
 from ..manifest import sha256_file
-from . import adapter, audit, bulletin, forecast_choice, forecast_features, forecast_map, season
+from . import adapter, audit, bulletin, forecast_choice, forecast_features, forecast_map, precip_phase, season
 from . import lead_intensity as li
 from . import postrules as pr
 from .sources import (PERSIST, SOURCE_NAMES, GfsData, GhcnData, ImergSource, LiveRainView, SourceStatus, default_sources,
@@ -157,6 +160,7 @@ class LiveDeps:
     incumbent_thresholds: lv.Thresholds | lv.RegionThresholds | None = None
     lead_sources: Callable | None = None                     # (day, GfsData | None) -> lead_intensity.LeadSources; None: `lead_intensity`
     expected_risk: bool | None = None                        # None: `lead_intensity.expected_risk` (False without the block)
+    phase_stores: dict | None = None                         # run (late, early) -> PhaseStore-like; None: `imerg.processed_dir`
 
 
 # ------------------------------------------------------------------------------------------------------ inputs
@@ -1187,6 +1191,8 @@ def run_day(day: date, cfg: dict, force: bool = False, backtest: bool = False, d
                  "post_rules": post_rule_counts(alerts["reason_codes"], alerts["confidence_causes"]),
                  "top_cells": top_cells(alerts, d0_reasons, int(cfg["top_cells"]))}}
 
+    phase = precip_phase.step(day, cfg, deps.phase_stores, view, cells, irain, alerts, run_dir)
+
     # ---- forecast leads
     choice, maps = load_choice_and_maps(cfg, deps)
     forecast_leads, widening = _forecast_leads(day, cfg, deps, forecast_model, forecast_thresholds, alert_config, cells, view, clim,
@@ -1218,7 +1224,7 @@ def run_day(day: date, cfg: dict, force: bool = False, backtest: bool = False, d
         "failed_sources": [n for n in SOURCE_NAMES if states[n] == "failed"],
         "late_sources": [n for n in SOURCE_NAMES if states[n] == "late"],
         "cell_set": cell_set, "imd_day_inputs": inputs, "imerg_gaps": gaps, "second_opinion": opinion,
-        "season_of_validity": validity,
+        "season_of_validity": validity, "precip_phase": phase,
         "nowcast_tail": {"product": inputs["D"]["utc_day_0.125"], "persisted": persisted_tail},
         "integrity": integrity, "forecast_widening": widening,
         "forecast_rain": {"choice": choice.to_dict(), "leads": {str(k): v["forecast"] for k, v in forecast_leads.items()

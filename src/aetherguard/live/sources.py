@@ -276,6 +276,11 @@ class LiveRainView:
             return self._early_label()
         return "missing"
 
+    def run_of(self, utc_day: date) -> str | None:
+        """`late` or `early` when that IMERG run supplies UTC day `utc_day`; None for a GFS tail, persistence or nothing."""
+        product = self.product(utc_day)
+        return "late" if product == "late" else "early" if product == self._early_label() else None
+
     def has_date(self, utc_day: date) -> bool:
         return self.product(utc_day) != "missing"
 

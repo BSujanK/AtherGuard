@@ -44,6 +44,11 @@ year_round:                          # live.year_round: the adopted per-season t
   levels: data/processed/alerts/year_round/levels_year_round.json   # frozen; its sha256 must equal the criterion's
   criterion: reports/phase8_year_round.json   # heldout_criterion.treatment_document_sha256 and heldout.decision.adopt
 
+precip_phase:                        # live.precip_phase: per cell, the share of the last 7 days' precipitation that IMERG calls
+  enabled: true                      # liquid (precip_phase.parquet, run.json `precip_phase`, bulletin line). Changes no level or risk;
+  min_acc_mm: 1.0                    # a failure leaves the run as it was. Spec 2026-12-12-aetherguard-year-round-trust.md, stage 6b.
+  mostly_snow_liquid_share_below: 0.5   # a cell with a liquid share under this is "mostly snow"
+
 hysteresis_history_days: 30         # previous days of the live state fed to the level hysteresis (consecutive days only)
 top_cells: 20                        # cells per lead listed in the bulletin
 

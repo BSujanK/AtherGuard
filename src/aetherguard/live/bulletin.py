@@ -82,6 +82,23 @@ def season_lines(summary: dict) -> list[str]:
             f"(`{record['flag']}`, {record['source']}).", "", *[f"- {text}" for text in words], *([""] if words else [])]
 
 
+def precip_phase_line(summary: dict) -> list[str]:
+    """Of the Warning and Emergency cells of D with a phase estimate, how many had mostly snow; none unless the phase step
+    succeeded."""
+    record = summary.get("precip_phase")
+    if not record or record["status"] != "ok":
+        return []
+    high = [record["by_level"][name] for name in ("Warning", "Emergency")]
+    known, snow = sum(h["with_share"] for h in high), sum(h["mostly_snow"] for h in high)
+    below = f"{record['mostly_snow_liquid_share_below']:.0%}"
+    if not known:
+        return ["**Snow share of the last 7 days' precipitation**: no Warning or Emergency cell for D has a satellite phase "
+                "estimate. The alert levels count snow as rain.", ""]
+    return [f"**Snow share of the last 7 days' precipitation**: {snow} of {known} Warning and Emergency cells for D with a "
+            f"satellite phase estimate had mostly snow (liquid share under {below}). The alert levels count snow as rain "
+            "(`precip_phase.parquet`).", ""]
+
+
 def second_opinion_line(summary: dict) -> list[str]:
     """Which IMD real-time days the confidence check compared with IMERG; a summary from before the check had a record has
     no line."""
@@ -261,7 +278,7 @@ def render(summary: dict, places: dict[int, str] | None = None) -> str:
              f"Watch {summary['model']['thresholds']['watch']:.3g}, Warning {summary['model']['thresholds']['warning']:.3g}, "
              f"Emergency {summary['model']['thresholds']['emergency']:.3g} (source: {summary['model']['thresholds']['source']})."
              f"{_region_thresholds(summary['model'].get('thresholds_by_region'))}", "",
-             *season_lines(summary), cell_set_line(summary["cell_set"]), "",
+             *season_lines(summary), *precip_phase_line(summary), cell_set_line(summary["cell_set"]), "",
              f"Cells scored for D: {lead0['n_scored']} of {lead0['n_cells']}; Watch or above: "
              f"{lead0['n_cells'] - lead0['levels']['Normal']}; blind-rule checks that applied: {lead0['n_blind']}.", "",
              "## Sources", "", *sources_table(summary), "", *second_opinion_line(summary),
