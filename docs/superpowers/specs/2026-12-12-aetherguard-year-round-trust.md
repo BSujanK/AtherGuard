@@ -3,7 +3,7 @@
 Status 2026-12-12: stage 1 done (Late store complete, 7,376 days). Stage 2 failed its declared criteria on
 development data and is not adopted; its held-out look was not taken. Stage 3 amended before any stage-3 number, then failed
 its declared criteria on development data (3 of 6) and is not adopted. Two treatments of the snow error have now failed;
-the programme stops here for the user's direction (section 8). Nothing here changes a published level until its stage passes and the user says yes to the wiring.
+the programme stopped for the user's direction (section 8). On 2026-12-13 the user asked for stage 6 (statement and snow share, no level change); it is built on this branch and reaches the live run only on merge, with the user's yes. Nothing here changes a published level until its stage passes and the user says yes to the wiring.
 
 ## 1. Why
 
@@ -137,13 +137,57 @@ Spring Himalaya events (April has 43 development positives) may follow melt, not
 a temperature source with history and live latency that match, or a remote-sensing snow cover change. The spec is
 written after stage 3, with the source choice recorded.
 
-### Stage 6: what the published flag says
+### Stage 6: what the published flag says, and how much of the precipitation was snow
 
-Replace `outside_validated_season` (binary) with a per-lead statement:
-`validation: {season, development_events, heldout_licence_clean_slides, heldout_detection_decidable}`. The dashboard
-and bulletin show it in words ("October-December: alert burden checked on held-out years; detection checked on 3
-licence-clean slides, too few to decide"). The flag is never removed for a season whose held-out detection is not
-decidable. Changing what the dashboard shows needs the user's yes.
+Neither part changes a level, a risk or any existing file's content. Both are built on this branch; they reach the
+live run (laptop task and GitHub Actions) only when the branch is merged to main, which needs the user's yes. The
+user asked for this stage on 2026-12-13 after stages 2 and 3 failed.
+
+**6a. Season statement.** Every lead keeps `outside_validated_season` and run.json `season_of_validity` keeps every
+key it has today. `season_of_validity` gains `statement`: per lead (`"0".."3"`) `{season, months_label,
+development_slides, heldout_licence_clean_slides, heldout_burden_checked, heldout_detection_decidable, words}`.
+Seasons: `monsoon` (6-9), `post_monsoon` (10-12), `rest` (1-5), the keys of the year-round study. The counts are read
+at run time from the committed `reports/phase8_year_round.json` (`summary.slide_counts.development` and
+`.heldout_w1`, summed over both regions; `summary.power.<season>.has_heldout_panels`), never typed into code or config:
+today monsoon 585 / 83, post-monsoon 42 / 3, rest 93 / 1. Detection is decidable only for the monsoon (the season of
+the v4 held-out adoption look, 83 slides). Burden was checked on held-out years for the monsoon and post-monsoon
+(the year-round held-out look on `alerts/v4_seasons`), not for January-May (no held-out panels). Words, with the counts
+filled in:
+
+- monsoon: "June to September: the season the alert levels were built and tested on (585 development and 83 held-out landslides)."
+- post-monsoon: "October to December: alert levels were built on June to September. On held-out years the alert volume of these months was checked, but detection rests on 3 held-out landslides, too few to judge (42 development landslides)."
+- rest: "January to May: alert levels were built on June to September and were not checked on held-out years for these months (93 development landslides, 1 held-out)."
+
+If the report file is missing or unreadable, `statement` is null and the run goes on; the flag is unaffected. The
+bulletin's outside-season line keeps its heading and adds the words of each distinct flagged season. The dashboard
+drawer shows the words in place of today's generic sentence when the run has them, and today's sentence otherwise.
+
+**6b. Snow share of the observed precipitation (lead 0 only).** A cell's 7-day precipitation as the model reads it is
+`acc_7 = sum_d w_d x_d` over UTC days D-7..D with weights 0.875 (D-7), 1 (D-6..D-1) and 0.125 (D), which is
+`irain_acc_7` (IMD day d = 0.875 x[d-1] + 0.125 x[d], summed over IMD days D-6..D). `x` is the run's own
+`LiveRainView` series (Late, mapped Early, GFS tail or persistence, as published). The liquid part is
+`liquid_7 = sum_d w_d x_d p_d / 100`, `p_d` the IMERG `probabilityLiquidPrecipitation` of the same run (Late or Early)
+that supplied `x_d`, from `ingest.imerg_phase.PhaseStore`, fetched for the window days the run lacks. UTC day D (GFS
+tail or persistence) has no phase; it takes `p` of D-1, and run.json says so. `liquid_share_7 = liquid_7 / acc_7` when
+`acc_7 >= min_acc_mm` (config, 1.0 mm) and every day with `x_d > 0` has a `p_d`; NaN otherwise. Snow share = 1 - liquid
+share. A cell is "mostly snow" when its liquid share is below 0.5 (config `mostly_snow_liquid_share_below`).
+
+Output: `<run_dir>/precip_phase.parquet` (`cell_id` int64, `acc_7`, `liquid_7`, `liquid_share_7` float32) and run.json
+`precip_phase` `{status: ok|failed|disabled, reason, source, products (UTC day -> run), day_d_phase_from, min_acc_mm,
+mostly_snow_liquid_share_below, acc_check_max_abs_mm, cells_with_share, by_level: {Watch|Warning|Emergency: {cells,
+with_share, mostly_snow, median_liquid_share}}}`. `acc_check_max_abs_mm` is the largest difference between this
+`acc_7` and the run's `irain_acc_7` over cells where both are finite; the run records it and does not stop on it.
+Any exception in this step (fetch, store, arithmetic) gives `status: failed` with the reason, no parquet, and the run
+publishes as before. The bulletin adds one line when status is ok: of the Warning and Emergency cells with a share,
+how many were mostly snow, and that the levels count snow as rain. The dashboard drawer of a lead-0 cell shows "Last 7
+days: 46 mm of precipitation, about 74% rain and 26% snow (satellite estimate)", and when the cell is mostly snow at
+Warning or Emergency: "Most of it fell as snow. Fresh snow rarely triggers a landslide when it falls; this level counts
+it as rain." The cloud run syncs the phase index and year files (`imerg_<run>_pliquid_index.json`,
+`imerg_<run>_pliquid_<year>.npy`, this year and last, both runs) like the precipitation store.
+
+Verification: unit tests for the weights, the per-run phase choice, day D, the NaN rules and the failure path; a
+backtest run of a December 2026 day on this branch shows `acc_check_max_abs_mm` near 0 and by-level counts consistent
+with the section 1 measurement (which used Early only, so they will not match exactly).
 
 ## 5. Invariants
 
@@ -163,4 +207,4 @@ Avalanches and snow load; glacial lake outbursts; areas outside the 36,792 score
 ## 8. Open decisions for the user
 
 1. May BIPAD decide out-of-season adoptions (section 2)? Today: no.
-2. Each stage's wiring into the live run (stages 2, 3, 6).
+2. Each stage's wiring into the live run (stage 6: merging this branch to main).
