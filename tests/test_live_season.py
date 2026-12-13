@@ -55,6 +55,64 @@ def test_the_bulletin_line_names_the_flagged_leads():
     assert bulletin.season_lines({}) == []                        # a summary from before the record has no line
 
 
+def report_with(tmp_path, development: int, heldout: int) -> dict:
+    counts = {kind: {f"{region}|{name}": {"slides": n if region == "himalaya" else 0}
+                     for region in season.REGIONS for name in season.SEASONS} for kind, n in
+              (("development", development), ("heldout_w1", heldout))}
+    power = {"post_monsoon": {"has_heldout_panels": True}, "rest": {"has_heldout_panels": False}}
+    path = tmp_path / "report.json"
+    path.write_text(json.dumps({"summary": {"slide_counts": counts, "power": power}}), encoding="utf-8")
+    return {"year_round": {"criterion": str(path)}}
+
+
+def test_the_statement_gives_each_lead_the_counts_of_its_own_season():
+    statement = season.season_record(date(2026, 9, 30), {})["statement"]
+    assert statement["0"]["season"] == "monsoon" and statement["1"]["season"] == "post_monsoon"
+    assert (statement["0"]["development_slides"], statement["0"]["heldout_licence_clean_slides"]) == (585, 83)
+    assert (statement["3"]["development_slides"], statement["3"]["heldout_licence_clean_slides"]) == (42, 3)
+    assert statement["0"]["heldout_detection_decidable"] is True and statement["3"]["heldout_detection_decidable"] is False
+    assert statement["3"]["heldout_burden_checked"] is True
+    assert "585 development and 83 held-out landslides" in statement["0"]["words"]
+    assert "detection rests on 3 held-out landslides, too few to judge (42 development landslides)" in statement["3"]["words"]
+
+
+def test_the_rest_of_the_year_was_not_checked_on_held_out_years():
+    rest = season.season_record(date(2026, 3, 1), {})["statement"]["0"]
+    assert rest["season"] == "rest" and rest["months_label"] == "January to May"
+    assert rest["heldout_burden_checked"] is False and rest["heldout_detection_decidable"] is False
+    assert "were not checked on held-out years" in rest["words"] and "93 development landslides, 1 held-out" in rest["words"]
+
+
+def test_the_counts_come_from_the_report_not_from_the_code(tmp_path):
+    record = season.season_record(date(2026, 11, 13), report_with(tmp_path, development=7, heldout=2))
+    assert "(7 development landslides)" in record["statement"]["0"]["words"]
+    assert record["statement"]["0"]["heldout_licence_clean_slides"] == 2
+
+
+@pytest.mark.parametrize("content", [None, "not json", json.dumps({"summary": {}})])
+def test_an_unreadable_report_leaves_the_statement_empty_and_the_flag_alone(tmp_path, content):
+    path = tmp_path / "report.json"
+    if content is not None:
+        path.write_text(content, encoding="utf-8")
+    record = season.season_record(date(2026, 11, 13), {"year_round": {"criterion": str(path)}})
+    assert record["statement"] is None
+    assert record["leads"] == {"0": True, "1": True, "2": True, "3": True} and record["flag"] == season.FLAG
+
+
+def test_the_bulletin_adds_the_words_of_each_distinct_flagged_season_once():
+    summary = {"season_of_validity": season.season_record(date(2026, 9, 30), {})}       # D+1..D+3 are all October
+    lines = bulletin.season_lines(summary)
+    assert "**Outside the validated season (June-September)**" in lines[0]
+    assert [line for line in lines if line.startswith("- ")] == ["- " + summary["season_of_validity"]["statement"]["1"]["words"]]
+    mixed = {"season_of_validity": season.season_record(date(2026, 12, 30), {})}        # D, D+1..D+3: October-December, then January
+    assert len([line for line in bulletin.season_lines(mixed) if line.startswith("- ")]) == 2
+
+
+def test_the_bulletin_without_a_statement_keeps_today_text():
+    record = {**season.season_record(date(2026, 9, 30), {}), "statement": None}
+    assert [line for line in bulletin.season_lines({"season_of_validity": record}) if line.startswith("- ")] == []
+
+
 def test_live_days_are_tabulated_by_month_and_model(tmp_path):
     for d, model, levels in (("2026-10-30", "m3", {"Normal": 90, "Watch": 6, "Warning": 3, "Emergency": 1}),
                              ("2026-11-13", "m4", {"Normal": 80, "Watch": 10, "Warning": 6, "Emergency": 4})):

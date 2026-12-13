@@ -74,10 +74,12 @@ def season_lines(summary: dict) -> list[str]:
     if not record or not record["any_outside"]:
         return []
     flagged = ["D" if k == "0" else f"D+{k}" for k, out in sorted(record["leads"].items()) if out]
+    statement = record.get("statement") or {}
+    words = list(dict.fromkeys(statement[k]["words"] for k, out in sorted(record["leads"].items()) if out and k in statement))
     return [f"**Outside the validated season ({months_label(record['months'])})**: {', '.join(flagged)}. The alert chain "
             "(post-model rules, alert parameters) was developed on June-September and evaluated on June-December; these "
             "alerts are published unchanged and should be read as outside the validated season "
-            f"(`{record['flag']}`, {record['source']}).", ""]
+            f"(`{record['flag']}`, {record['source']}).", "", *[f"- {text}" for text in words], *([""] if words else [])]
 
 
 def second_opinion_line(summary: dict) -> list[str]:
