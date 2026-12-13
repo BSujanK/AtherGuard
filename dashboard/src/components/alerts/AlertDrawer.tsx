@@ -4,7 +4,16 @@ import { createPortal } from 'react-dom'
 import { ApiError } from '../../data/api'
 import { queryKeys, useCell, useCellHistory, useGrid, useMode, usePlaces } from '../../data/hooks'
 import { describeCertainty, forecastShortName, sourceName } from '../../data/certainty'
-import { cappedExplanation, confidenceCause, confidenceMeaning, monthRange, reasonCode, secondOpinionText } from '../../data/reasons'
+import {
+  cappedExplanation,
+  confidenceCause,
+  confidenceMeaning,
+  monthRange,
+  precipPhaseText,
+  reasonCode,
+  secondOpinionText,
+  SNOW_NOTE,
+} from '../../data/reasons'
 import {
   addDays,
   describeOdds,
@@ -79,6 +88,7 @@ function LevelSection({
   })
   const certainty = describeCertainty(detail.certainty, detail.levelMin, detail.levelMax)
   const capped = cappedExplanation(detail.reasonCodes, detail.rainRule)
+  const phase = detail.lead === 0 && detail.precipPhase ? precipPhaseText(detail.precipPhase) : null
   return (
     <Section id="drawer-level" title="Level">
       <p className={styles.levelLine}>
@@ -88,8 +98,19 @@ function LevelSection({
       </p>
       {detail.season?.outside && (
         <p className={styles.notice} data-testid="outside-season">
-          Outside the tested season. The model and its alert levels were tested on {monthRange(detail.season.months)} only;
-          in other months a level is less certain than it looks.
+          Outside the tested season.{' '}
+          {detail.season.words ??
+            `The model and its alert levels were tested on ${monthRange(detail.season.months)} only; in other months a level is less certain than it looks.`}
+        </p>
+      )}
+      {phase && (
+        <p className={styles.muted} data-testid="precip-phase">
+          {phase}
+        </p>
+      )}
+      {phase && detail.precipPhase?.mostlySnow && detail.level >= 2 && (
+        <p className={styles.notice} data-testid="snow-note">
+          {SNOW_NOTE}
         </p>
       )}
       {capped && (

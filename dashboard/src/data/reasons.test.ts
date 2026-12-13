@@ -8,6 +8,7 @@ import {
   featureLabel,
   featureValueText,
   monthRange,
+  precipPhaseText,
   raisedReasons,
   reasonCode,
   REASON_CODES,
@@ -206,5 +207,19 @@ describe('the rain comparison and the validated season, in words', () => {
   it('reads the validated months as a range', () => {
     expect(monthRange([6, 7, 8, 9])).toBe('June to September')
     expect(monthRange([7, 1])).toBe('January, July')
+  })
+})
+
+describe('the rain and snow split of the last 7 days, in words', () => {
+  const phase = { acc7: 46, liquid7: 34, liquidShare7: 0.74, mostlySnowBelow: 0.5, mostlySnow: false }
+
+  it('gives the total and the rounded rain and snow shares, which add to 100', () => {
+    expect(precipPhaseText(phase)).toBe('Last 7 days: 46 mm of precipitation, about 74% rain and 26% snow (satellite estimate).')
+    expect(precipPhaseText({ ...phase, liquidShare7: 0.335 })).toContain('about 34% rain and 66% snow')
+  })
+
+  it('says nothing when the run has no share for the cell', () => {
+    expect(precipPhaseText({ ...phase, liquidShare7: null })).toBeNull()
+    expect(precipPhaseText({ ...phase, acc7: null })).toBeNull()
   })
 })

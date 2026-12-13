@@ -5,7 +5,7 @@
  * as its own words rather than dropped, so a new backend code is visible before this table learns it.
  */
 import { formatDate } from './summary'
-import { GRID_FLAG, type RainRule, type SecondOpinion } from './types'
+import { GRID_FLAG, type PrecipPhase, type RainRule, type SecondOpinion } from './types'
 
 export interface CodeText {
   label: string
@@ -298,4 +298,13 @@ export function secondOpinionText(s: SecondOpinion): string {
     s.ratio3 === null ? '' : s.ratio3 >= 1 ? `, so IMD saw ${times(s.ratio3)} the satellite` : `, so the satellite saw ${times(1 / s.ratio3)} IMD`
   const range = s.agreeLo !== null && s.agreeHi !== null ? `; anything from ${times(s.agreeLo)} to ${times(s.agreeHi)} counts as agreeing` : ''
   return `${when}: ${totals}${ratio}${range}.`
+}
+
+export const SNOW_NOTE = 'Most of it fell as snow. Fresh snow rarely triggers a landslide when it falls; this level counts it as rain.'
+
+/** The satellite's rain/snow split of the last 7 days' precipitation, in words; null when the run has no share for the cell. */
+export function precipPhaseText(p: PrecipPhase): string | null {
+  if (p.acc7 === null || p.liquidShare7 === null) return null
+  const rain = Math.round(p.liquidShare7 * 100)
+  return `Last 7 days: ${mm(p.acc7)} of precipitation, about ${rain}% rain and ${100 - rain}% snow (satellite estimate).`
 }

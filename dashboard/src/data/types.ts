@@ -293,8 +293,21 @@ export interface CellDetail {
   rainRule: RainRule | null
   /** Live lead 0: the IMD day the confidence compared (IMD publishes a day late) and the numbers it compared. */
   secondOpinion: SecondOpinion | null
-  /** Live runs: whether this day is outside the months the model and its alert levels were validated on. */
-  season: { outside: boolean; months: number[] } | null
+  /** Live runs: whether this day is outside the months the model and its alert levels were validated on, and, when the run has it, what was validated for this season. */
+  season: { outside: boolean; months: number[]; words: string | null } | null
+  /** Live lead 0: how much of the last 7 days' precipitation fell as snow (null for older runs and forecast leads). */
+  precipPhase: PrecipPhase | null
+}
+
+export interface PrecipPhase {
+  /** Precipitation over the last 7 days as the model reads it, and its liquid part, in mm. */
+  acc7: number | null
+  liquid7: number | null
+  /** liquid7 / acc7; null when the total is too small to split or a rainy day has no phase estimate. */
+  liquidShare7: number | null
+  /** The liquid share under which the run calls a cell mostly snow, and whether this cell is. */
+  mostlySnowBelow: number | null
+  mostlySnow: boolean | null
 }
 
 export interface SecondOpinion {

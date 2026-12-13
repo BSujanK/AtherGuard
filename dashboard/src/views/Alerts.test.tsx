@@ -871,12 +871,60 @@ describe('certainty, source and capped reasons (spec section 12)', () => {
     expect(within(dialog).getByTestId('second-opinion')).toHaveTextContent('IMD measured 105.5 mm and the satellite 44.1 mm')
   })
 
+  it('shows what was validated for the season in place of the generic sentence when the run has it', async () => {
+    const words = 'October to December: alert levels were built on June to September.'
+    server.use(
+      http.get('*/risk/cell/:id', ({ request }) =>
+        new URL(request.url).searchParams.get('lead')
+          ? undefined
+          : HttpResponse.json({ ...cellBody, season: { outside: true, months: [6, 7, 8, 9], words } }),
+      ),
+    )
+    renderAlerts(`/alerts-why?cell=${CELL}&date=2024-07-30`)
+    const dialog = await screen.findByRole('dialog')
+    const notice = await within(dialog).findByTestId('outside-season')
+    expect(notice).toHaveTextContent(`Outside the tested season. ${words}`)
+    expect(notice).not.toHaveTextContent('less certain than it looks')
+  })
+
+  it('gives the rain and snow split of the last 7 days and warns when a Warning or Emergency is mostly snow', async () => {
+    const phase = { acc_7: 46, liquid_7: 12, liquid_share_7: 0.26, mostly_snow_below: 0.5, mostly_snow: true }
+    server.use(
+      http.get('*/risk/cell/:id', ({ request }) =>
+        new URL(request.url).searchParams.get('lead') ? undefined : HttpResponse.json({ ...cellBody, precip_phase: phase }),
+      ),
+    )
+    renderAlerts(`/alerts-why?cell=${CELL}&date=2024-07-30`)
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByTestId('precip-phase')).toHaveTextContent(
+      'Last 7 days: 46 mm of precipitation, about 26% rain and 74% snow (satellite estimate)',
+    )
+    expect(within(dialog).getByTestId('snow-note')).toHaveTextContent('Most of it fell as snow.')
+    expect(within(dialog).getByTestId('snow-note')).toHaveTextContent('this level counts it as rain')
+  })
+
+  it('keeps the snow warning for a Warning or Emergency of a mostly snow cell only', async () => {
+    const phase = { acc_7: 46, liquid_7: 12, liquid_share_7: 0.26, mostly_snow_below: 0.5, mostly_snow: true }
+    server.use(
+      http.get('*/risk/cell/:id', ({ request }) =>
+        new URL(request.url).searchParams.get('lead')
+          ? undefined
+          : HttpResponse.json({ ...cellBody, level: 1, level_name: 'Watch', raw_level: 'Watch', precip_phase: phase }),
+      ),
+    )
+    renderAlerts(`/alerts-why?cell=${CELL}&date=2024-07-30`)
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByTestId('precip-phase')).toBeInTheDocument()
+    expect(within(dialog).queryByTestId('snow-note')).toBeNull()
+  })
+
   it('shows neither note for a day inside the season without a comparison record', async () => {
     renderAlerts(`/alerts-why?cell=${CELL}&date=2024-07-30`)
     const dialog = await screen.findByRole('dialog')
     await within(dialog).findByTestId('odds')
     expect(within(dialog).queryByTestId('outside-season')).toBeNull()
     expect(within(dialog).queryByTestId('second-opinion')).toBeNull()
+    expect(within(dialog).queryByTestId('precip-phase')).toBeNull()
   })
 
   it('keeps the odds and notes the ensemble when it disagrees', async () => {

@@ -16,6 +16,7 @@ import {
   type PlacesPayload,
   type Rain,
   type RainRule,
+  type PrecipPhase,
   type SecondOpinion,
   type RainPayload,
   type SourceEvidence,
@@ -437,6 +438,7 @@ export function parseCellDetail(raw: unknown): CellDetail {
     rainRule: parseRainRule(raw.rain_rule),
     secondOpinion: parseSecondOpinion(raw.second_opinion),
     season: parseSeason(raw.season),
+    precipPhase: parsePrecipPhase(raw.precip_phase),
   }
 }
 
@@ -452,10 +454,21 @@ function parseSecondOpinion(raw: unknown): SecondOpinion | null {
   }
 }
 
-function parseSeason(raw: unknown): { outside: boolean; months: number[] } | null {
+function parseSeason(raw: unknown): { outside: boolean; months: number[]; words: string | null } | null {
   if (!isObject(raw) || typeof raw.outside !== 'boolean') return null
   const months = Array.isArray(raw.months) ? raw.months.filter((m): m is number => Number.isInteger(m)) : []
-  return { outside: raw.outside, months }
+  return { outside: raw.outside, months, words: textOrNull(raw.words) }
+}
+
+function parsePrecipPhase(raw: unknown): PrecipPhase | null {
+  if (!isObject(raw)) return null
+  return {
+    acc7: finiteOrNull(raw.acc_7),
+    liquid7: finiteOrNull(raw.liquid_7),
+    liquidShare7: finiteOrNull(raw.liquid_share_7),
+    mostlySnowBelow: finiteOrNull(raw.mostly_snow_below),
+    mostlySnow: typeof raw.mostly_snow === 'boolean' ? raw.mostly_snow : null,
+  }
 }
 
 const levelOrNull = (v: unknown): Level | null => {
