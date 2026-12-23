@@ -56,6 +56,7 @@ STREAM_TYPES = {"oper": "fc", "scda": "fc", "enfo": "ef"}
 KINDS = ("hres", "ens")
 HRES_STREAMS = {0: "oper", 12: "oper", 6: "scda", 18: "scda"}   # the 06Z / 18Z runs of the deterministic model are `scda`
 MIN_ENSEMBLE_MEMBERS = 40         # fewer complete members than this and the ensemble day is not published
+LIVE_CONNECTIONS = 8              # parallel downloads per product of a live run
 PERCENTILES = (10, 50, 90)
 STORED_DTYPE = np.float16           # rain totals are kept to 3 significant digits: the archive stays under 2 MB per issue day
 M_TO_MM = 1000.0
@@ -323,6 +324,65 @@ def _first_index(http, candidates: list[str], stream: str) -> tuple[str, dict[in
     raise error
 
 
+def _fetch_steps(http, candidates: dict[int, list[str]], stream: str, bbox: dict, ensemble: bool, workers: int):
+    """({member: {step: mm on the domain crop}}, (lats, lons), URLs used, {what failed: why}) of the files of a cycle.
+
+    All steps are asked for at once over the same `workers` connections; the answers are read in step and member order. A
+    member that cannot be fetched is left out of the ensemble, and fails the step of a single forecast.
+    """
+    cumulative: dict[int, dict[int, np.ndarray]] = {}
+    axes, urls, failures = None, [], {}
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        indexes = {step: pool.submit(_first_index, http, copies, stream) for step, copies in candidates.items()}
+        messages: dict[int, dict] = {}
+        for step, index in indexes.items():
+            try:
+                url, ranges = index.result()
+                urls.append(url)
+                if (len(ranges) < MIN_ENSEMBLE_MEMBERS) if ensemble else (0 not in ranges):
+                    raise gfs.NotPublishedError(f"no complete tp record set in the index of {redact_url(url)}")
+            except (DownloadError, gfs.GribDecodeError) as exc:
+                failures[str(step)] = f"{type(exc).__name__}: {exc}"
+                continue
+            messages[step] = {member: pool.submit(_fetch_member, http, url, ranges, member, step, bbox)
+                              for member in (sorted(ranges) if ensemble else [0])}
+        for step, futures in messages.items():
+            for member, future in futures.items():
+                try:
+                    lats, lons, field = future.result()
+                    if axes is None:
+                        axes = (lats, lons)
+                    elif not (np.array_equal(axes[0], lats) and np.array_equal(axes[1], lons)):
+                        raise gfs.GribDecodeError("the grid differs between messages")
+                except (DownloadError, gfs.GribDecodeError) as exc:
+                    failures[f"member{member}@{step}" if ensemble else str(step)] = f"{type(exc).__name__}: {exc}"
+                    continue
+                cumulative.setdefault(member, {})[step] = field
+    return cumulative, axes, urls, failures
+
+
+def _lead_day_fields(cumulative: dict, axes, cycle: datetime, issue_day: date, ensemble: bool):
+    """(fields, valid lead days, members used per valid day): a lead day needs every one of its steps, and the ensemble at
+    least `MIN_ENSEMBLE_MEMBERS` members that have them."""
+    fields = {name: _nan_days() for name in (("mean", "p10", "p50", "p90") if ensemble else ("hres",))}
+    valid = np.zeros(len(LEAD_DAYS), dtype=bool)
+    counts: list[int] = []
+    if not cumulative:
+        return fields, valid, counts
+    members = sorted(cumulative)
+    per_member = np.stack([gfs.imd_days_on_grid(cumulative[m], *axes, cycle, issue_day) for m in members])
+    for k in range(len(LEAD_DAYS)):
+        usable = [i for i in range(len(members)) if np.isfinite(per_member[i, k]).all()]
+        if len(usable) < (MIN_ENSEMBLE_MEMBERS if ensemble else 1):
+            continue
+        valid[k] = True
+        counts.append(len(usable))
+        days = ensemble_stats(per_member[usable, k]) if ensemble else {"hres": per_member[usable[0], k]}
+        for name, values in days.items():
+            fields[name][k] = values
+    return fields, valid, counts
+
+
 def fetch_stream(http, kind: str, cycle: datetime, issue_day: date, cfg: dict, urls_of, *, members_pool: int = 6
                  ) -> StreamResult:
     """IMD-day totals of the product `kind` (`hres` | `ens`) for the cycle: HRES one field set, the ensemble the mean / p10 / p50
@@ -332,61 +392,13 @@ def fetch_stream(http, kind: str, cycle: datetime, issue_day: date, cfg: dict, u
     invalid (NaN, never zero). For the ensemble only the members with every needed step count; fewer than
     `MIN_ENSEMBLE_MEMBERS` of them invalidate the ensemble day.
     """
-    bbox = cfg["domain_bbox"]
-    steps = gfs.required_hours(cycle, issue_day)
-    stream = stream_name(kind, cycle)
-    ensemble = kind == "ens"
-    cumulative: dict[int, dict[int, np.ndarray]] = {}     # member -> step -> mm on the domain crop
-    axes = None
-    failures: dict[str, str] = {}
-    urls: list[str] = []
-    for step in steps:
-        try:
-            url, ranges = _first_index(http, urls_of(cycle, step, stream, cfg), stream)
-            urls.append(url)
-            wanted = sorted(ranges) if ensemble else [0]
-            if (len(ranges) < MIN_ENSEMBLE_MEMBERS) if ensemble else (0 not in ranges):
-                raise gfs.NotPublishedError(f"no complete tp record set in the index of {redact_url(url)}")
-            with ThreadPoolExecutor(max_workers=members_pool if ensemble else 1) as pool:
-                futures = {pool.submit(_fetch_member, http, url, ranges, m, step, bbox): m for m in wanted}
-                for future in as_completed(futures):
-                    member = futures[future]
-                    try:
-                        lats, lons, field = future.result()
-                        if axes is None:
-                            axes = (lats, lons)
-                        elif not (np.array_equal(axes[0], lats) and np.array_equal(axes[1], lons)):
-                            raise gfs.GribDecodeError("the grid differs between messages")
-                    except (DownloadError, gfs.GribDecodeError) as exc:
-                        if not ensemble:
-                            raise
-                        failures[f"member{member}@{step}"] = f"{type(exc).__name__}: {exc}"   # that member is left out
-                        continue
-                    cumulative.setdefault(member, {})[step] = field
-        except (DownloadError, gfs.GribDecodeError) as exc:
-            failures[str(step)] = f"{type(exc).__name__}: {exc}"
-    missing = [s for s in steps if str(s) in failures]
-    fields = {name: _nan_days() for name in (("mean", "p10", "p50", "p90") if ensemble else ("hres",))}
-    valid = np.zeros(len(LEAD_DAYS), dtype=bool)
-    counts: list[int] = []
-    if cumulative:
-        lats, lons = axes
-        members = sorted(cumulative)
-        per_member = np.stack([gfs.imd_days_on_grid(cumulative[m], lats, lons, cycle, issue_day) for m in members])
-        need = MIN_ENSEMBLE_MEMBERS if ensemble else 1
-        for k in range(len(LEAD_DAYS)):
-            usable = [i for i in range(len(members)) if np.isfinite(per_member[i, k]).all()]
-            if len(usable) < need:
-                continue
-            valid[k] = True
-            counts.append(len(usable))
-            if ensemble:
-                for name, values in ensemble_stats(per_member[usable, k]).items():
-                    fields[name][k] = values
-            else:
-                fields["hres"][k] = per_member[usable[0], k]
-        if ensemble and not valid.any():
-            failures.setdefault("members", f"fewer than {MIN_ENSEMBLE_MEMBERS} members have the steps of a lead day")
+    steps, stream, ensemble = gfs.required_hours(cycle, issue_day), stream_name(kind, cycle), kind == "ens"
+    cumulative, axes, urls, failures = _fetch_steps(http, {step: urls_of(cycle, step, stream, cfg) for step in steps}, stream,
+                                                    cfg["domain_bbox"], ensemble, members_pool)
+    missing = [step for step in steps if str(step) in failures]
+    fields, valid, counts = _lead_day_fields(cumulative, axes, cycle, issue_day, ensemble)
+    if ensemble and cumulative and not valid.any():
+        failures.setdefault("members", f"fewer than {MIN_ENSEMBLE_MEMBERS} members have the steps of a lead day")
     return StreamResult(cycle, fields, valid, missing, min(counts, default=0), urls, failures)
 
 
@@ -491,12 +503,17 @@ def fetch_live(issue_day: date, cfg: dict, *, now_utc: datetime | None = None, r
     now = gfs._require_utc(now_utc if now_utc is not None else datetime.now(UTC))
     results: dict[str, StreamResult | None] = {}
     errors: dict[str, str] = {}
-    for kind in KINDS:
-        try:
-            cycle = newest_published(http, kind, issue_day, cfg, now)
-            results[kind] = fetch_stream(http, kind, cycle, issue_day, cfg, live_urls)
-        except (DownloadError, gfs.GribDecodeError, gfs.NoCompleteCycleError) as exc:
-            results[kind], errors[kind] = None, f"{type(exc).__name__}: {exc}"
+
+    def newest(kind: str) -> StreamResult:
+        return fetch_stream(http, kind, newest_published(http, kind, issue_day, cfg, now), issue_day, cfg, live_urls,
+                            members_pool=LIVE_CONNECTIONS)
+    with ThreadPoolExecutor(max_workers=len(KINDS)) as pool:
+        streams = {kind: pool.submit(newest, kind) for kind in KINDS}
+        for kind, stream in streams.items():
+            try:
+                results[kind] = stream.result()
+            except (DownloadError, gfs.GribDecodeError, gfs.NoCompleteCycleError) as exc:
+                results[kind], errors[kind] = None, f"{type(exc).__name__}: {exc}"
     usable = [r for r in results.values() if r is not None and r.day_valid.any()]
     if not usable:
         raise EcmwfFetchError("no ECMWF stream could be fetched: " + "; ".join(

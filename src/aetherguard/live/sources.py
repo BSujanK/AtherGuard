@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, datetime, time as clock, timedelta, timezone
 from pathlib import Path
@@ -813,14 +814,10 @@ def fetch_all(day: date, cfg: dict, *, sources: dict[str, Source] | None = None,
     """
     ctx = make_context(day, cfg, now, backtest, raw_dir)
     sources = sources if sources is not None else default_sources(cfg)
-    statuses = {}
-    for name in SOURCE_NAMES:
-        source = sources.get(name)
-        statuses[name] = (failed(name, "source not configured") if source is None else fetch_one(source, name, ctx))
-    for name in OPTIONAL_SOURCE_NAMES:
-        if sources.get(name) is not None:
-            statuses[name] = fetch_one(sources[name], name, ctx)
-    return statuses
+    names = [*SOURCE_NAMES, *(name for name in OPTIONAL_SOURCE_NAMES if sources.get(name) is not None)]
+    with ThreadPoolExecutor(max_workers=len(names)) as pool:        # they wait for different servers
+        asked = {name: pool.submit(fetch_one, sources[name], name, ctx) for name in names if sources.get(name) is not None}
+        return {name: asked[name].result() if name in asked else failed(name, "source not configured") for name in names}
 
 
 # ------------------------------------------------------------------------------------------------------ freshness
