@@ -101,20 +101,10 @@ def _grid_rows(results: list[cv.CVResult], selected: cv.CVResult) -> list[dict]:
     return rows
 
 
-def train(features_directory: Path | None = None, out_dir: Path | None = None, cfg: dict | None = None,
-          progress=None, report_dir: Path | None = None) -> hm.HazardModel:
-    started = time.perf_counter()
-    directory = Path(features_directory or hd.features_dir())
-    cfg = cfg or hm.hazard_config()
-    per_region = bool(cfg["calibration"].get("per_region", False))
-    say = progress or (lambda message: None)
-    dev = hd.load_development(directory, cfg["extra_groups"], extra_groups_used(cfg), cfg["meta_columns"])
-    layout = cv.make_layout(dev, cfg["cv"]["folds"])
+def _select_features(dev: hd.Development, layout: cv.Layout, cfg: dict, say) -> tuple:
+    """Hyper-parameter grid on the configured groups, then the staged feature-group selection."""
     base_columns = hd.model_columns(cfg["groups"], dev.column_map)
     base_constraints = hm.configured_constraints(base_columns, cfg)
-    say(f"development rows: {len(layout.positives)} positives, {len(layout.matched)} matched negatives, "
-        f"{len(layout.negatives):,} universe negatives; {len(layout.folds)} folds")
-
     stage_one = [cv.resolve_candidate(c, None, cfg, dev.column_map) for c in cfg["group_stages"][0]["candidates"]]
     grid_name = next((c["name"] for c in stage_one if c["columns"] == base_columns), None)  # the candidate the grid ran on
     grid_results, selected_grid = cv.run_grid(
@@ -128,7 +118,12 @@ def train(features_directory: Path | None = None, out_dir: Path | None = None, c
         progress=lambda stage, name, r: say(f"  groups stage {stage} {name}: FA@90={r.pooled['fa_at_recall_0.9']:.4f} "
                                             f"({r.seconds:.0f}s)"))
     say(f"selected feature set: {final_cv.name} ({len(final_cv.columns)} inputs, {final_cv.n_trees} trees)")
+    return grid_results, selected_grid, final_cv, group_table, by_name
 
+
+def _evaluate_selection(dev: hd.Development, layout: cv.Layout, cfg: dict, final_cv: cv.CVResult, group_table: list[dict],
+                        by_name: dict, per_region: bool, say) -> tuple:
+    """Calibrators, the baselines under the same protocol, the OOF metrics and the integrity-presence comparison."""
     calibrator = cv.fit_calibrator(layout, final_cv.oof)
     regions = sorted(layout.negatives["region"].unique())
     min_positives = cfg["calibration"]["min_region_positives"] if per_region else None
@@ -146,8 +141,12 @@ def train(features_directory: Path | None = None, out_dir: Path | None = None, c
         incumbent = next(r["name"] for r in group_table if r["stage"] == 0 and r["selected_in_stage"])
         presence = cv.presence_comparison(layout, {n: by_name[n].oof for n in [incumbent] + integ_names},
                                           cfg["presence_column"], cfg)
+    return calibrator, region_calibrator, evaluation, calibration, region_calibration, presence
 
-    say("final refit on all development rows and bootstrap ensemble")
+
+def _final_fit(dev: hd.Development, layout: cv.Layout, cfg: dict, final_cv: cv.CVResult, calibrator,
+               region_calibrator) -> tuple:
+    """Point model and ensemble refit on all development rows: the training rows, the model and its monotonicity check."""
     settings, hp = cfg["training"], final_cv.hp
     train_rows = hd.training_frame(dev.samples, dev.universe, final_cv.neg_mix, settings["universe_negatives"],
                                    cfg["seed"])
@@ -159,9 +158,16 @@ def train(features_directory: Path | None = None, out_dir: Path | None = None, c
                            region_calibrator)
     background = layout.negatives
     monotonicity = hm.monotonicity_check(booster, model.columns, model.constraints, background, model.best_iteration)
-    seconds = time.perf_counter() - started
+    return train_rows, model, monotonicity
+
+
+def _payload(dev: hd.Development, layout: cv.Layout, cfg: dict, final_cv: cv.CVResult, grid_results: list[cv.CVResult],
+             selected_grid: cv.CVResult, group_table: list[dict], evaluation: dict, calibration: dict,
+             region_calibration: dict | None, presence: dict | None, monotonicity: dict, model: hm.HazardModel,
+             seconds: float) -> dict:
+    """The stage-1 cross-validation report (cv_results.json and reports/<cv_report_stem>)."""
     final_baselines = bl.fit_baselines(dev.samples, dev.universe)
-    payload = {
+    return {
         "created_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "protocol": "v2: year-blocked CV over 2007-2017; v1 (validation-split selection) is disclosed history",
         "folds": layout.folds,
@@ -176,14 +182,20 @@ def train(features_directory: Path | None = None, out_dir: Path | None = None, c
         "groups": group_table, "selected_groups": final_cv.name,
         "selected": final_cv.summary() | {"columns": final_cv.columns},
         "evaluation": evaluation, "calibration": calibration,
-        **({"calibration_regions": region_calibration} if per_region else {}),
+        **({"calibration_regions": region_calibration} if region_calibration is not None else {}),
         "integ_presence": presence,
         "monotonicity": monotonicity,
-        "feature_importance_gain": hm.feature_importance(booster, model.columns, model.best_iteration),
+        "feature_importance_gain": hm.feature_importance(model.booster, model.columns, model.best_iteration),
         "baseline_params_final_fit": {n: b.params() for n, b in final_baselines.items()},
         "train_seconds": seconds,
     }
-    model.card = {
+
+
+def _card(cfg: dict, directory: Path, layout: cv.Layout, final_cv: cv.CVResult, payload: dict, train_rows: pd.DataFrame,
+          model: hm.HazardModel, calibrator, region_calibrator) -> dict:
+    evaluation, calibration = payload["evaluation"], payload["calibration"]
+    settings, hp = cfg["training"], final_cv.hp
+    return {
         "created_utc": payload["created_utc"], "protocol": payload["protocol"],
         "description": "Stage-2 landslide hazard model (LightGBM, monotone, cross-validated, OOF-calibrated at the "
                        "true base rate)",
@@ -198,7 +210,7 @@ def train(features_directory: Path | None = None, out_dir: Path | None = None, c
         "selection": {"metric": "pooled out-of-fold false-alarm share at 90% recall (weighted universe), tie-break "
                                 "pooled OOF log-loss; groups: simpler candidate unless the more complex one is lower "
                                 "by more than its bootstrap SE",
-                      "grid": payload["grid"], "groups": group_table},
+                      "grid": payload["grid"], "groups": payload["groups"]},
         "training": {"counts": hm.training_counts(train_rows),
                      "universe_negatives_drawn": settings["universe_negatives"],
                      "weights": "positives 1; matched negatives 1; universe negatives n_matched / n_drawn each (when "
@@ -211,16 +223,40 @@ def train(features_directory: Path | None = None, out_dir: Path | None = None, c
         "calibration": {"fit_on": "pooled out-of-fold positives + year-weighted universe negatives",
                         "n_thresholds": int(len(calibrator.x)),
                         "ece_deciles_crossfit": calibration["crossfit"]["ece_deciles"],
-                        **(_region_calibration_card(region_calibration, region_calibrator) if per_region else {})},
+                        **(_region_calibration_card(payload["calibration_regions"], region_calibrator)
+                           if region_calibrator is not None else {})},
         "oof_pooled": evaluation["metrics"]["model"]["pooled"],
         "ensemble_spread_oof": _ensemble_spread(model, layout),
         "feature_importance_gain": payload["feature_importance_gain"],
-        "monotonicity_all_hold": all(c["holds"] for c in monotonicity.values()),
+        "monotonicity_all_hold": all(c["holds"] for c in payload["monotonicity"].values()),
         "inputs": input_checksums(directory, cfg),
         "versions": {"lightgbm": lgb.__version__, "scikit_learn": sklearn.__version__, "numpy": np.__version__,
                      "pandas": pd.__version__},
-        "train_seconds": seconds,
+        "train_seconds": payload["train_seconds"],
     }
+
+
+def train(features_directory: Path | None = None, out_dir: Path | None = None, cfg: dict | None = None,
+          progress=None, report_dir: Path | None = None) -> hm.HazardModel:
+    started = time.perf_counter()
+    directory = Path(features_directory or hd.features_dir())
+    cfg = cfg or hm.hazard_config()
+    per_region = bool(cfg["calibration"].get("per_region", False))
+    say = progress or (lambda message: None)
+    dev = hd.load_development(directory, cfg["extra_groups"], extra_groups_used(cfg), cfg["meta_columns"])
+    layout = cv.make_layout(dev, cfg["cv"]["folds"])
+    say(f"development rows: {len(layout.positives)} positives, {len(layout.matched)} matched negatives, "
+        f"{len(layout.negatives):,} universe negatives; {len(layout.folds)} folds")
+    grid_results, selected_grid, final_cv, group_table, by_name = _select_features(dev, layout, cfg, say)
+    calibrator, region_calibrator, evaluation, calibration, region_calibration, presence = _evaluate_selection(
+        dev, layout, cfg, final_cv, group_table, by_name, per_region, say)
+
+    say("final refit on all development rows and bootstrap ensemble")
+    train_rows, model, monotonicity = _final_fit(dev, layout, cfg, final_cv, calibrator, region_calibrator)
+    seconds = time.perf_counter() - started
+    payload = _payload(dev, layout, cfg, final_cv, grid_results, selected_grid, group_table, evaluation, calibration,
+                       region_calibration, presence, monotonicity, model, seconds)
+    model.card = _card(cfg, directory, layout, final_cv, payload, train_rows, model, calibrator, region_calibrator)
     target = Path(out_dir or hm.configured_model_dir(cfg))
     model.save(target)
     dump_json(target / "cv_results.json", payload)
