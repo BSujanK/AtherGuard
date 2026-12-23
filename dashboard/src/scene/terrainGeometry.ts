@@ -2,8 +2,6 @@ import { BufferAttribute, BufferGeometry } from 'three'
 import type { Terrain } from '../data/types'
 import { buildTerrainField, type TerrainField } from './terrainField'
 
-export { METRES_PER_DEGREE, VERTICAL_EXAGGERATION } from './terrainField'
-
 export interface TerrainGeometry {
   geometry: BufferGeometry
   /** Highest elevation in metres, used to normalise the contour reveal. */
