@@ -167,6 +167,54 @@ def read_coolr_events(path) -> pd.DataFrame:
 _DBF_TYPES = {"C", "N", "F", "D"}
 
 
+def _dbf_fields(path: Path, data: bytes, record_len: int) -> list[tuple[str, str, int, int, int]]:
+    """(name, type, length, decimals, offset in record) of every field descriptor."""
+    fields = []
+    pos, offset = 32, 1
+    while True:
+        if pos >= len(data):
+            raise CatalogFormatError(f"{path}: truncated dBase field descriptors")
+        if data[pos] == 0x0D:
+            break
+        name = data[pos:pos + 11].split(b"\x00", 1)[0].decode("ascii", errors="replace")
+        ftype = chr(data[pos + 11])
+        if ftype not in _DBF_TYPES:
+            raise CatalogFormatError(f"{path}: unsupported dBase field type {ftype!r} for field {name!r}")
+        fields.append((name, ftype, data[pos + 16], data[pos + 17], offset))
+        offset += data[pos + 16]
+        pos += 32
+    if offset != record_len:
+        raise CatalogFormatError(f"{path}: field lengths add up to {offset}, header says record length {record_len}")
+    return fields
+
+
+def _dbf_encoding(path: Path) -> str:
+    """The text encoding named by the `.cpg` sidecar, UTF-8 without one."""
+    cpg = path.with_suffix(".cpg")
+    encoding = cpg.read_text(encoding="ascii", errors="replace").strip() if cpg.is_file() else "utf-8"
+    try:
+        codecs.lookup(encoding)
+    except LookupError as exc:
+        raise CatalogFormatError(f"{cpg}: unknown text encoding {encoding!r}") from exc
+    return encoding
+
+
+def _dbf_value(path: Path, raw: bytes, name: str, ftype: str, i: int, encoding: str):
+    """One field of record `i`: a float (NaN when blank) for numeric types, else the stripped text."""
+    try:
+        text = raw.decode(encoding).strip(" \x00")
+    except UnicodeDecodeError as exc:
+        raise CatalogFormatError(f"{path}: cannot decode field {name!r} of record {i} as {encoding}: {exc}") from exc
+    if ftype not in "NF":
+        return text
+    if not text or set(text) == {"*"}:  # blank or dBase overflow marker
+        return float("nan")
+    try:
+        return float(text)
+    except ValueError as exc:
+        raise CatalogFormatError(f"{path}: field {name!r} of record {i}: cannot parse number {text!r}") from exc
+
+
 def read_dbf(path, columns: Sequence[str] | None = None) -> tuple[pd.DataFrame, int]:
     """Pure-Python dBase III/IV reader for field types C, N, F and D.
 
@@ -183,34 +231,13 @@ def read_dbf(path, columns: Sequence[str] | None = None) -> tuple[pd.DataFrame, 
     if len(data) < 33:
         raise CatalogFormatError(f"{path}: truncated dBase header")
     n_records, header_len, record_len = struct.unpack("<IHH", data[4:12])
-    fields: list[tuple[str, str, int, int, int]] = []  # name, type, length, decimals, offset in record
-    pos, offset = 32, 1
-    while True:
-        if pos >= len(data):
-            raise CatalogFormatError(f"{path}: truncated dBase field descriptors")
-        if data[pos] == 0x0D:
-            break
-        name = data[pos:pos + 11].split(b"\x00", 1)[0].decode("ascii", errors="replace")
-        ftype = chr(data[pos + 11])
-        if ftype not in _DBF_TYPES:
-            raise CatalogFormatError(f"{path}: unsupported dBase field type {ftype!r} for field {name!r}")
-        fields.append((name, ftype, data[pos + 16], data[pos + 17], offset))
-        offset += data[pos + 16]
-        pos += 32
-    if offset != record_len:
-        raise CatalogFormatError(f"{path}: field lengths add up to {offset}, header says record length {record_len}")
+    fields = _dbf_fields(path, data, record_len)
     expected = header_len + n_records * record_len
     if not (len(data) == expected or (len(data) == expected + 1 and data[-1] == 0x1A)):
         raise CatalogFormatError(
             f"{path}: dBase file size {len(data)} does not match its {n_records} records "
             f"(expected {expected} bytes, or {expected + 1} with the trailing EOF byte)")
-
-    cpg = path.with_suffix(".cpg")
-    encoding = cpg.read_text(encoding="ascii", errors="replace").strip() if cpg.is_file() else "utf-8"
-    try:
-        codecs.lookup(encoding)
-    except LookupError as exc:
-        raise CatalogFormatError(f"{cpg}: unknown text encoding {encoding!r}") from exc
+    encoding = _dbf_encoding(path)
 
     wanted = [f for f in fields if columns is None or f[0] in columns]
     values: dict[str, list] = {f[0]: [] for f in wanted}
@@ -223,22 +250,7 @@ def read_dbf(path, columns: Sequence[str] | None = None) -> tuple[pd.DataFrame, 
             n_deleted += 1
             continue
         for name, ftype, length, _, field_offset in wanted:
-            try:
-                text = record[field_offset:field_offset + length].decode(encoding).strip(" \x00")
-            except UnicodeDecodeError as exc:
-                raise CatalogFormatError(
-                    f"{path}: cannot decode field {name!r} of record {i} as {encoding}: {exc}") from exc
-            if ftype in "NF":
-                if not text or set(text) == {"*"}:  # blank or dBase overflow marker
-                    values[name].append(float("nan"))
-                    continue
-                try:
-                    values[name].append(float(text))
-                except ValueError as exc:
-                    raise CatalogFormatError(
-                        f"{path}: field {name!r} of record {i}: cannot parse number {text!r}") from exc
-            else:
-                values[name].append(text)
+            values[name].append(_dbf_value(path, record[field_offset:field_offset + length], name, ftype, i, encoding))
         positions.append(i)
 
     out = {}
