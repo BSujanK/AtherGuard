@@ -656,6 +656,21 @@ def previous_state(live_dir: Path, day: date, days: int) -> pd.DataFrame:
          "raw_level": pd.Series(dtype="int8"), "risk": pd.Series(dtype="float64")})
 
 
+def previous_thresholds(live_dir: Path, day: date, days: int) -> dict[pd.Timestamp, lv.Thresholds | lv.RegionThresholds]:
+    """The thresholds of the model that scored lead 0 on each day `previous_state` reads (its run.json). They differ from
+    today's when one of the days fell back to another model."""
+    out = {}
+    for k in range(1, days + 1):
+        before = day - timedelta(days=k)
+        folder = live_dir / before.isoformat()
+        if not (folder / "alerts.parquet").is_file() or not (folder / "run.json").is_file():
+            break
+        record = json.loads((folder / "run.json").read_text(encoding="utf-8")).get("model") or {}
+        if record.get("thresholds"):
+            out[pd.Timestamp(before)] = lv.thresholds_from_record(record)
+    return out
+
+
 def live_hysteresis(today: pd.DataFrame, history: pd.DataFrame, thresholds: lv.Thresholds | lv.RegionThresholds,
                     config: AlertConfig) -> np.ndarray:
     """Levels of `today` after the hysteresis state machine run over the previous days' live state, then today.
@@ -1170,7 +1185,8 @@ def run_day(day: date, cfg: dict, force: bool = False, backtest: bool = False, d
     history = previous_state(live_dir, day, history_days)
     rain_history = pr.previous_rain_ok(live_dir, day, history_days, rules)
     scored_risk = engine_table.assign(risk=np.where(unscorable, np.nan, engine_table["risk"]))
-    level = pr.live_hysteresis(scored_risk, history, rain_history, thresholds, alert_config, rules)
+    level = pr.live_hysteresis(scored_risk, history, rain_history, thresholds, alert_config, rules,
+                               previous_thresholds(live_dir, day, history_days))
     alerts = pr.mark_blind_holds(finalize_alerts(engine_table, level, unscorable), unscorable)
 
     # ---- write lead 0

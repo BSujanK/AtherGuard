@@ -114,6 +114,13 @@ class RegionThresholds:
         return {name: thresholds.to_dict() for name, thresholds in sorted(self.by_region.items())}
 
 
+def thresholds_from_record(record: dict) -> "Thresholds | RegionThresholds":
+    """The thresholds a run recorded for a model (`thresholds_by_region` when it has them, else `thresholds`)."""
+    pooled = Thresholds(**record["thresholds"])
+    by_region = record.get("thresholds_by_region")
+    return pooled if not by_region else RegionThresholds({k: Thresholds(**v) for k, v in by_region.items()}, pooled)
+
+
 def _threshold_rows(thresholds: "Thresholds | RegionThresholds | np.ndarray", region, shape) -> np.ndarray:
     """(3,) for plain thresholds; (n, 3) for thresholds by region, which need one region per row (1-D rows); the array
     itself for thresholds given per row, which must hold three per score."""

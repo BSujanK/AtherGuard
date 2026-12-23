@@ -219,3 +219,22 @@ def test_lead_rules_cap_dry_leads_and_flag_disagreement():
     assert level.tolist() == [1, 2, 0]
     assert confidence.tolist() == ["High", "Degraded", "Insufficient"]
     assert causes == ["", "ensemble_disagrees", "x"] and codes == ["no_recent_rain", "", ""]
+
+
+def test_each_history_day_is_judged_by_the_thresholds_of_the_model_that_scored_it():
+    """Two days under the exit level of the model that scored them step a Warning down before today, although today's model
+    (a fallback with a lower scale) would have called the same risks high. Without a score today the level cannot fall."""
+    rules = pr.NO_RULES
+    own = lv.Thresholds(watch=0.2, warning=0.5, emergency=0.8, source="own")
+    fallback = lv.Thresholds(watch=0.002, warning=0.005, emergency=0.008, source="fallback")
+    quiet = 0.9 * CONFIG.exit_factor * own.watch
+    history = _history([2] + [0] * CONFIG.exit_days, [0.6] + [quiet] * CONFIG.exit_days, start="2024-06-20")
+    day = (history["date"].iloc[-1] + pd.Timedelta(days=1)).date().isoformat()
+    blind_today = _today([0], [np.nan], [False], day)
+    rain = pd.DataFrame({"cell_id": [1], "date": pd.to_datetime(["2024-06-20"]), "rain_ok": [True]})
+    named = {pd.Timestamp(d): own for d in history["date"]}
+    right = pr.live_hysteresis(blind_today, history, rain, own, CONFIG, rules)
+    assert pr.live_hysteresis(blind_today, history, rain, fallback, CONFIG, rules, named).tolist() == right.tolist()
+    assert pr.live_hysteresis(blind_today, history, rain, fallback, CONFIG, rules).tolist() == [2] and right.tolist() < [2]
+    by_region = lv.RegionThresholds({"western_ghats": own}, fallback)
+    assert pr.live_hysteresis(blind_today, history, rain, fallback, CONFIG, rules, {d: by_region for d in named}).tolist() == right.tolist()

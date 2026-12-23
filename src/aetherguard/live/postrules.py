@@ -374,16 +374,31 @@ def previous_rain_ok(live_dir: Path, day: date, days: int, rules: PostRules) -> 
     return pd.concat(frames, ignore_index=True)
 
 
+def _threshold_matrix(thresholds: lv.Thresholds | lv.RegionThresholds, region) -> np.ndarray:
+    return (thresholds.matrix(region) if isinstance(thresholds, lv.RegionThresholds)
+            else np.tile(thresholds.as_array(), (len(region), 1)))
+
+
 def live_hysteresis(today: pd.DataFrame, history: pd.DataFrame, rain_history: pd.DataFrame,
-                    thresholds: lv.Thresholds | lv.RegionThresholds, config, rules: PostRules) -> np.ndarray:
+                    thresholds: lv.Thresholds | lv.RegionThresholds, config, rules: PostRules,
+                    history_thresholds: dict[pd.Timestamp, lv.Thresholds | lv.RegionThresholds] | None = None) -> np.ndarray:
     """`run.live_hysteresis` with the hold release of the rain trigger: levels of `today` (a table after
     `apply_post_rules`, NaN risk where a cell has no score) after the hysteresis run over the previous days' live state
     (`history`: cell_id, date, raw_level, risk), where a hold is released on a day whose hold window has no rain
     (`rain_history`, `previous_rain_ok`, plus today's `rain_ok`), and a hold over days without a score is limited to
-    `rules.blind_hold_days`."""
+    `rules.blind_hold_days`. A risk is judged by the thresholds of the model that produced it: `history_thresholds` (per
+    day, `run.previous_thresholds`) names those of the previous days, a day it does not name uses today's."""
     both = pd.concat([history, today[["cell_id", "date", "raw_level", "risk"]]], ignore_index=True)
-    region = (both["cell_id"].map(dict(zip(today["cell_id"], today["region"]))).to_numpy(dtype=object)
-              if isinstance(thresholds, lv.RegionThresholds) else None)
+    region = both["cell_id"].map(dict(zip(today["cell_id"], today["region"]))).to_numpy(dtype=object)
+    if history_thresholds:
+        rows = _threshold_matrix(thresholds, region)
+        dates = pd.DatetimeIndex(both["date"]).normalize()
+        for day, own in history_thresholds.items():
+            on_day = np.asarray(dates == day)
+            rows[on_day] = _threshold_matrix(own, region[on_day])
+        thresholds, region = rows, None
+    elif not isinstance(thresholds, lv.RegionThresholds):
+        region = None
     release = cap = None
     if rules.gates:
         rain = pd.concat([rain_history, today[["cell_id", "date", "rain_ok"]]], ignore_index=True)
