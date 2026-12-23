@@ -71,7 +71,7 @@ import shutil
 import sys
 import time
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
@@ -929,6 +929,39 @@ def count_certainty(certainty) -> dict:
     return {kind: int(counts.get(kind, 0)) for kind in (pr.CERTAINTY_FIRM, pr.CERTAINTY_DEPENDS)}
 
 
+def _absent_lead(lead: int, target: date, statuses: dict[str, SourceStatus]) -> dict:
+    reasons = [f"{label} forecast day D+{lead} not available: {statuses[name].error or 'no valid forecast'}"
+               for name, label in (("gfs", "GFS"), ("ecmwf", "ECMWF")) if name in statuses]
+    return {"lead": lead, "date": target.isoformat(), "published": False,
+            "reason": "; ".join(reasons) or f"no forecast source for D+{lead}"}
+
+
+def _write_scenarios(path: Path, frames: dict[str, pd.DataFrame], target: date, columns: list[str]) -> dict:
+    """Store the model inputs under every ensemble scenario; returns the `expected_risk` record of the lead."""
+    parts = [frame[["cell_id"]].assign(date=pd.Timestamp(target), scenario=name, weight=EXPECTED_WEIGHTS[name])
+             .join(frame[["region", *columns]]) for name, frame in frames.items()]
+    write_parquet_atomic(pd.concat(parts, ignore_index=True), path)
+    return {"scenarios": list(frames), "weights": [EXPECTED_WEIGHTS[n] for n in frames], "file": path.name,
+            "rule": "risk, interval and ensemble columns are the weighted mean over the ensemble's stored "
+                    "10th / 50th / 90th percentile rain (Swanson's rule); the explanation and the dry / wet "
+                    "certainty use the model at the ensemble mean"}
+
+
+def _explain_lead(table: pd.DataFrame, frame: pd.DataFrame, scores: pd.DataFrame, scorable: np.ndarray, model, thresholds,
+                  rules: pr.PostRules, rule_codes: list[str]) -> None:
+    """Add `shap_json`, `reason_codes` and `reasons_json` to the table of a forecast lead."""
+    contributions: list[list[dict]] = [[] for _ in range(len(frame))]
+    if scorable.any():
+        for position, one in zip(np.flatnonzero(scorable), model.contributions(frame[scorable])):
+            contributions[position] = one
+    ok = pr.rain_ok(frame, rules) | ~scorable
+    annotations = [{"median": m, "agreement": a, "ok": o, "capped": bool(c)} for m, a, o, c in
+                   zip(scores["member_median_risk"].to_numpy(), scores["ensemble_agreement"].to_numpy(), ok, rule_codes)]
+    table["shap_json"] = [json.dumps(c, allow_nan=False) for c in contributions]
+    table["reason_codes"] = forecast_codes(table, thresholds, rule_codes)
+    table["reasons_json"] = forecast_reasons(table, contributions, table["reason_codes"].tolist(), annotations)
+
+
 def _forecast_leads(day: date, cfg: dict, deps: LiveDeps, model, thresholds, alert_config: AlertConfig,
                     cells: pd.DataFrame, view, clim: ClimTable, products: dict, choice: forecast_choice.ForecastChoice, maps,
                     statuses: dict[str, SourceStatus], base: pd.DataFrame, base_scorable: np.ndarray, run_dir: Path,
@@ -943,18 +976,12 @@ def _forecast_leads(day: date, cfg: dict, deps: LiveDeps, model, thresholds, ale
     base_confidence = dict(zip(base["cell_id"].to_numpy(), base["confidence"]))
     for lead in (1, 2, 3):
         target = day + timedelta(days=lead)
-        path = run_dir / f"risk_D{lead}.parquet"
-        features_path = run_dir / f"features_D{lead}.parquet"
-        scenarios_path = run_dir / f"scenarios_D{lead}.parquet"
-        path.unlink(missing_ok=True)
-        features_path.unlink(missing_ok=True)
-        scenarios_path.unlink(missing_ok=True)
+        path, features_path, scenarios_path = (run_dir / f"{name}_D{lead}.parquet" for name in ("risk", "features", "scenarios"))
+        for old in (path, features_path, scenarios_path):
+            old.unlink(missing_ok=True)
         field = forecast_choice.resolve_lead(products, choice, maps, lead)
         if field is None:
-            reasons = [f"{label} forecast day D+{lead} not available: {statuses[name].error or 'no valid forecast'}"
-                       for name, label in (("gfs", "GFS"), ("ecmwf", "ECMWF")) if name in statuses]
-            summaries[lead] = {"lead": lead, "date": target.isoformat(), "published": False,
-                               "reason": "; ".join(reasons) or f"no forecast source for D+{lead}"}
+            summaries[lead] = _absent_lead(lead, target, statuses)
             continue
         lead_factors = fallback_factors if (field.fallback and fallback_factors) else factors
         factor = lead_factors[lead] if lead_factors else None
@@ -962,18 +989,14 @@ def _forecast_leads(day: date, cfg: dict, deps: LiveDeps, model, thresholds, ale
         features = forecast_features.lead_features(cells, day, lead, view, field.days, clim)
         frame = pd.concat([cells, features, *extra], axis=1)
         scorable = lead_scorable(frame, model.columns, base_scorable)
-        scorer, expected_info, scene_frames = model, None, None
+        scorer, expected_info = model, None
         if expected and field.scenarios is not None:
             scene_frames = {name: pd.concat([cells, forecast_features.lead_features(cells, day, lead, view, rain, clim), *extra],
                                             axis=1) for name, rain in field.scenarios.items()}
             for scene in scene_frames.values():
                 scorable &= lead_scorable(scene, model.columns, base_scorable)
             scorer = ExpectedModel(model, {name: (EXPECTED_WEIGHTS[name], f) for name, f in scene_frames.items()})
-            expected_info = {"scenarios": list(scene_frames), "weights": [EXPECTED_WEIGHTS[n] for n in scene_frames],
-                             "file": scenarios_path.name,
-                             "rule": "risk, interval and ensemble columns are the weighted mean over the ensemble's stored "
-                                     "10th / 50th / 90th percentile rain (Swanson's rule); the explanation and the dry / wet "
-                                     "certainty use the model at the ensemble mean"}
+            expected_info = _write_scenarios(scenarios_path, scene_frames, target, model.columns)
         scores, level, uncertain = lead_scores(scorer, frame, scorable, thresholds, alert_config, rules, factor)
         state = [base_confidence.get(int(cell), CONFIDENCE[2]) for cell in frame["cell_id"].to_numpy()]
         confidence, causes = pr.lead_confidence(state, scorable, lead_factors is not None)
@@ -983,25 +1006,12 @@ def _forecast_leads(day: date, cfg: dict, deps: LiveDeps, model, thresholds, ale
         others = {name: scenario_level(model, cells, day, lead, view, clim, scenes[name], base_scorable, thresholds,
                                        alert_config, rules, factor, extra) for name in ("dry", "wet")}
         certainty = pr.scenario_certainty(level, others["dry"], others["wet"], scorable)
-        ok = pr.rain_ok(frame, rules) | ~scorable
-        annotations = [{"median": m, "agreement": a, "ok": o, "capped": bool(c)} for m, a, o, c in
-                       zip(scores["member_median_risk"].to_numpy(), scores["ensemble_agreement"].to_numpy(), ok, rule_codes)]
         table = lead_table(day, lead, frame, scores, level, confidence, causes, uncertain, lead_factors is not None, certainty)
-        contribution: list[list[dict]] = [[] for _ in range(len(frame))]
-        if scorable.any():
-            for position, one in zip(np.flatnonzero(scorable), model.contributions(frame[scorable])):
-                contribution[position] = one
-        table["shap_json"] = [json.dumps(c, allow_nan=False) for c in contribution]
-        table["reason_codes"] = forecast_codes(table, thresholds, rule_codes)
-        table["reasons_json"] = forecast_reasons(table, contribution, table["reason_codes"].tolist(), annotations)
+        _explain_lead(table, frame, scores, scorable, model, thresholds, rules, rule_codes)
         detail = (frame[["cell_id"]].assign(date=pd.Timestamp(target)).join(frame[["lat", "lon", "region", *model.columns]])
                   .assign(**gfs_rain_columns(frame["cell_id"].to_numpy(), field.days, lead)))
         write_parquet_atomic(table, path, compression="zstd")
         write_parquet_atomic(detail, features_path)
-        if scene_frames is not None:
-            write_parquet_atomic(pd.concat([f[["cell_id"]].assign(date=pd.Timestamp(target), scenario=name,
-                                                                  weight=EXPECTED_WEIGHTS[name]).join(f[["region", *model.columns]])
-                                            for name, f in scene_frames.items()], ignore_index=True), scenarios_path)
 
         def contributions(top: pd.DataFrame, frame=frame) -> list[list[dict]]:
             return [_reason_texts(c) for c in model.contributions(frame.loc[top.index])]
@@ -1070,35 +1080,212 @@ def _guarded_run(day: date, cfg: dict, force: bool, backtest: bool, deps: LiveDe
     return summary
 
 
-def _run_day(day: date, cfg: dict, force: bool, backtest: bool, deps: LiveDeps, published: dict | None) -> dict:
-    """`run_day` for a day that has to be computed; `published` is the summary it must not fall short of."""
-    started = time.monotonic()
-    now = (deps.now() if deps.now else datetime.now(UTC)).astimezone(UTC)
-    live_dir = live_root(cfg)
-    run_dir = live_dir / day.isoformat()
-    summary_path = run_dir / "run.json"
-    model = deps.model or load_live_model({**cfg, "model_config": cfg[lead0_key(cfg)]})
-    forecast_model = load_forecast_model(cfg, deps, model)
-    incumbent = load_incumbent(cfg, deps, forecast_model)
-    alert_config = deps.alert_config or load_alert_config(project_path(cfg["alert_config"]))
-    rules = load_post_rules(cfg, deps)
-    if deps.cells is not None:
-        cells = deps.cells.reset_index(drop=True)
-        cell_set = deps.cell_set or {"assessed": int(len(cells)), "in_scope": None, "not_assessed": None,
-                                     "slope_floor_deg": None, "definition": "cells handed to the run"}
-    else:
-        cells, cell_set = load_candidate_cells(cfg)
-    thresholds = deps.thresholds or card_thresholds(model, cells["region"])
-    split = forecast_model is not model
-    forecast_thresholds = (deps.forecast_thresholds or card_thresholds(forecast_model, cells["region"])) if split else thresholds
-    incumbent_thresholds = (forecast_thresholds if incumbent is forecast_model else
-                            deps.incumbent_thresholds or card_thresholds(incumbent, cells["region"]))
-    forecast_key = lead_model_key(cfg)
-    forecast_handed = deps.forecast_model is not None or deps.model is not None
-    lead0 = {"key": lead0_key(cfg), "handed": deps.model is not None}
-    cells = cells.assign(date=pd.Timestamp(day))
+@dataclass(frozen=True)
+class Scorer:
+    """A model in one role of the run: its thresholds, the configuration key that names it, and whether it was handed in."""
+    model: object
+    thresholds: lv.Thresholds | lv.RegionThresholds
+    key: str
+    handed: bool
 
-    # ---- sources
+
+def _run_cells(cfg: dict, deps: LiveDeps) -> tuple[pd.DataFrame, dict]:
+    if deps.cells is None:
+        return load_candidate_cells(cfg)
+    cells = deps.cells.reset_index(drop=True)
+    return cells, deps.cell_set or {"assessed": int(len(cells)), "in_scope": None, "not_assessed": None,
+                                    "slope_floor_deg": None, "definition": "cells handed to the run"}
+
+
+def _scorers(cfg: dict, deps: LiveDeps, model, forecast, incumbent, regions) -> tuple[Scorer, Scorer, Scorer]:
+    """The models of lead 0, of the forecast leads, and the one that replaces them when an input of theirs is missing."""
+    lead0 = Scorer(model, deps.thresholds or card_thresholds(model, regions), lead0_key(cfg), deps.model is not None)
+    forecast_thresholds = (lead0.thresholds if forecast is model else
+                           deps.forecast_thresholds or card_thresholds(forecast, regions))
+    leads = Scorer(forecast, forecast_thresholds, lead_model_key(cfg), deps.forecast_model is not None or lead0.handed)
+    fallback_thresholds = (forecast_thresholds if incumbent is forecast else
+                           deps.incumbent_thresholds or card_thresholds(incumbent, regions))
+    return lead0, leads, Scorer(incumbent, fallback_thresholds, "model_config", deps.incumbent_model is not None or leads.handed)
+
+
+def _join_lead0_inputs(day: date, cells: pd.DataFrame, irain: pd.DataFrame, deps: LiveDeps, lead0: Scorer, leads: Scorer,
+                       incumbent: Scorer) -> tuple[Scorer, pd.DataFrame, dict, dict | None, str | None]:
+    """(the scorer of lead 0, its inputs, the `intensity` and `static` records of run.json, why its own model could not be used).
+
+    Without an input that lead 0's own model needs, the leads' model scores it, unless that one reads the same intensity days
+    or misses its own static inputs too; then the incumbent does."""
+    intensity = {"used": False, "reason": "the lead-0 model reads no rain-intensity input"}
+    extras, needed = [], []
+    if uses_intensity(lead0.model):
+        extra, intensity = intensity_inputs(day, cells, lead0.model, deps)
+        extras.append(extra)
+        needed.append(intensity)
+    ground, static = static_inputs(cells, lead0.model, deps)
+    if static is not None:
+        extras.append(ground)
+        needed.append(static)
+    if all(extra is not None for extra in extras):
+        return lead0, pd.concat([irain, *extras], axis=1), intensity, static, None
+
+    why = next(s["reason"] for s in needed if s.get("reason") and not s["used"])
+    scorer, label = incumbent, "the incumbent model"
+    if not uses_intensity(leads.model):
+        lead_ground, lead_static = static_inputs(cells, leads.model, deps)
+        if lead_static is None or lead_static["used"]:
+            scorer, label = leads, "the forecast-lead model"
+            if lead_ground is not None:                # a static-only leads' model (v4-static) joins its static inputs
+                irain = pd.concat([irain, lead_ground], axis=1)
+    log.warning("lead 0 scored with %s: %s", label, why)
+    intensity = {**intensity, "used": False, "fallback": f"lead 0 scored with {label}", "fallback_reason": why}
+    return scorer, irain, intensity, static, why
+
+
+def _join_lead_inputs(day: date, cfg: dict, deps: LiveDeps, cells: pd.DataFrame, gfs, leads: Scorer, incumbent: Scorer,
+                      lead0_why: str | None) -> tuple[Scorer, dict | None, dict]:
+    """(the scorer of the forecast leads, {lead: extra inputs}, the `lead_intensity` record): the incumbent without them."""
+    if not reads_lead0_inputs(leads.model):
+        return leads, None, {"used": False, "reason": "the forecast-lead model reads no rain-intensity input"}
+    if lead0_why is not None and uses_intensity(leads.model):   # a static-only lead model reads no Late window
+        extras, status = None, {"used": False, "reason": f"lead 0's intensity or static inputs are missing ({lead0_why})"}
+    else:
+        extras, status = lead_inputs(day, cfg, deps, cells, leads.model, gfs)
+    if extras is not None:
+        return leads, extras, status
+    log.warning("forecast leads scored with the incumbent model: %s", status["reason"])
+    return incumbent, None, {**status, "fallback": "forecast leads scored with the incumbent model (`model_config`)"}
+
+
+def _check_gauges(cfg: dict, deps: LiveDeps, gauges: GhcnData | None, view, imd_grids: dict, features: pd.DataFrame,
+                  ) -> tuple[dict, pd.DataFrame | None, pd.DataFrame | None]:
+    """The integrity engine on the recent gauges: (the `integrity` record, station outputs, `integ_` columns of the cells)."""
+    record = {"ran": False, "reason": None, "n_stations_observed": None, "note": None}
+    if not cfg["integrity"]["enabled"]:
+        return {**record, "reason": "disabled in configs/live_run.yaml"}, None, None
+    if gauges is None:
+        return {**record, "reason": "GHCN-Daily gauges unavailable"}, None, None
+    runner = deps.integrity or adapter.LiveIntegrity(project_path(cfg["integrity"]["engine_dir"]), live_root(cfg) / "cache")
+    try:
+        outputs = adapter.station_outputs_with_causal_flags(runner(gauges, view, imd_grids))
+        columns = adapter.integ_columns(outputs, gauges, features, features["irain_acc_1"])
+    except Exception as exc:
+        reason = f"{type(exc).__name__}: {str(exc)[:200]}"
+        log.warning("integrity engine did not run: %s", reason)
+        return {**record, "reason": reason}, None, None
+    observed = int(gauges.values.iloc[-1:].notna().any().sum())
+    return {**record, "ran": True, "n_stations_observed": observed, "note": INTEGRITY_NOTE}, outputs, columns
+
+
+def _score_lead0(lead0: Scorer, alert_input: pd.DataFrame, unscorable: np.ndarray, alert_config: AlertConfig,
+                 ) -> tuple[pd.DataFrame, list[list[dict]]]:
+    """(scores, contributions) of every cell: zeros and no contribution where an input is missing."""
+    scores = pd.DataFrame({"risk": 0.0, "risk_lo": 0.0, "risk_hi": 0.0, "risk_per_100k": 0.0}, index=alert_input.index)
+    contributions: list[list[dict]] = [[] for _ in range(len(alert_input))]
+    if unscorable.all():
+        return scores, contributions
+    rows = alert_input[~unscorable]
+    scored = with_uncertain_bound(lead0.model.score(rows), lead0.model, rows, alert_config)
+    for column in scored.columns.difference(scores.columns):
+        scores[column] = 0.0
+    scores.loc[~unscorable, scored.columns] = scored
+    for position, contribution in zip(np.flatnonzero(~unscorable), lead0.model.contributions(rows)):
+        contributions[position] = contribution
+    return scores, contributions
+
+
+def _lead0_alerts(day: date, cfg: dict, lead0: Scorer, alert_input: pd.DataFrame, unscorable: np.ndarray,
+                  station_outputs: pd.DataFrame | None, gauges: GhcnData | None, alert_config: AlertConfig, year_round,
+                  rules: pr.PostRules, persisted_tail: bool) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(the published alert table of day D, the earlier states its hysteresis used)."""
+    scores, contributions = _score_lead0(lead0, alert_input, unscorable, alert_config)
+    table = run_alerts(alert_input, scores, station_outputs, stations=None if station_outputs is None else gauges.meta,
+                       thresholds=lead0.thresholds, config=yr.lead0_config(alert_config, year_round),
+                       contributions=contributions, hysteresis=False)
+    if persisted_tail:
+        table = cap_to_degraded(table, alert_config, CAUSE_NOWCAST_TAIL)
+    table = pr.apply_post_rules(alert_input, scores, table, rules, lead0.thresholds, ~unscorable)
+    live_dir, history_days = live_root(cfg), int(cfg["hysteresis_history_days"])
+    history = previous_state(live_dir, day, history_days)
+    level = pr.live_hysteresis(table.assign(risk=np.where(unscorable, np.nan, table["risk"])), history,
+                               pr.previous_rain_ok(live_dir, day, history_days, rules), lead0.thresholds, alert_config, rules,
+                               previous_thresholds(live_dir, day, history_days))
+    return pr.mark_blind_holds(finalize_alerts(table, level, unscorable), unscorable), history
+
+
+def _write_lead0(day: date, cfg: dict, run_dir: Path, alert_input: pd.DataFrame, alerts: pd.DataFrame, n_scored: int) -> dict:
+    """Write the files of lead 0 and return its entry of run.json."""
+    run_dir.mkdir(parents=True, exist_ok=True)
+    write_parquet_atomic(alert_input, run_dir / "features_D0.parquet")
+    write_parquet_atomic(alerts, run_dir / "alerts.parquet")
+    write_parquet_atomic(lead_table(day, 0, alert_input, alerts, alerts["level"].to_numpy(),
+                                    alerts["confidence"].to_numpy(dtype=object), alerts["confidence_causes"].tolist(),
+                                    alerts["uncertain_high"].to_numpy(), False), run_dir / "risk_D0.parquet")
+
+    def reasons(top: pd.DataFrame) -> list[list[str]]:
+        return [_reason_texts(json.loads(text)) for text in top["shap_json"]]
+    return {"lead": 0, "date": day.isoformat(), "published": True, "reason": None, "file": "alerts.parquet",
+            "n_cells": int(len(alerts)), "n_scored": n_scored, "levels": count_levels(alerts["level"]),
+            "confidence": count_confidence(alerts["confidence"]), "confidence_causes": count_causes(alerts["confidence_causes"]),
+            "n_blind": int(alerts["blind"].sum()), "n_blind_escalated": int(alerts["blind_escalated"].sum()),
+            "post_rules": post_rule_counts(alerts["reason_codes"], alerts["confidence_causes"]),
+            "top_cells": top_cells(alerts, reasons, int(cfg["top_cells"]))}
+
+
+def _model_records(cfg: dict, lead0: Scorer, leads: Scorer) -> dict:
+    """run.json's `model`, and `forecast_model` when the forecast leads use another one."""
+    records = {"model": model_record(cfg, lead0.handed, lead0.key, lead0.model, lead0.thresholds)}
+    if leads.model is not lead0.model:
+        records["forecast_model"] = model_record(cfg, leads.handed, leads.key, leads.model, leads.thresholds)
+    return records
+
+
+def _source_records(day: date, cfg: dict, statuses: dict[str, SourceStatus]) -> dict:
+    states = {name: source_state(status, day, cfg) for name, status in statuses.items()}
+    return {"sources": {name: {**status.to_dict(), "state": states[name]} for name, status in statuses.items()},
+            "failed_sources": [n for n in SOURCE_NAMES if states[n] == "failed"],
+            "late_sources": [n for n in SOURCE_NAMES if states[n] == "late"]}
+
+
+def _run_files(run_dir: Path) -> list[str]:
+    return sorted(p.name for p in run_dir.iterdir() if p.is_file() and p.name != "run.json") + ["run.json"]
+
+
+def _publish_replay(day: date, cfg: dict, alerts: pd.DataFrame, thresholds, station_outputs: pd.DataFrame | None,
+                    gauges: GhcnData | None, alert_config: AlertConfig, no_gauges: str | None) -> dict:
+    """Add the day to the replay set of the dashboard, with its gauge table when the integrity engine ran."""
+    about = {"source": "live runner", "thresholds": pooled_thresholds(thresholds).to_dict()}
+    if isinstance(thresholds, lv.RegionThresholds):
+        about["thresholds_by_region"] = thresholds.to_dict()
+    sensors = None if station_outputs is None else adapter.day_sensor_table(station_outputs, gauges, alert_config, day)
+    entry = publish_replay_day(project_path(cfg["replay_dir"]), cfg["replay_set"], alerts, about, sensors,
+                               None if sensors is not None else f"No gauge table for {day.isoformat()}: {no_gauges}.")
+    return {"set": cfg["replay_set"], "dates": len(entry["dates"])}
+
+
+def _write_bulletin(day: date, cfg: dict, summary: dict) -> None:
+    path = project_path(cfg["report_dir"]) / f"{day.isoformat()}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    top_ids = [c["cell_id"] for info in summary["leads"].values() if info["published"] for c in info["top_cells"]]
+    places = bulletin.place_labels(project_path(cfg["places_table"]) if cfg.get("places_table") else None, top_ids)
+    summary["bulletin"] = path.name
+    path.write_text(bulletin.render(summary, places), encoding="utf-8")
+
+
+@dataclass(frozen=True)
+class RainInputs:
+    """What the sources delivered for a day (None or empty where one failed) and the satellite series assembled from it."""
+    statuses: dict[str, SourceStatus]
+    ctx: object
+    gfs: GfsData | None
+    ecmwf: object
+    imd_grids: dict
+    gauges: GhcnData | None
+    view: LiveRainView
+    basis: dict                     # the product behind each of the last two IMD days
+    late_store: object
+
+
+def _fetch_inputs(day: date, cfg: dict, deps: LiveDeps, now: datetime, backtest: bool, run_dir: Path) -> RainInputs:
+    """Ask every source, assemble the satellite series and write `freshness.json`."""
     sources = deps.sources if deps.sources is not None else default_sources(cfg)
     statuses = fetch_all(day, cfg, sources=sources, now=now, backtest=backtest, raw_dir=run_dir / "raw")
     ctx = make_context(day, cfg, now, backtest, run_dir / "raw")
@@ -1106,207 +1293,108 @@ def _run_day(day: date, cfg: dict, force: bool, backtest: bool, deps: LiveDeps, 
     def payload(name: str, empty):
         return sources[name].load(ctx) if name in statuses and statuses[name].usable and hasattr(sources.get(name), "load") else empty
     gfs = payload("gfs", None)
-    ecmwf_forecast = payload("ecmwf", None)
-    imd_grids = payload("imd_rt", {})
-    gauges = payload("ghcn", None)
-    runs = {name: sources[name] if isinstance(sources.get(name), ImergSource) and statuses[name].usable else None
-            for name in ("imerg_late", "imerg_early")}
-    view = LiveRainView(day, runs["imerg_late"], runs["imerg_early"], ctx, gfs.first_hours if gfs else None,
-                        gfs.first_hours_product if gfs else PERSIST)
-    inputs = view.imd_day_inputs()
-    write_json_atomic(run_dir / "freshness.json", freshness_record(day, cfg, statuses, now, backtest, inputs))
+    late, early = (sources[name] if isinstance(sources.get(name), ImergSource) and statuses[name].usable else None
+                   for name in ("imerg_late", "imerg_early"))
+    view = LiveRainView(day, late, early, ctx, gfs.first_hours if gfs else None, gfs.first_hours_product if gfs else PERSIST)
+    basis = view.imd_day_inputs()
+    write_json_atomic(run_dir / "freshness.json", freshness_record(day, cfg, statuses, now, backtest, basis))
+    return RainInputs(statuses, ctx, gfs, payload("ecmwf", None), payload("imd_rt", {}), payload("ghcn", None), view, basis,
+                      sources["imerg_late"].store if isinstance(sources.get("imerg_late"), ImergSource) else None)
 
-    # ---- lead 0 features
-    store_for_clim = (sources["imerg_late"].store if isinstance(sources.get("imerg_late"), ImergSource) else None)
-    flat = F.cell_pixels(cells["cell_id"].to_numpy(dtype=np.int64))
-    clim = deps.clim if deps.clim is not None else load_climatology(cfg, store_for_clim, flat)
+
+def _run_day(day: date, cfg: dict, force: bool, backtest: bool, deps: LiveDeps, published: dict | None) -> dict:
+    """`run_day` for a day that has to be computed; `published` is the summary it must not fall short of."""
+    started = time.monotonic()
+    now = (deps.now() if deps.now else datetime.now(UTC)).astimezone(UTC)
+    live_dir = live_root(cfg)
+    run_dir = live_dir / day.isoformat()
+    model = deps.model or load_live_model({**cfg, "model_config": cfg[lead0_key(cfg)]})
+    forecast_model = load_forecast_model(cfg, deps, model)
+    incumbent_model = load_incumbent(cfg, deps, forecast_model)
+    alert_config = deps.alert_config or load_alert_config(project_path(cfg["alert_config"]))
+    rules = load_post_rules(cfg, deps)
+    cells, cell_set = _run_cells(cfg, deps)
+    lead0, leads, incumbent = _scorers(cfg, deps, model, forecast_model, incumbent_model, cells["region"])
+    cells = cells.assign(date=pd.Timestamp(day))
+
+    rain = _fetch_inputs(day, cfg, deps, now, backtest, run_dir)
+    view, gauges, imd_grids = rain.view, rain.gauges, rain.imd_grids
+
+    # ---- inputs of the models
+    clim = (deps.clim if deps.clim is not None else
+            load_climatology(cfg, rain.late_store, F.cell_pixels(cells["cell_id"].to_numpy(dtype=np.int64))))
     irain = F.build_imerg_features(cells[["cell_id", "date"]], view, clim)
-    intensity = {"used": False, "reason": "the lead-0 model reads no rain-intensity input"}
-    extras = []
-    if uses_intensity(model):
-        extra, intensity = intensity_inputs(day, cells, model, deps)
-        extras.append(extra)
-    ground, static = static_inputs(cells, model, deps)
-    if static is not None:
-        extras.append(ground)
-    lead0_why = None
-    if any(extra is None for extra in extras):       # an input lead 0's own model needs is missing: the leads' model scores it
-        needed = ([intensity] if uses_intensity(model) else []) + ([static] if static is not None else [])
-        lead0_why = next(s["reason"] for s in needed if s.get("reason") and not s["used"])
-        # the leads' model scores lead 0 unless it reads the same intensity days or its own static inputs are missing too
-        lead_ground, lead_static = (None, None) if uses_intensity(forecast_model) else static_inputs(cells, forecast_model, deps)
-        if uses_intensity(forecast_model) or (lead_static is not None and not lead_static["used"]):
-            model, thresholds = incumbent, incumbent_thresholds
-            lead0 = {"key": "model_config", "handed": deps.incumbent_model is not None or forecast_handed}
-            label = "the incumbent model"
-        else:
-            model, thresholds = forecast_model, forecast_thresholds
-            lead0 = {"key": forecast_key, "handed": forecast_handed}
-            label = "the forecast-lead model"
-            if lead_ground is not None:                # a static-only leads' model (v4-static) joins its static inputs
-                irain = pd.concat([irain, lead_ground], axis=1)
-        log.warning("lead 0 scored with %s: %s", label, lead0_why)
-        intensity = {**intensity, "used": False, "fallback": f"lead 0 scored with {label}", "fallback_reason": lead0_why}
-    else:
-        irain = pd.concat([irain, *extras], axis=1)
-    lead_extras, lead_status = None, {"used": False, "reason": "the forecast-lead model reads no rain-intensity input"}
-    if reads_lead0_inputs(forecast_model):
-        if lead0_why is not None and uses_intensity(forecast_model):   # a static-only lead model reads no Late window
-            lead_status = {"used": False, "reason": f"lead 0's intensity or static inputs are missing ({lead0_why})"}
-        else:
-            lead_extras, lead_status = lead_inputs(day, cfg, deps, cells, forecast_model, gfs)
-        if lead_extras is None:
-            log.warning("forecast leads scored with the incumbent model: %s", lead_status["reason"])
-            forecast_model, forecast_thresholds, forecast_key = incumbent, incumbent_thresholds, "model_config"
-            forecast_handed = deps.incumbent_model is not None or forecast_handed
-            lead_status = {**lead_status, "fallback": "forecast leads scored with the incumbent model (`model_config`)"}
-    if forecast_model is model:
-        forecast_thresholds = thresholds
-    split = forecast_model is not model
-    expected = bool(deps.expected_risk if deps.expected_risk is not None
-                    else (cfg.get("lead_intensity") or {}).get("expected_risk", False))
+    lead0, irain, intensity, static, lead0_why = _join_lead0_inputs(day, cells, irain, deps, lead0, leads, incumbent)
+    leads, lead_extras, lead_status = _join_lead_inputs(day, cfg, deps, cells, rain.gfs, leads, incumbent, lead0_why)
+    if leads.model is lead0.model:
+        leads = replace(leads, thresholds=lead0.thresholds)
     features = pd.concat([cells, irain], axis=1)
 
-    # ---- integrity engine on the recent gauges
-    integrity = {"ran": False, "reason": None, "n_stations_observed": None, "note": None}
-    station_outputs, integ = None, None
-    if not cfg["integrity"]["enabled"]:
-        integrity["reason"] = "disabled in configs/live_run.yaml"
-    elif gauges is None:
-        integrity["reason"] = "GHCN-Daily gauges unavailable"
-    else:
-        runner = deps.integrity or adapter.LiveIntegrity(project_path(cfg["integrity"]["engine_dir"]), live_dir / "cache")
-        try:
-            outputs = adapter.station_outputs_with_causal_flags(runner(gauges, view, imd_grids))
-            integ = adapter.integ_columns(outputs, gauges, features, features["irain_acc_1"])
-            station_outputs = outputs
-            integrity.update(ran=True, note=INTEGRITY_NOTE,
-                             n_stations_observed=int(gauges.values.iloc[-1:].notna().any().sum()))
-        except Exception as exc:
-            integrity["reason"] = f"{type(exc).__name__}: {str(exc)[:200]}"
-            log.warning("integrity engine did not run: %s", integrity["reason"])
-
-    check_day, opinion = second_opinion(day, imd_grids, ctx.horizon, float(cfg["imd_rt"]["latency_h"]), alert_config)
+    # ---- the alerts of day D
+    integrity, station_outputs, integ = _check_gauges(cfg, deps, gauges, view, imd_grids, features)
+    check_day, opinion = second_opinion(day, imd_grids, rain.ctx.horizon, float(cfg["imd_rt"]["latency_h"]), alert_config)
     alert_input = adapter.alert_frame(features, adapter.imd_cell_series(imd_grids, cells["cell_id"], day,
                                                                           lon_offset_columns=imd_lon_offset(cfg)),
                                       adapter.imerg_cell_series(view, cells["cell_id"], day), integ,
                                       adapter.check_columns(imd_grids, view, cells["cell_id"], day, check_day,
                                                             imd_lon_offset(cfg)))
-
-    # ---- score and alert (lead 0)
-    unscorable = ~scorable_mask(alert_input, model.columns)
-    scores = pd.DataFrame({"risk": 0.0, "risk_lo": 0.0, "risk_hi": 0.0, "risk_per_100k": 0.0}, index=alert_input.index)
-    contributions: list[list[dict]] = [[] for _ in range(len(alert_input))]
-    if (~unscorable).any():
-        scorable_rows = alert_input[~unscorable]
-        scored_rows = with_uncertain_bound(model.score(scorable_rows), model, scorable_rows, alert_config)
-        for column in scored_rows.columns.difference(scores.columns):
-            scores[column] = 0.0
-        scores.loc[~unscorable, scored_rows.columns] = scored_rows
-        for position, contribution in zip(np.flatnonzero(~unscorable), model.contributions(scorable_rows)):
-            contributions[position] = contribution
-    stations = gauges.meta if (gauges is not None and station_outputs is not None) else None
+    unscorable = ~scorable_mask(alert_input, lead0.model.columns)
     year_round = yr.day_record(yr.load(cfg), day)      # the adopted per-season treatment of lead 0 (live.year_round)
-    engine_table = run_alerts(alert_input, scores, station_outputs, stations=stations, thresholds=thresholds,
-                              config=yr.lead0_config(alert_config, year_round), contributions=contributions,
-                              hysteresis=False)
-    persisted_tail = inputs["D"]["utc_day_0.125"] == PERSIST
-    if persisted_tail:
-        engine_table = cap_to_degraded(engine_table, alert_config, CAUSE_NOWCAST_TAIL)
-    engine_table = pr.apply_post_rules(alert_input, scores, engine_table, rules, thresholds, ~unscorable)
-    history_days = int(cfg["hysteresis_history_days"])
-    history = previous_state(live_dir, day, history_days)
-    rain_history = pr.previous_rain_ok(live_dir, day, history_days, rules)
-    scored_risk = engine_table.assign(risk=np.where(unscorable, np.nan, engine_table["risk"]))
-    level = pr.live_hysteresis(scored_risk, history, rain_history, thresholds, alert_config, rules,
-                               previous_thresholds(live_dir, day, history_days))
-    alerts = pr.mark_blind_holds(finalize_alerts(engine_table, level, unscorable), unscorable)
-
-    # ---- write lead 0
-    run_dir.mkdir(parents=True, exist_ok=True)
-    write_parquet_atomic(alert_input, run_dir / "features_D0.parquet")
-    write_parquet_atomic(alerts, run_dir / "alerts.parquet")
-    d0 = lead_table(day, 0, alert_input, alerts, alerts["level"].to_numpy(), alerts["confidence"].to_numpy(dtype=object),
-                    alerts["confidence_causes"].tolist(), alerts["uncertain_high"].to_numpy(), False)
-    write_parquet_atomic(d0, run_dir / "risk_D0.parquet")
-
-    def d0_reasons(top: pd.DataFrame) -> list[list[str]]:
-        return [_reason_texts(json.loads(text)) for text in top["shap_json"]]
-    leads = {0: {"lead": 0, "date": day.isoformat(), "published": True, "reason": None, "file": "alerts.parquet",
-                 "n_cells": int(len(alerts)), "n_scored": int((~unscorable).sum()), "levels": count_levels(alerts["level"]),
-                 "confidence": count_confidence(alerts["confidence"]),
-                 "confidence_causes": count_causes(alerts["confidence_causes"]),
-                 "n_blind": int(alerts["blind"].sum()), "n_blind_escalated": int(alerts["blind_escalated"].sum()),
-                 "post_rules": post_rule_counts(alerts["reason_codes"], alerts["confidence_causes"]),
-                 "top_cells": top_cells(alerts, d0_reasons, int(cfg["top_cells"]))}}
-
+    persisted_tail = rain.basis["D"]["utc_day_0.125"] == PERSIST
+    alerts, history = _lead0_alerts(day, cfg, lead0, alert_input, unscorable, station_outputs, gauges, alert_config, year_round,
+                                    rules, persisted_tail)
+    published_leads = {0: _write_lead0(day, cfg, run_dir, alert_input, alerts, int((~unscorable).sum()))}
     phase = precip_phase.step(day, cfg, deps.phase_stores, view, cells, irain, alerts, run_dir)
 
     # ---- forecast leads
+    expected = bool(deps.expected_risk if deps.expected_risk is not None
+                    else (cfg.get("lead_intensity") or {}).get("expected_risk", False))
     choice, maps = load_choice_and_maps(cfg, deps)
-    forecast_leads, widening = _forecast_leads(day, cfg, deps, forecast_model, forecast_thresholds, alert_config, cells, view, clim,
-                                               forecast_products(gfs, ecmwf_forecast), choice, maps, statuses, alerts,
+    forecast_leads, widening = _forecast_leads(day, cfg, deps, leads.model, leads.thresholds, alert_config, cells, view, clim,
+                                               forecast_products(rain.gfs, rain.ecmwf), choice, maps, rain.statuses, alerts,
                                                ~unscorable, run_dir, rules, lead_extras, expected and lead_extras is not None)
-    leads.update(forecast_leads)
+    published_leads.update(forecast_leads)
     validity = season.season_record(day, cfg)
-    for key, info in leads.items():
+    for key, info in published_leads.items():
         info["outside_validated_season"] = validity["leads"][str(key)]
 
-    # ---- summary, replay set, bulletin
-    states = {name: source_state(status, day, cfg) for name, status in statuses.items()}
-    gaps = [d.isoformat() for d in view.coverage_gaps()]
-    finished = now + timedelta(seconds=time.monotonic() - started)
+    # ---- summary, audit, publication
+    seconds = time.monotonic() - started
     summary = {
         "schema": SCHEMA, "date": day.isoformat(), "backtest": backtest, "forced": force, "status": "complete",
-        "started_utc": now.isoformat(timespec="seconds"), "finished_utc": finished.isoformat(timespec="seconds"),
-        "seconds": round(time.monotonic() - started, 1), "run_time_local": now.astimezone(local_tz(cfg)).isoformat(timespec="minutes"),
+        "started_utc": now.isoformat(timespec="seconds"),
+        "finished_utc": (now + timedelta(seconds=seconds)).isoformat(timespec="seconds"),
+        "seconds": round(seconds, 1), "run_time_local": now.astimezone(local_tz(cfg)).isoformat(timespec="minutes"),
         "retry_recommended": False, "retry_reason": None,
-        "model": model_record(cfg, lead0["handed"], lead0["key"], model, thresholds),
-        **({"forecast_model": model_record(cfg, forecast_handed, forecast_key, forecast_model, forecast_thresholds)}
-           if split else {}),
+        **_model_records(cfg, lead0, leads),
         "intensity": intensity, "lead_intensity": lead_status,
         **({"static": static} if static is not None else {}),
-        "sources": {name: {**status.to_dict(), "state": states[name]} for name, status in statuses.items()},
-        "failed_sources": [n for n in SOURCE_NAMES if states[n] == "failed"],
-        "late_sources": [n for n in SOURCE_NAMES if states[n] == "late"],
-        "cell_set": cell_set, "imd_day_inputs": inputs, "imerg_gaps": gaps, "second_opinion": opinion,
-        "season_of_validity": validity, "precip_phase": phase,
-        "nowcast_tail": {"product": inputs["D"]["utc_day_0.125"], "persisted": persisted_tail},
+        **_source_records(day, cfg, rain.statuses),
+        "cell_set": cell_set, "imd_day_inputs": rain.basis, "imerg_gaps": [d.isoformat() for d in view.coverage_gaps()],
+        "second_opinion": opinion, "season_of_validity": validity, "precip_phase": phase,
+        "nowcast_tail": {"product": rain.basis["D"]["utc_day_0.125"], "persisted": persisted_tail},
         "integrity": integrity, "forecast_widening": widening,
         "forecast_rain": {"choice": choice.to_dict(), "leads": {str(k): v["forecast"] for k, v in forecast_leads.items()
                                                                 if v["published"]}},
         "post_rules": {"source": rules.source, "parameters": rules.to_dict()},
         "hysteresis": {"previous_days_used": int(history["date"].nunique()),
                        "first_previous": None if history.empty else history["date"].min().date().isoformat()},
-        "leads": {str(k): v for k, v in sorted(leads.items())},
-        "files": sorted(p.name for p in run_dir.iterdir() if p.is_file()) + ["run.json"],
+        "leads": {str(k): v for k, v in sorted(published_leads.items())}, "files": _run_files(run_dir),
         "notes": ["Alert-engine thresholds (source-disagreement range, heavy-rain amounts, station agreement) were derived "
-                  "on the v2 development data (IMD final grid and CHIRPS), not on IMERG."]}
-    summary["year_round"] = year_round
-    summary["audit"] = audit_run(run_dir, rules, summary, project_path(cfg["report_dir"]) / "audit", cfg, model, alert_config,
-                                 forecast_model if split else None)
+                  "on the v2 development data (IMD final grid and CHIRPS), not on IMERG."],
+        "year_round": year_round}
+    summary["audit"] = audit_run(run_dir, rules, summary, project_path(cfg["report_dir"]) / "audit", cfg, lead0.model,
+                                 alert_config, leads.model if leads.model is not lead0.model else None)
     reasons = republish.retry_reasons(summary)
     summary.update(retry_recommended=bool(reasons), retry_reason="; ".join(reasons) or None)
     if published is not None and republish.completeness(summary) < republish.completeness(published):
         raise republish.LessComplete(summary)
-    sensors = adapter.day_sensor_table(station_outputs, gauges, alert_config, day) if station_outputs is not None else None
-    entry = publish_replay_day(project_path(cfg["replay_dir"]), cfg["replay_set"], alerts,
-                               {"source": "live runner", "thresholds": pooled_thresholds(thresholds).to_dict(),
-                                **({"thresholds_by_region": thresholds.to_dict()}
-                                   if isinstance(thresholds, lv.RegionThresholds) else {})},
-                               sensors, None if sensors is not None else
-                               f"No gauge table for {day.isoformat()}: {integrity['reason']}.")
-    summary["replay"] = {"set": cfg["replay_set"], "dates": len(entry["dates"])}
+    summary["replay"] = _publish_replay(day, cfg, alerts, lead0.thresholds, station_outputs, gauges, alert_config,
+                                        integrity["reason"])
     record_issue(day, cfg, summary, live_dir, now + timedelta(seconds=time.monotonic() - started))
-    summary["files"] = sorted(p.name for p in run_dir.iterdir() if p.is_file() and p.name != "run.json") + ["run.json"]
-    report_path = project_path(cfg["report_dir"]) / f"{day.isoformat()}.md"
-    report_path.parent.mkdir(parents=True, exist_ok=True)
-    top_ids = [c["cell_id"] for info in summary["leads"].values() if info["published"] for c in info["top_cells"]]
-    places_table = cfg.get("places_table")
-    places = bulletin.place_labels(project_path(places_table) if places_table else None, top_ids)
-    summary["bulletin"] = report_path.name
-    report_path.write_text(bulletin.render(summary, places), encoding="utf-8")
-    write_json_atomic(summary_path, summary)
+    summary["files"] = _run_files(run_dir)
+    _write_bulletin(day, cfg, summary)
+    write_json_atomic(run_dir / "run.json", summary)
     return summary
 
 
