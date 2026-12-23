@@ -1,0 +1,926 @@
+{
+  "today": "2026-12-23",
+  "log": [
+    {
+      "issuer": "local",
+      "entries": 60,
+      "head": "9a90099d09b50735f6742a515051309325283734325a957f3098a5477b6bf8f9",
+      "problems": []
+    }
+  ],
+  "service": {
+    "first_day": "2026-10-16",
+    "last_day": "2026-12-23",
+    "n_days": 69,
+    "counts": {
+      "complete": 47,
+      "incomplete": 2,
+      "computed after the day": 10,
+      "no run": 10
+    },
+    "median_first_issue_ist": "11:35",
+    "latest_first_issue_ist": "21:42",
+    "reissued_days": 1,
+    "days": [
+      {
+        "date": "2026-10-16",
+        "issued_utc": "2026-10-25T04:02:14+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "computed after the day",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-10-17",
+        "issued_utc": "2026-10-25T04:03:31+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "computed after the day",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-10-18",
+        "issued_utc": "2026-10-25T04:04:49+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "computed after the day",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-10-19",
+        "issued_utc": "2026-10-25T04:06:03+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "computed after the day",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-10-20",
+        "issued_utc": "2026-10-25T04:07:21+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "computed after the day",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-10-21",
+        "issued_utc": "2026-10-25T04:08:50+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "computed after the day",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-10-22",
+        "issued_utc": "2026-10-25T04:10:57+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "computed after the day",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-10-23",
+        "issued_utc": "2026-10-25T04:12:38+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "computed after the day",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-10-24",
+        "issued_utc": "2026-10-25T04:14:38+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "computed after the day",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-10-25",
+        "issued_utc": "2026-10-25T07:03:19+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "incomplete",
+        "absent_leads": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-10-26",
+        "issued_utc": "2026-10-26T05:59:59+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-10-27",
+        "status": "no run"
+      },
+      {
+        "date": "2026-10-28",
+        "issued_utc": "2026-10-28T15:39:23+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-10-29",
+        "status": "no run"
+      },
+      {
+        "date": "2026-10-30",
+        "status": "no run"
+      },
+      {
+        "date": "2026-10-31",
+        "issued_utc": "2026-10-31T06:03:28+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-11-01",
+        "issued_utc": "2026-11-02T09:59:40+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "computed after the day",
+        "absent_leads": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-11-02",
+        "issued_utc": "2026-11-02T10:01:20+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-11-03",
+        "issued_utc": "2026-11-03T05:37:53+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-11-04",
+        "issued_utc": "2026-11-04T15:37:32+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-11-05",
+        "issued_utc": "2026-11-05T14:22:21+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-11-06",
+        "issued_utc": "2026-11-06T05:34:47+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-11-07",
+        "issued_utc": "2026-11-07T13:32:10+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-11-08",
+        "issued_utc": "2026-11-08T09:09:04+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-11-09",
+        "issued_utc": "2026-11-09T16:09:39+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-11-10",
+        "issued_utc": "2026-11-10T06:55:46+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-11-11",
+        "issued_utc": "2026-11-11T12:42:09+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-11-12",
+        "issued_utc": "2026-11-12T14:10:10+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-11-13",
+        "issued_utc": "2026-11-13T05:38:05+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-11-14",
+        "issued_utc": "2026-11-14T05:06:30+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-11-15",
+        "issued_utc": "2026-11-15T05:38:17+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-11-16",
+        "issued_utc": "2026-11-16T05:34:35+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-11-17",
+        "issued_utc": "2026-11-17T13:35:51+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-11-18",
+        "issued_utc": "2026-11-18T12:20:40+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-11-19",
+        "issued_utc": "2026-11-19T14:02:38+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-11-20",
+        "status": "no run"
+      },
+      {
+        "date": "2026-11-21",
+        "issued_utc": "2026-11-21T06:03:07+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-11-22",
+        "status": "no run"
+      },
+      {
+        "date": "2026-11-23",
+        "status": "no run"
+      },
+      {
+        "date": "2026-11-24",
+        "status": "no run"
+      },
+      {
+        "date": "2026-11-25",
+        "status": "no run"
+      },
+      {
+        "date": "2026-11-26",
+        "status": "no run"
+      },
+      {
+        "date": "2026-11-27",
+        "status": "no run"
+      },
+      {
+        "date": "2026-11-28",
+        "issued_utc": "2026-11-28T05:33:36+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-11-29",
+        "issued_utc": "2026-11-29T05:56:44+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-11-30",
+        "issued_utc": "2026-11-30T06:00:52+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-12-01",
+        "issued_utc": "2026-12-01T14:29:06+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-12-02",
+        "issued_utc": "2026-12-02T06:04:32+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-12-03",
+        "issued_utc": "2026-12-03T06:18:01+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-12-04",
+        "issued_utc": "2026-12-04T05:00:34+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-12-05",
+        "issued_utc": "2026-12-05T05:48:44+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-12-06",
+        "issued_utc": "2026-12-06T06:21:32+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-12-07",
+        "issued_utc": "2026-12-07T16:12:48+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-12-08",
+        "issued_utc": "2026-12-08T05:35:46+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-12-09",
+        "issued_utc": "2026-12-09T05:35:42+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-12-10",
+        "issued_utc": "2026-12-10T05:37:44+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-12-11",
+        "issued_utc": "2026-12-11T05:36:28+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-12-12",
+        "issued_utc": "2026-12-12T05:48:28+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-12-13",
+        "issued_utc": "2026-12-13T05:35:18+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-12-14",
+        "issued_utc": "2026-12-14T06:05:43+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-12-15",
+        "issued_utc": "2026-12-15T05:38:23+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-12-16",
+        "issued_utc": "2026-12-16T05:35:22+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-12-17",
+        "issued_utc": "2026-12-17T08:37:03+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-12-18",
+        "issued_utc": "2026-12-18T07:04:30+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-12-19",
+        "issued_utc": "2026-12-19T08:37:53+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-12-20",
+        "issued_utc": "2026-12-20T07:05:24+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-12-21",
+        "issued_utc": "2026-12-21T06:21:02+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-12-22",
+        "issued_utc": "2026-12-22T06:05:02+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "complete",
+        "absent_leads": [],
+        "audit_violations": 0
+      },
+      {
+        "date": "2026-12-23",
+        "issued_utc": "2026-12-23T06:36:49+00:00",
+        "issuer": "local",
+        "kind": "imported",
+        "status": "incomplete",
+        "absent_leads": [
+          1,
+          2,
+          3
+        ],
+        "audit_violations": 0
+      }
+    ]
+  },
+  "slides": [
+    {
+      "date": "2026-10-24",
+      "place": "Burliar, Nilgiris, Tamil Nadu",
+      "source_url": "https://thesouthfirst.com/tamilnadu/tamil-nadu-rains-burliar-landslide-hits-coonoor-coimbatore-bus-girl-killed-in-virudhunagar-hill-districts-battered-by-heavy-rain/",
+      "accuracy_km": 5.0,
+      "reports": 1,
+      "cells_within_10_km": 9,
+      "region": "western_ghats",
+      "leads": {
+        "0": {
+          "level": null,
+          "level_name": null,
+          "why_nothing": "computed after the day",
+          "days_at_or_above": {
+            "Watch": 0.7916666666666666,
+            "Warning": 0.5833333333333334,
+            "Emergency": 0.4583333333333333
+          }
+        },
+        "1": {
+          "level": null,
+          "level_name": null,
+          "why_nothing": "computed after the day",
+          "days_at_or_above": {
+            "Watch": 1.0,
+            "Warning": 0.5319148936170213,
+            "Emergency": 0.40425531914893614
+          }
+        },
+        "2": {
+          "level": null,
+          "level_name": null,
+          "why_nothing": "computed after the day",
+          "days_at_or_above": {
+            "Watch": 0.9787234042553191,
+            "Warning": 0.46808510638297873,
+            "Emergency": 0.40425531914893614
+          }
+        },
+        "3": {
+          "level": null,
+          "level_name": null,
+          "why_nothing": "computed after the day",
+          "days_at_or_above": {
+            "Watch": 0.9574468085106383,
+            "Warning": 0.425531914893617,
+            "Emergency": 0.2553191489361702
+          }
+        }
+      },
+      "best_level_in_advance": null,
+      "finding": "missed: nothing on record (computed after the day)"
+    }
+  ],
+  "skill": [
+    {
+      "lead": 0,
+      "level": "Watch",
+      "slides": 1,
+      "hits": 0,
+      "alarmed_share": {
+        "himalaya": 0.18786094489284721,
+        "western_ghats": 0.14752630053015242
+      },
+      "cell_days_at_level": 187866,
+      "local": {
+        "expected_hits": 0.7916666666666666,
+        "gain": 0.0,
+        "p_value": 1.0
+      },
+      "regional": {
+        "expected_hits": 0.14752630053015242,
+        "gain": 0.0,
+        "p_value": 1.0
+      }
+    },
+    {
+      "lead": 0,
+      "level": "Warning",
+      "slides": 1,
+      "hits": 0,
+      "alarmed_share": {
+        "himalaya": 0.06485266490397995,
+        "western_ghats": 0.04382817677269715
+      },
+      "cell_days_at_level": 43931,
+      "local": {
+        "expected_hits": 0.5833333333333334,
+        "gain": 0.0,
+        "p_value": 1.0
+      },
+      "regional": {
+        "expected_hits": 0.04382817677269715,
+        "gain": 0.0,
+        "p_value": 1.0
+      }
+    },
+    {
+      "lead": 0,
+      "level": "Emergency",
+      "slides": 1,
+      "hits": 0,
+      "alarmed_share": {
+        "himalaya": 0.02134793348177011,
+        "western_ghats": 0.016119429257786613
+      },
+      "cell_days_at_level": 11611,
+      "local": {
+        "expected_hits": 0.4583333333333333,
+        "gain": 0.0,
+        "p_value": 1.0
+      },
+      "regional": {
+        "expected_hits": 0.016119429257786613,
+        "gain": 0.0,
+        "p_value": 1.0
+      }
+    },
+    {
+      "lead": 1,
+      "level": "Watch",
+      "slides": 1,
+      "hits": 0,
+      "alarmed_share": {
+        "himalaya": 0.18914067542680507,
+        "western_ghats": 0.1330659659066875
+      },
+      "cell_days_at_level": 187524,
+      "local": {
+        "expected_hits": 1.0,
+        "gain": 0.0,
+        "p_value": 1.0
+      },
+      "regional": {
+        "expected_hits": 0.1330659659066875,
+        "gain": 0.0,
+        "p_value": 1.0
+      }
+    },
+    {
+      "lead": 1,
+      "level": "Warning",
+      "slides": 1,
+      "hits": 0,
+      "alarmed_share": {
+        "himalaya": 0.04939939361998211,
+        "western_ghats": 0.04421608645996361
+      },
+      "cell_days_at_level": 32066,
+      "local": {
+        "expected_hits": 0.5319148936170213,
+        "gain": 0.0,
+        "p_value": 1.0
+      },
+      "regional": {
+        "expected_hits": 0.04421608645996361,
+        "gain": 0.0,
+        "p_value": 1.0
+      }
+    },
+    {
+      "lead": 1,
+      "level": "Emergency",
+      "slides": 1,
+      "hits": 0,
+      "alarmed_share": {
+        "himalaya": 0.01646078959679282,
+        "western_ghats": 0.018505985364409287
+      },
+      "cell_days_at_level": 8125,
+      "local": {
+        "expected_hits": 0.40425531914893614,
+        "gain": 0.0,
+        "p_value": 1.0
+      },
+      "regional": {
+        "expected_hits": 0.018505985364409287,
+        "gain": 0.0,
+        "p_value": 1.0
+      }
+    },
+    {
+      "lead": 2,
+      "level": "Watch",
+      "slides": 1,
+      "hits": 0,
+      "alarmed_share": {
+        "himalaya": 0.2120420320836615,
+        "western_ghats": 0.13694957912101854
+      },
+      "cell_days_at_level": 212569,
+      "local": {
+        "expected_hits": 0.9787234042553191,
+        "gain": 0.0,
+        "p_value": 1.0
+      },
+      "regional": {
+        "expected_hits": 0.13694957912101854,
+        "gain": 0.0,
+        "p_value": 1.0
+      }
+    },
+    {
+      "lead": 2,
+      "level": "Warning",
+      "slides": 1,
+      "hits": 0,
+      "alarmed_share": {
+        "himalaya": 0.06340860775384762,
+        "western_ghats": 0.04231790110401421
+      },
+      "cell_days_at_level": 39303,
+      "local": {
+        "expected_hits": 0.46808510638297873,
+        "gain": 0.0,
+        "p_value": 1.0
+      },
+      "regional": {
+        "expected_hits": 0.04231790110401421,
+        "gain": 0.0,
+        "p_value": 1.0
+      }
+    },
+    {
+      "lead": 2,
+      "level": "Emergency",
+      "slides": 1,
+      "hits": 0,
+      "alarmed_share": {
+        "himalaya": 0.022160406464105737,
+        "western_ghats": 0.01657607546212089
+      },
+      "cell_days_at_level": 10463,
+      "local": {
+        "expected_hits": 0.40425531914893614,
+        "gain": 0.0,
+        "p_value": 1.0
+      },
+      "regional": {
+        "expected_hits": 0.01657607546212089,
+        "gain": 0.0,
+        "p_value": 1.0
+      }
+    },
+    {
+      "lead": 3,
+      "level": "Watch",
+      "slides": 1,
+      "hits": 0,
+      "alarmed_share": {
+        "himalaya": 0.17144743620870367,
+        "western_ghats": 0.11089579544012519
+      },
+      "cell_days_at_level": 163825,
+      "local": {
+        "expected_hits": 0.9574468085106383,
+        "gain": 0.0,
+        "p_value": 1.0
+      },
+      "regional": {
+        "expected_hits": 0.11089579544012519,
+        "gain": 0.0,
+        "p_value": 1.0
+      }
+    },
+    {
+      "lead": 3,
+      "level": "Warning",
+      "slides": 1,
+      "hits": 0,
+      "alarmed_share": {
+        "himalaya": 0.04483081760633856,
+        "western_ghats": 0.03184086967556364
+      },
+      "cell_days_at_level": 31024,
+      "local": {
+        "expected_hits": 0.425531914893617,
+        "gain": 0.0,
+        "p_value": 1.0
+      },
+      "regional": {
+        "expected_hits": 0.03184086967556364,
+        "gain": 0.0,
+        "p_value": 1.0
+      }
+    },
+    {
+      "lead": 3,
+      "level": "Emergency",
+      "slides": 1,
+      "hits": 0,
+      "alarmed_share": {
+        "himalaya": 0.01919808611306855,
+        "western_ghats": 0.014130641681823947
+      },
+      "cell_days_at_level": 11929,
+      "local": {
+        "expected_hits": 0.2553191489361702,
+        "gain": 0.0,
+        "p_value": 1.0
+      },
+      "regional": {
+        "expected_hits": 0.014130641681823947,
+        "gain": 0.0,
+        "p_value": 1.0
+      }
+    }
+  ],
+  "expected_slides": 4.287916883736685,
+  "slides_on_issued_days": 0,
+  "imported_lines": 59,
+  "reports_in_period": 1,
+  "enough_slides": false
+}

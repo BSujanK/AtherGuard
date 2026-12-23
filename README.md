@@ -160,6 +160,9 @@ escalation. Every published day is re-derived by an independent audit. Details: 
   ([phase7_heldout_expanded](reports/phase7_heldout_expanded.md)), so detection rates carry wide intervals.
 - **Reported landslides are biased** toward roads and towns. Precision is relative between models at the same alert
   burden, not an absolute false-alarm rate.
+- **Short live record.** Of the 69 days from 16 October to 23 December 2026, 47 were issued in full and in time, and one
+  reported landslide is on file, a miss on a day that was computed late ([accountability](reports/accountability.md)). That is
+  too few to say how good the live warnings are.
 - **Validated season.** Levels were validated on June to September; runs outside it are marked on every alert.
 - **Thin gauge coverage and satellite under-reading.** On 30 July 2024, the day of the Wayanad landslides, the IMD gauge
   grid recorded 179.2 mm at Wayanad, CHIRPS 43.5 mm (0 mm on the UTC day) and ERA5 66.9 mm.
