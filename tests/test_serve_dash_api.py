@@ -1429,3 +1429,28 @@ def test_there_is_no_precip_phase_detail_without_the_table_the_threshold_or_the_
     write_phase(folder)
     assert dash_api.precip_phase_detail(folder.parent, "2026-12-12", 99) is None            # a cell the table lacks
 
+
+
+# ---- district warnings and the record --------------------------------------------------------------------------------
+
+def test_warnings_are_those_of_the_newest_run_or_of_the_day_asked_for(built, tmp_path):
+    client = make_client(built[1], tmp_path)
+    assert client.get("/api/warnings").json() == {"available": False, "reason": "no live run yet"}
+    for day in ("2024-07-09", "2024-07-10"):
+        (write_run(tmp_path / "live", day) / "district_warnings.json").write_text(json.dumps({"date": day, "days": [day]}), encoding="utf-8")
+    write_run(tmp_path / "live", "2024-07-11")
+    assert client.get("/api/warnings", params={"date": "2024-07-09"}).json() == {"date": "2024-07-09", "available": True, "days": ["2024-07-09"]}
+    newest = client.get("/api/warnings").json()
+    assert newest == {"date": "2024-07-11", "available": False, "reason": "the run of 2024-07-11 made no district warnings"}
+    assert client.get("/api/warnings", params={"date": "2024-02-31"}).status_code == 422
+
+
+def test_the_record_joins_the_report_and_the_health_check(built, tmp_path):
+    client = make_client(built[1], tmp_path)
+    assert client.get("/api/record").json()["record"] == {"available": False, "reason": "the daily run has not written the record yet"}
+    (tmp_path / "live").mkdir(exist_ok=True)
+    (tmp_path / "live" / "accountability.json").write_text('{"today": "2024-07-11", "slides": [], "gain": NaN}', encoding="utf-8")
+    (tmp_path / "live" / "health.json").write_text("{half", encoding="utf-8")
+    body = client.get("/api/record").json()
+    assert body["record"] == {"available": True, "today": "2024-07-11", "slides": [], "gain": None}
+    assert body["health"]["available"] is False and str(tmp_path) not in body["health"]["reason"]

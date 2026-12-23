@@ -124,7 +124,7 @@ def service(record: Record, today: date) -> dict:
             "median_first_issue_ist": clock(minutes[len(minutes) // 2]) if minutes else None,
             "latest_first_issue_ist": clock(minutes[-1]) if minutes else None,
             "reissued_days": sum(n > 1 for n in pd.Series([e["run_date"] for e in record.entries]).value_counts()),
-            "problem_days": [d for d in days if d["status"] != "complete" or d["audit_violations"]]}
+            "days": days}
 
 
 # ------------------------------------------------------------------------------------------- landslides and skill
@@ -243,9 +243,10 @@ def markdown(r: dict) -> str:
     if r["imported_lines"]:
         lines.append(f"- {r['imported_lines']} lines were imported from days before the log existed; their time of issue is the time the stored files "
                      "were computed, and anything said earlier on such a day is lost.")
-    if s["problem_days"]:
+    problems = [d for d in s["days"] if d["status"] != "complete" or d["audit_violations"]]
+    if problems:
         lines += ["", "| Day | What was wrong |", "|---|---|"]
-        for d in s["problem_days"]:
+        for d in problems:
             notes = [d["status"] if d["status"] != "without forecasts" else "no forecast for " + ", ".join(f"D+{k}" for k in d["absent_leads"])]
             if d["status"] == "complete":
                 notes = []

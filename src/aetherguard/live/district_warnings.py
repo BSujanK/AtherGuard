@@ -19,7 +19,6 @@ import pandas as pd
 
 from ..alerts import frequency_levels as FL
 from ..alerts.levels import LEVEL_NAMES
-from ..manifest import sha256_file
 from . import issue_log
 from .sources import project_path
 
@@ -126,7 +125,3 @@ def build(day: date, summary: dict, live_dir: Path, rule: DistrictRule, issued: 
                      "not_assessed": int((assessed["scored"] == 0).sum())})
     return {"date": day.isoformat(), "rule": {"caps": rule.caps, "evidence": "reports/phase8_district_cap.md"},
             "attribution": rule.attribution, "days": days}
-
-
-def rule_files(cfg: dict) -> dict:
-    return {key: sha256_file(project_path(cfg["district_warnings"][key])) for key in ("rule", "cells")}

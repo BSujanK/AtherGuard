@@ -29,7 +29,7 @@ Rules the run follows (spec sections 5 and 10)
 * Forecast leads D+1..D+3 need the GFS forecast; without it the lead files are absent and the bulletin says why. Their
   interval is widened by the factors of the forecast-skill report when it exists; otherwise confidence is at most
   `Degraded` (cause `forecast_uncertainty_uncalibrated`) and no factor is invented.
-* Idempotent: a day whose run.json exists is skipped unless `--force`, except a day flagged `retry_recommended` (its rain
+* Idempotent: a day whose run.json exists is skipped unless `--force`, except a day `live.republish.retry_reasons` finds something missing in (its rain
   could not be assembled, a forecast lead is missing, or its own audit found a violation), which is recomputed. A recomputed
   day that comes out less complete, or a run that fails, leaves the published day as it was (`live.republish`).
 * Every publication is recorded in the append-only issue log (`live.issue_log`) with its district warnings
@@ -1049,7 +1049,7 @@ def run_day(day: date, cfg: dict, force: bool = False, backtest: bool = False, d
     published = None
     if (run_dir / "run.json").is_file():
         published = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
-        if not force and not published.get("retry_recommended"):
+        if not force and not republish.retry_reasons(published):
             return {**published, "skipped": True}
         republish.set_aside(run_dir, audit_file)
     try:

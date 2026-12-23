@@ -4,7 +4,7 @@ import { NavLink, Outlet, useLocation, useMatch } from 'react-router-dom'
 import { prefersReducedMotion, webglAvailable } from '../lib/motion'
 import Landing from '../scene/Landing'
 import { useIntro } from '../state/intro'
-import { AlertIcon, MapIcon, PeakIcon, SensorIcon } from './icons'
+import { AlertIcon, MapIcon, PeakIcon, RecordIcon, SensorIcon } from './icons'
 import styles from './Shell.module.css'
 import StatusStrip from './StatusStrip'
 
@@ -13,6 +13,7 @@ const TerrainScene = lazy(() => import('../scene/TerrainScene'))
 export const NAV_ITEMS = [
   { to: '/map', label: 'Live map', Icon: MapIcon },
   { to: '/alerts-why', label: 'Alerts', Icon: AlertIcon },
+  { to: '/warnings-record', label: 'Warnings & record', Icon: RecordIcon },
   { to: '/sensors-sources', label: 'Sensors & sources', Icon: SensorIcon },
 ] as const
 
@@ -80,7 +81,7 @@ export default function Shell() {
                   <NavLink key={to} to={to} viewTransition className={styles.link}>
                     {({ isActive }) => (
                       <>
-                        {/* One pill shared by the three links: it slides to the view that is open. */}
+                        {/* One pill shared by the links: it slides to the view that is open. */}
                         {isActive && (
                           <motion.span
                             layoutId="nav-pill"

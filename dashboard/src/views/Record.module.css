@@ -1,0 +1,261 @@
+.view {
+  display: grid;
+  gap: var(--sp-7);
+  max-width: 76rem;
+  margin-inline: auto;
+}
+
+.view > header p {
+  margin-top: var(--sp-1);
+  color: var(--text-2);
+}
+
+.section {
+  display: grid;
+  gap: var(--sp-4);
+  align-content: start;
+  min-width: 0;
+}
+
+.record {
+  display: grid;
+  gap: var(--sp-7);
+}
+
+@media (min-width: 1000px) {
+  .record {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.lead {
+  max-width: 60ch;
+  font-size: var(--fs-md);
+}
+
+.lead b {
+  font-size: var(--fs-xl);
+}
+
+.fine {
+  max-width: 72ch;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.problem {
+  max-width: 72ch;
+  padding-left: var(--sp-3);
+  border-left: 3px solid var(--warn);
+}
+
+/* ---- districts by day ---- */
+
+.scroll {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  border-block: 1px solid var(--border);
+}
+
+.table {
+  width: 100%;
+  min-width: 44rem;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+}
+
+.table th,
+.table td {
+  padding: var(--sp-3) var(--sp-4) var(--sp-3) 0;
+  vertical-align: top;
+}
+
+.table tbody th,
+.table tbody td {
+  border-top: 1px solid var(--hairline);
+}
+
+.table small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  font-weight: var(--w-regular);
+}
+
+.table tr > th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  min-width: 9rem;
+  background: var(--surface-sunken);
+  padding-left: var(--sp-3);
+}
+
+.table tbody th {
+  font-weight: var(--w-semibold);
+}
+
+.quiet {
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+.level {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-weight: var(--w-semibold);
+}
+
+.level::before {
+  content: '';
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 2px;
+  background: var(--level-normal);
+}
+
+.level[data-level='Watch']::before {
+  background: var(--level-watch);
+}
+
+.level[data-level='Warning']::before {
+  background: var(--level-warning);
+}
+
+.level[data-level='Emergency']::before {
+  background: var(--level-emergency);
+}
+
+/* ---- the service strip: one bar per day, as tall as what was said that day ---- */
+
+.strip {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 3.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--border);
+}
+
+.strip li {
+  flex: 1 1 0;
+  min-width: 1px;
+  height: 100%;
+}
+
+.strip li,
+.legend span {
+  background: color-mix(in srgb, var(--cloud) 72%, var(--ink-black));
+}
+
+.strip li[data-tone='partial'] {
+  height: 45%;
+}
+
+.strip [data-tone='partial'],
+.legend [data-tone='partial'] {
+  background: var(--warn);
+}
+
+.strip li[data-tone='late'] {
+  height: 20%;
+}
+
+.strip [data-tone='late'],
+.legend [data-tone='late'] {
+  background: var(--border-strong);
+}
+
+.strip [data-tone='none'],
+.legend [data-tone='none'] {
+  background: none;
+}
+
+.legend [data-tone='none'] {
+  border: 1px solid var(--border-strong);
+}
+
+.ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: calc(var(--sp-3) * -1);
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.legend {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.legend span {
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-right: var(--sp-2);
+}
+
+.legend b {
+  display: inline-block;
+  min-width: 1.5rem;
+  color: var(--text);
+}
+
+/* ---- reported landslides ---- */
+
+.slides,
+.log {
+  display: grid;
+  gap: var(--sp-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.slides li {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.said {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.said div {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  gap: var(--sp-3);
+  padding-block: var(--sp-1);
+  border-top: 1px solid var(--hairline);
+}
+
+.said dt {
+  color: var(--text-3);
+}
+
+.said dd {
+  margin: 0;
+}
+
+.log {
+  gap: var(--sp-2);
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.log code {
+  display: block;
+  overflow-wrap: anywhere;
+}

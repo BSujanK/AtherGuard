@@ -44,6 +44,18 @@ export function AlertIcon(props: IconProps) {
   )
 }
 
+/** A ledger page with one line ticked: the warnings and how they held up. */
+export function RecordIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M5 3.5h14v17H5z" />
+      <path d="M12.5 8.5H16M12.5 15H16" />
+      <path d="m7.8 8.4 1 1 1.9-2" />
+      <path d="M8 15h2" />
+    </Icon>
+  )
+}
+
 /** A gauge reporting over the air: sensors and data sources. */
 export function SensorIcon(props: IconProps) {
   return (

@@ -128,6 +128,13 @@ def test_a_day_without_forecasts_is_retried_and_the_better_run_replaces_it(cfg):
     assert "skipped" in run(cfg)
 
 
+def test_a_day_stored_before_the_retry_rule_is_retried_all_the_same(cfg):
+    run(cfg, no_forecast())
+    path = live(cfg) / DAY.isoformat() / "run.json"
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "retry_recommended": False}), encoding="utf-8")
+    assert "skipped" not in run(cfg, now=NOON + timedelta(hours=1))
+
+
 def test_a_retry_that_comes_out_worse_leaves_the_published_day_and_the_log_alone(cfg):
     run(cfg, no_forecast())
     folder = live(cfg) / DAY.isoformat()

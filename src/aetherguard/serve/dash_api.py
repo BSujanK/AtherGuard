@@ -864,6 +864,37 @@ def sources(request: Request) -> dict:
     return sources_status(_config(request).live_dir)
 
 
+def _document(path: Path, missing: str) -> dict:
+    """{available, ...the JSON file} or {available: false, reason}: a file the daily run has not written yet is an answer, not an error."""
+    try:
+        return {"available": True, **finite_or_none(json.loads(path.read_text(encoding="utf-8")))}
+    except FileNotFoundError:
+        return {"available": False, "reason": missing}
+    except (OSError, ValueError) as error:
+        return {"available": False, "reason": f"{display_path(path)} is unreadable: {type(error).__name__}"}
+
+
+@router.get("/warnings")
+def district_warnings(request: Request, date: str | None = Query(None, pattern=DATE_PATTERN)) -> dict:
+    """The district warnings of a run day (the newest by default): one level per district and target day (live.district_warnings)."""
+    live_dir = _config(request).live_dir
+    if date is None:
+        runs = _run_dates(live_dir)
+        if not runs:
+            return {"available": False, "reason": "no live run yet"}
+        date = runs[-1]
+    day = _day(date)
+    return {"date": day, **_document(live_dir / day / "district_warnings.json", f"the run of {day} made no district warnings")}
+
+
+@router.get("/record")
+def service_record(request: Request) -> dict:
+    """What was issued in time against what happened (verify.accountability), and the last health check (live.health)."""
+    live_dir = _config(request).live_dir
+    return {"record": _document(live_dir / "accountability.json", "the daily run has not written the record yet"),
+            "health": _document(live_dir / "health.json", "no health check yet")}
+
+
 def _stamp(path: Path | None) -> tuple[str, int, int] | None:
     try:
         info = path.stat() if path is not None else None
