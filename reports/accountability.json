@@ -2,6 +2,12 @@
   "today": "2026-12-23",
   "log": [
     {
+      "issuer": "cloud",
+      "entries": 17,
+      "head": "e9475ce4ce0e94e699f467f2ac5bacbf590047370213cedd721d4136b1aaf752",
+      "problems": []
+    },
+    {
       "issuer": "local",
       "entries": 60,
       "head": "9a90099d09b50735f6742a515051309325283734325a957f3098a5477b6bf8f9",
@@ -13,8 +19,8 @@
     "last_day": "2026-12-23",
     "n_days": 69,
     "counts": {
-      "complete": 47,
-      "incomplete": 2,
+      "complete": 46,
+      "incomplete": 3,
       "computed after the day": 10,
       "no run": 10
     },
@@ -470,11 +476,16 @@
       },
       {
         "date": "2026-12-09",
-        "issued_utc": "2026-12-09T05:35:42+00:00",
-        "issuer": "local",
+        "issued_utc": "2026-12-09T01:54:28+00:00",
+        "issuer": "cloud",
         "kind": "imported",
-        "status": "complete",
-        "absent_leads": [],
+        "status": "incomplete",
+        "absent_leads": [
+          0,
+          1,
+          2,
+          3
+        ],
         "audit_violations": 0
       },
       {
@@ -624,9 +635,9 @@
           "level_name": null,
           "why_nothing": "computed after the day",
           "days_at_or_above": {
-            "Watch": 0.7916666666666666,
-            "Warning": 0.5833333333333334,
-            "Emergency": 0.4583333333333333
+            "Watch": 0.7872340425531915,
+            "Warning": 0.5957446808510638,
+            "Emergency": 0.46808510638297873
           }
         },
         "1": {
@@ -635,8 +646,8 @@
           "why_nothing": "computed after the day",
           "days_at_or_above": {
             "Watch": 1.0,
-            "Warning": 0.5319148936170213,
-            "Emergency": 0.40425531914893614
+            "Warning": 0.5434782608695652,
+            "Emergency": 0.41304347826086957
           }
         },
         "2": {
@@ -644,9 +655,9 @@
           "level_name": null,
           "why_nothing": "computed after the day",
           "days_at_or_above": {
-            "Watch": 0.9787234042553191,
-            "Warning": 0.46808510638297873,
-            "Emergency": 0.40425531914893614
+            "Watch": 0.9782608695652174,
+            "Warning": 0.4782608695652174,
+            "Emergency": 0.41304347826086957
           }
         },
         "3": {
@@ -654,9 +665,9 @@
           "level_name": null,
           "why_nothing": "computed after the day",
           "days_at_or_above": {
-            "Watch": 0.9574468085106383,
-            "Warning": 0.425531914893617,
-            "Emergency": 0.2553191489361702
+            "Watch": 0.9565217391304348,
+            "Warning": 0.43478260869565216,
+            "Emergency": 0.2608695652173913
           }
         }
       },
@@ -671,17 +682,17 @@
       "slides": 1,
       "hits": 0,
       "alarmed_share": {
-        "himalaya": 0.18786094489284721,
-        "western_ghats": 0.14752630053015242
+        "himalaya": 0.18937458178135974,
+        "western_ghats": 0.15019722092974072
       },
-      "cell_days_at_level": 187866,
+      "cell_days_at_level": 186428,
       "local": {
-        "expected_hits": 0.7916666666666666,
+        "expected_hits": 0.7872340425531915,
         "gain": 0.0,
         "p_value": 1.0
       },
       "regional": {
-        "expected_hits": 0.14752630053015242,
+        "expected_hits": 0.15019722092974072,
         "gain": 0.0,
         "p_value": 1.0
       }
@@ -692,17 +703,17 @@
       "slides": 1,
       "hits": 0,
       "alarmed_share": {
-        "himalaya": 0.06485266490397995,
-        "western_ghats": 0.04382817677269715
+        "himalaya": 0.06538348798787239,
+        "western_ghats": 0.044760691172116236
       },
-      "cell_days_at_level": 43931,
+      "cell_days_at_level": 43674,
       "local": {
-        "expected_hits": 0.5833333333333334,
+        "expected_hits": 0.5957446808510638,
         "gain": 0.0,
         "p_value": 1.0
       },
       "regional": {
-        "expected_hits": 0.04382817677269715,
+        "expected_hits": 0.044760691172116236,
         "gain": 0.0,
         "p_value": 1.0
       }
@@ -713,122 +724,122 @@
       "slides": 1,
       "hits": 0,
       "alarmed_share": {
-        "himalaya": 0.02134793348177011,
-        "western_ghats": 0.016119429257786613
+        "himalaya": 0.0217251629942382,
+        "western_ghats": 0.01646239583773952
       },
-      "cell_days_at_level": 11611,
-      "local": {
-        "expected_hits": 0.4583333333333333,
-        "gain": 0.0,
-        "p_value": 1.0
-      },
-      "regional": {
-        "expected_hits": 0.016119429257786613,
-        "gain": 0.0,
-        "p_value": 1.0
-      }
-    },
-    {
-      "lead": 1,
-      "level": "Watch",
-      "slides": 1,
-      "hits": 0,
-      "alarmed_share": {
-        "himalaya": 0.18914067542680507,
-        "western_ghats": 0.1330659659066875
-      },
-      "cell_days_at_level": 187524,
-      "local": {
-        "expected_hits": 1.0,
-        "gain": 0.0,
-        "p_value": 1.0
-      },
-      "regional": {
-        "expected_hits": 0.1330659659066875,
-        "gain": 0.0,
-        "p_value": 1.0
-      }
-    },
-    {
-      "lead": 1,
-      "level": "Warning",
-      "slides": 1,
-      "hits": 0,
-      "alarmed_share": {
-        "himalaya": 0.04939939361998211,
-        "western_ghats": 0.04421608645996361
-      },
-      "cell_days_at_level": 32066,
-      "local": {
-        "expected_hits": 0.5319148936170213,
-        "gain": 0.0,
-        "p_value": 1.0
-      },
-      "regional": {
-        "expected_hits": 0.04421608645996361,
-        "gain": 0.0,
-        "p_value": 1.0
-      }
-    },
-    {
-      "lead": 1,
-      "level": "Emergency",
-      "slides": 1,
-      "hits": 0,
-      "alarmed_share": {
-        "himalaya": 0.01646078959679282,
-        "western_ghats": 0.018505985364409287
-      },
-      "cell_days_at_level": 8125,
-      "local": {
-        "expected_hits": 0.40425531914893614,
-        "gain": 0.0,
-        "p_value": 1.0
-      },
-      "regional": {
-        "expected_hits": 0.018505985364409287,
-        "gain": 0.0,
-        "p_value": 1.0
-      }
-    },
-    {
-      "lead": 2,
-      "level": "Watch",
-      "slides": 1,
-      "hits": 0,
-      "alarmed_share": {
-        "himalaya": 0.2120420320836615,
-        "western_ghats": 0.13694957912101854
-      },
-      "cell_days_at_level": 212569,
-      "local": {
-        "expected_hits": 0.9787234042553191,
-        "gain": 0.0,
-        "p_value": 1.0
-      },
-      "regional": {
-        "expected_hits": 0.13694957912101854,
-        "gain": 0.0,
-        "p_value": 1.0
-      }
-    },
-    {
-      "lead": 2,
-      "level": "Warning",
-      "slides": 1,
-      "hits": 0,
-      "alarmed_share": {
-        "himalaya": 0.06340860775384762,
-        "western_ghats": 0.04231790110401421
-      },
-      "cell_days_at_level": 39303,
+      "cell_days_at_level": 11600,
       "local": {
         "expected_hits": 0.46808510638297873,
         "gain": 0.0,
         "p_value": 1.0
       },
       "regional": {
-        "expected_hits": 0.04231790110401421,
+        "expected_hits": 0.01646239583773952,
+        "gain": 0.0,
+        "p_value": 1.0
+      }
+    },
+    {
+      "lead": 1,
+      "level": "Watch",
+      "slides": 1,
+      "hits": 0,
+      "alarmed_share": {
+        "himalaya": 0.18986344220041385,
+        "western_ghats": 0.1359100829803786
+      },
+      "cell_days_at_level": 184818,
+      "local": {
+        "expected_hits": 1.0,
+        "gain": 0.0,
+        "p_value": 1.0
+      },
+      "regional": {
+        "expected_hits": 0.1359100829803786,
+        "gain": 0.0,
+        "p_value": 1.0
+      }
+    },
+    {
+      "lead": 1,
+      "level": "Warning",
+      "slides": 1,
+      "hits": 0,
+      "alarmed_share": {
+        "himalaya": 0.049259429567153526,
+        "western_ghats": 0.045177305730832396
+      },
+      "cell_days_at_level": 31589,
+      "local": {
+        "expected_hits": 0.5434782608695652,
+        "gain": 0.0,
+        "p_value": 1.0
+      },
+      "regional": {
+        "expected_hits": 0.045177305730832396,
+        "gain": 0.0,
+        "p_value": 1.0
+      }
+    },
+    {
+      "lead": 1,
+      "level": "Emergency",
+      "slides": 1,
+      "hits": 0,
+      "alarmed_share": {
+        "himalaya": 0.016447288810367985,
+        "western_ghats": 0.01890828939407036
+      },
+      "cell_days_at_level": 8046,
+      "local": {
+        "expected_hits": 0.41304347826086957,
+        "gain": 0.0,
+        "p_value": 1.0
+      },
+      "regional": {
+        "expected_hits": 0.01890828939407036,
+        "gain": 0.0,
+        "p_value": 1.0
+      }
+    },
+    {
+      "lead": 2,
+      "level": "Watch",
+      "slides": 1,
+      "hits": 0,
+      "alarmed_share": {
+        "himalaya": 0.21062164958433668,
+        "western_ghats": 0.13988352493733253
+      },
+      "cell_days_at_level": 206578,
+      "local": {
+        "expected_hits": 0.9782608695652174,
+        "gain": 0.0,
+        "p_value": 1.0
+      },
+      "regional": {
+        "expected_hits": 0.13988352493733253,
+        "gain": 0.0,
+        "p_value": 1.0
+      }
+    },
+    {
+      "lead": 2,
+      "level": "Warning",
+      "slides": 1,
+      "hits": 0,
+      "alarmed_share": {
+        "himalaya": 0.06102596836844589,
+        "western_ghats": 0.0432378554758406
+      },
+      "cell_days_at_level": 36379,
+      "local": {
+        "expected_hits": 0.4782608695652174,
+        "gain": 0.0,
+        "p_value": 1.0
+      },
+      "regional": {
+        "expected_hits": 0.0432378554758406,
         "gain": 0.0,
         "p_value": 1.0
       }
@@ -839,17 +850,17 @@
       "slides": 1,
       "hits": 0,
       "alarmed_share": {
-        "himalaya": 0.022160406464105737,
-        "western_ghats": 0.01657607546212089
+        "himalaya": 0.020164510703178887,
+        "western_ghats": 0.01693642492868874
       },
-      "cell_days_at_level": 10463,
+      "cell_days_at_level": 9196,
       "local": {
-        "expected_hits": 0.40425531914893614,
+        "expected_hits": 0.41304347826086957,
         "gain": 0.0,
         "p_value": 1.0
       },
       "regional": {
-        "expected_hits": 0.01657607546212089,
+        "expected_hits": 0.01693642492868874,
         "gain": 0.0,
         "p_value": 1.0
       }
@@ -860,17 +871,17 @@
       "slides": 1,
       "hits": 0,
       "alarmed_share": {
-        "himalaya": 0.17144743620870367,
-        "western_ghats": 0.11089579544012519
+        "himalaya": 0.16966489792954903,
+        "western_ghats": 0.11328226294407467
       },
-      "cell_days_at_level": 163825,
+      "cell_days_at_level": 158340,
       "local": {
-        "expected_hits": 0.9574468085106383,
+        "expected_hits": 0.9565217391304348,
         "gain": 0.0,
         "p_value": 1.0
       },
       "regional": {
-        "expected_hits": 0.11089579544012519,
+        "expected_hits": 0.11328226294407467,
         "gain": 0.0,
         "p_value": 1.0
       }
@@ -881,17 +892,17 @@
       "slides": 1,
       "hits": 0,
       "alarmed_share": {
-        "himalaya": 0.04483081760633856,
-        "western_ghats": 0.03184086967556364
+        "himalaya": 0.042549522622490586,
+        "western_ghats": 0.03253306249459763
       },
-      "cell_days_at_level": 31024,
+      "cell_days_at_level": 29043,
       "local": {
-        "expected_hits": 0.425531914893617,
+        "expected_hits": 0.43478260869565216,
         "gain": 0.0,
         "p_value": 1.0
       },
       "regional": {
-        "expected_hits": 0.03184086967556364,
+        "expected_hits": 0.03253306249459763,
         "gain": 0.0,
         "p_value": 1.0
       }
@@ -902,25 +913,25 @@
       "slides": 1,
       "hits": 0,
       "alarmed_share": {
-        "himalaya": 0.01919808611306855,
-        "western_ghats": 0.014130641681823947
+        "himalaya": 0.018129303355558513,
+        "western_ghats": 0.014437829544472296
       },
-      "cell_days_at_level": 11929,
+      "cell_days_at_level": 11443,
       "local": {
-        "expected_hits": 0.2553191489361702,
+        "expected_hits": 0.2608695652173913,
         "gain": 0.0,
         "p_value": 1.0
       },
       "regional": {
-        "expected_hits": 0.014130641681823947,
+        "expected_hits": 0.014437829544472296,
         "gain": 0.0,
         "p_value": 1.0
       }
     }
   ],
-  "expected_slides": 4.287916883736685,
+  "expected_slides": 4.264107710339658,
   "slides_on_issued_days": 0,
-  "imported_lines": 59,
+  "imported_lines": 76,
   "reports_in_period": 1,
   "enough_slides": false
 }

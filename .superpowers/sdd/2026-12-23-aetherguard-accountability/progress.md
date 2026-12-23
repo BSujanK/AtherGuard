@@ -16,5 +16,7 @@ Spec: docs/superpowers/specs/2026-12-23-aetherguard-accountability.md
 - Private state dataset: `rule_alternative.json` and `cell_districts.parquet` uploaded and read back identical.
 - Main checkout fast-forwarded a2a9c77 to 4813168; 59 days imported into the issue log; user variable `AETHERGUARD_STATE_REPO` set.
 - Real run at 21:08 IST: leads 0 to 3 (before it: lead 0 only), 0 audit violations, log line 60, health exit 0; the next start skipped in 26 s.
-- Open: `origin/main` is still a2a9c77, so CI and the cloud run have not used this code. Resume: `git push origin accountability-v2:main`, watch `tests`, then dispatch `live-daily`.
 - Open: the dashboard server must be restarted to serve `/api/warnings` and `/api/record`.
+- `origin/main` 517c840 at 21:33 IST after the user's yes. CI failed: 12 tests expected the issuer `local`, on GitHub's runner it is `cloud`. Fixed in e940200 (conftest); 3467 passed in a fresh environment with GitHub's variables.
+- First cloud run on the new code (22:09 IST) skipped the finished day, and its health step failed: the cloud's days had no log. The 17 days the cloud computed (7 to 23 December) imported as issuer `cloud` and uploaded; health on that tree is clean. The record is now 46 full days: on 9 December the cloud's unscored 07:24 run was first.
+- Open: a cloud run that computes a day with this code (24 December).

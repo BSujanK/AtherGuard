@@ -96,7 +96,8 @@ report in `live_events/raw/<year>.csv` and run
 `python -m aetherguard.verify inventory --dir data/raw/manual/live_events`.
 
 On a machine that already holds published days, run `live log import` once before the first run with the log: it refuses a log
-that has lines. A new state dataset needs the two files of the `district_warnings` block of `configs/live_run.yaml`
+that has lines. A state dataset that already holds days the cloud run computed needs the same, with those days only, under the
+issuer `cloud`; without it the health step fails until the next day is run (2026-12-23). A new state dataset needs the two files of the `district_warnings` block of `configs/live_run.yaml`
 (`cloud_state.py seed` uploads them with the rest). A run that was killed is undone by the next start, or at once with
 `python -m aetherguard.live restore`.
 

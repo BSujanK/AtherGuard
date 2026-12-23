@@ -160,7 +160,7 @@ escalation. Every published day is re-derived by an independent audit. Details: 
   ([phase7_heldout_expanded](reports/phase7_heldout_expanded.md)), so detection rates carry wide intervals.
 - **Reported landslides are biased** toward roads and towns. Precision is relative between models at the same alert
   burden, not an absolute false-alarm rate.
-- **Short live record.** Of the 69 days from 16 October to 23 December 2026, 47 were issued in full and in time, and one
+- **Short live record.** Of the 69 days from 16 October to 23 December 2026, 46 were issued in full and in time, and one
   reported landslide is on file, a miss on a day that was computed late ([accountability](reports/accountability.md)). That is
   too few to say how good the live warnings are.
 - **Validated season.** Levels were validated on June to September; runs outside it are marked on every alert.
