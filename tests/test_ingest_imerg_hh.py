@@ -308,9 +308,14 @@ def day_file(store, run, day):
 
 # ------------------------------------------------------------------------------------------ granules
 
+def granules(run, day):
+    """Granule links of the IMD day as the store's CMR listing gives them."""
+    return [listed.link for listed in imerg_hh._half_hour_listing(run, day).values()]
+
+
 def test_granules_lists_the_48_half_hours_of_the_imd_day_in_time_order(nasa):
     day = date(2018, 8, 15)
-    links = imerg_hh.granules("late", day)
+    links = granules("late", day)
     assert len(links) == 48
     stamps = [unquote(link).rsplit("3IMERG.", 1)[1][:16] for link in links]
     assert stamps[0] == "20180814-S030000" and stamps[-1] == "20180815-S023000"
@@ -322,18 +327,18 @@ def test_granules_lists_the_48_half_hours_of_the_imd_day_in_time_order(nasa):
 
 
 def test_granules_uses_the_early_collection_for_the_early_run(nasa):
-    imerg_hh.granules("early", date(2024, 7, 1))
+    granules("early", date(2024, 7, 1))
     assert nasa.cmr_params[0]["collection_concept_id"] == CONCEPTS["early"]
 
 
 def test_granules_omits_a_half_hour_cmr_does_not_list(nasa):
     nasa.absent = {utc(2018, 8, 15, 0, 30)}
-    assert len(imerg_hh.granules("late", date(2018, 8, 15))) == 47
+    assert len(granules("late", date(2018, 8, 15))) == 47
 
 
 def test_granules_rejects_an_unknown_run():
     with pytest.raises(ValueError, match="run"):
-        imerg_hh.granules("final", date(2018, 8, 15))
+        granules("final", date(2018, 8, 15))
 
 
 # ------------------------------------------------------------------------------------------ build

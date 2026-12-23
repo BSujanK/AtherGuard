@@ -2,8 +2,7 @@ import math
 
 import pandas as pd
 import pytest
-from events_helpers import (COOLR_EVENTS_COLUMNS, GLC_COLUMNS, HMA_FIELDS, write_csv, write_dbf,
-                            write_shp_points)
+from events_helpers import COOLR_EVENTS_COLUMNS, GLC_COLUMNS, HMA_FIELDS, read_shp_points, write_csv, write_dbf
 
 from aetherguard.audit.landslides import CatalogFormatError
 from aetherguard.config import PROJECT_ROOT
@@ -158,23 +157,6 @@ def test_read_hma_maps_fields_and_counts_deleted(tmp_path):
     assert df.attrs["n_rows"] == 3 and df.attrs["n_deleted"] == 1
 
 
-def test_read_shp_points_reads_coordinates_and_null_shapes(tmp_path):
-    path = write_shp_points(tmp_path / "p.shp", [(107.45, 32.5625), None, (-122.663, 45.42)])
-    df = sources.read_shp_points(path)
-    assert df.index.tolist() == [0, 1, 2]
-    assert df["longitude"].iloc[0] == 107.45 and df["latitude"].iloc[2] == 45.42
-    assert math.isnan(df["latitude"].iloc[1]) and math.isnan(df["longitude"].iloc[1])
-
-
-def test_read_shp_points_rejects_non_point_layers(tmp_path):
-    path = write_shp_points(tmp_path / "p.shp", [(1.0, 2.0)])
-    blob = bytearray(path.read_bytes())
-    blob[32] = 5  # polygon
-    path.write_bytes(bytes(blob))
-    with pytest.raises(ValueError, match="point"):
-        sources.read_shp_points(path)
-
-
 HMA_DBF = PROJECT_ROOT / "data" / "raw" / "manual" / "hma" / "HMA_LS_Cat_point_v02.0.dbf"
 
 
@@ -182,7 +164,7 @@ HMA_DBF = PROJECT_ROOT / "data" / "raw" / "manual" / "hma" / "HMA_LS_Cat_point_v
                     reason="real HMA shapefile not present")
 def test_real_hma_dbf_coordinates_match_shp_geometry():
     table, _ = sources.read_dbf(HMA_DBF)
-    geometry = sources.read_shp_points(HMA_DBF.with_suffix(".shp"))
+    geometry = read_shp_points(HMA_DBF.with_suffix(".shp"))
     first = table.index[:50]
     assert len(first) == 50
     assert table.loc[first, "latitude"].to_numpy() == pytest.approx(geometry.loc[first, "latitude"].to_numpy(), abs=1e-7)

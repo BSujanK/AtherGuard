@@ -28,6 +28,10 @@ def test_normalize_trigger(raw, expected):
     assert policy.normalize_trigger(raw) == expected
 
 
+def assign_region(country_code: str, lat: float, lon: float) -> str:
+    return str(policy.assign_regions([country_code], [lat], [lon])[0])
+
+
 @pytest.mark.parametrize("country, lat, lon, expected", [
     ("IN", 30.0, 79.0, "himalaya"),         # Uttarakhand
     ("NP", 28.0, 84.0, "himalaya"),
@@ -52,7 +56,7 @@ def test_normalize_trigger(raw, expected):
     ("IN", float("nan"), 79.0, ""),
 ])
 def test_assign_region(country, lat, lon, expected):
-    assert policy.assign_region(country, lat, lon) == expected
+    assert assign_region(country, lat, lon) == expected
 
 
 def test_assign_regions_vectorised_matches_scalar():

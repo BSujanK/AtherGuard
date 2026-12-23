@@ -116,10 +116,6 @@ def case_study_labels(regions: pd.Series, event_dates: pd.Series, cfg: dict) -> 
     return pd.Series(out, index=dates.index, dtype="object")
 
 
-def assign_case_study(region: str, event_date, cfg: dict) -> str | None:
-    return case_study_labels(pd.Series([region]), pd.Series([_stamp(event_date)]), cfg).iloc[0]
-
-
 def build_tables(events: pd.DataFrame, cfg: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The daily cell-day table (with split and case_study) and the window-positive table."""
     validate_config(cfg)

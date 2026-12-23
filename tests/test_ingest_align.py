@@ -6,7 +6,6 @@ import pytest
 from aetherguard.ingest.align import (
     align_utc_to_imd_day,
     exact_imd_day_from_hourly_utc,
-    trailing_sums,
 )
 
 
@@ -194,51 +193,3 @@ def test_night_storm_is_in_imd_day_d_but_in_utc_day_d_minus_1_and_the_approximat
     assert aligned.loc["2024-07-29"] - exact.loc["2024-07-29"] == 7.5
     # mass is conserved over the two days
     assert aligned.loc["2024-07-29":"2024-07-30"].sum() == exact.loc["2024-07-29":"2024-07-30"].sum()
-
-
-# ---------------------------------------------------------------- trailing_sums
-def test_trailing_sums_include_the_day_and_are_nan_before_a_full_window():
-    values = np.arange(1.0, 11.0)  # 1..10
-    out = trailing_sums(values, windows=(1, 3, 5))
-    assert set(out) == {1, 3, 5}
-    assert np.array_equal(out[1], values)
-    assert np.isnan(out[3][:2]).all() and out[3][2] == 1 + 2 + 3 and out[3][9] == 8 + 9 + 10
-    assert np.isnan(out[5][:4]).all() and out[5][4] == 15.0 and out[5][9] == 6 + 7 + 8 + 9 + 10
-    assert all(arr.dtype == np.float64 and arr.shape == values.shape for arr in out.values())
-
-
-def test_trailing_sums_default_windows_and_window_longer_than_the_series():
-    out = trailing_sums(np.ones(10))
-    assert list(out) == [1, 3, 5, 7, 14, 30]
-    assert out[7][6] == 7.0 and np.isnan(out[7][:6]).all()
-    assert np.isnan(out[14]).all() and np.isnan(out[30]).all()
-
-
-def test_trailing_sums_nan_policy_is_explicit():
-    values = np.array([1.0, 2.0, np.nan, 4.0, 5.0, 6.0])
-    strict = trailing_sums(values, windows=(2, 3))
-    assert np.isnan(strict[2][2]) and np.isnan(strict[2][3])      # windows containing the NaN day
-    assert strict[2][4] == 9.0
-    assert np.isnan(strict[3][2]) and np.isnan(strict[3][3]) and np.isnan(strict[3][4])
-    assert strict[3][5] == 15.0
-    tolerant = trailing_sums(values, windows=(3,), max_missing=1)
-    assert tolerant[3][2] == 3.0 and tolerant[3][3] == 6.0 and tolerant[3][4] == 9.0   # missing day adds nothing
-    assert tolerant[3][5] == 15.0
-    # a window made only of missing days is never 0
-    all_missing = trailing_sums(np.array([np.nan, np.nan, 1.0]), windows=(2,), max_missing=2)
-    assert np.isnan(all_missing[2][1])
-
-
-def test_trailing_sums_does_not_mistake_zero_rain_for_missing():
-    out = trailing_sums(np.zeros(5), windows=(3,))
-    assert out[3][2] == 0.0 and out[3][4] == 0.0
-
-
-def test_trailing_sums_validation():
-    with pytest.raises(ValueError, match="1-D"):
-        trailing_sums(np.ones((2, 2)))
-    with pytest.raises(ValueError, match="positive"):
-        trailing_sums(np.ones(5), windows=(0,))
-    with pytest.raises(ValueError, match="max_missing"):
-        trailing_sums(np.ones(5), max_missing=-1)
-    assert trailing_sums(np.array([]), windows=(3,))[3].shape == (0,)

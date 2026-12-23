@@ -2,7 +2,7 @@ import json
 
 import pandas as pd
 import pytest
-from events_helpers import write_raw_dir
+from events_helpers import read_shp_points, write_raw_dir
 
 from aetherguard.config import PROJECT_ROOT
 from aetherguard.events import build as build_cli
@@ -300,7 +300,7 @@ def test_real_data_build_is_sane(tmp_path, capsys):
 
     dbf = raw / "hma" / "HMA_LS_Cat_point_v02.0.dbf"
     table, n_deleted = sources.read_dbf(dbf, columns=["latitude", "longitude"])
-    geometry = sources.read_shp_points(dbf.with_suffix(".shp"))
+    geometry = read_shp_points(dbf.with_suffix(".shp"))
     shx_records = (dbf.with_suffix(".shx").stat().st_size - 100) // 8
     assert len(table) + n_deleted == len(geometry) == shx_records
     assert table["latitude"].to_numpy() == pytest.approx(geometry.loc[table.index, "latitude"].to_numpy(), abs=1e-7)

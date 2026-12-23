@@ -54,10 +54,6 @@ def assign_regions(country_code, lat, lon) -> np.ndarray:
     return out
 
 
-def assign_region(country_code: str, lat: float, lon: float) -> str:
-    return str(assign_regions([country_code], [lat], [lon])[0])
-
-
 def positive_flags(trigger_class, accuracy_km, event_date, region) -> tuple[np.ndarray, np.ndarray]:
     """D2 positive rule, vectorised. Returns (is_positive, not_positive_reason), reason None when positive.
 
