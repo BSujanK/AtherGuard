@@ -3,8 +3,8 @@
 A `ScoredSplit` holds, per scorer (the model and the baselines), a `metrics.ScoreSet` over the same rows: the
 in-domain positive cell-days of the split and its weighted universe negatives (non-buffer, non-positive, weights
 renormalised to the universe size per region). Operating thresholds are always chosen on VALIDATION
-(`validation_thresholds`) and then applied unchanged to other sets; metrics that choose their own threshold on the set
-(false-alarm share at a recall) are labelled as such by the caller.
+and then applied unchanged to other sets; metrics that choose their own threshold on the set (false-alarm share at a
+recall) are labelled as such by the caller.
 """
 from __future__ import annotations
 
@@ -63,17 +63,6 @@ def build_view(data: hd.SplitData, raw: dict[str, tuple[np.ndarray, np.ndarray]]
 
 
 # ------------------------------------------------------------------------------------- operating points
-
-def validation_thresholds(val: ScoredSplit, cfg: dict) -> dict[str, dict[str, float]]:
-    """Per scorer: raw-score thresholds reaching each recall target and each false-alarm share ON VALIDATION."""
-    ops = cfg["operating_points"]
-    out = {}
-    for name, scoring in val.sets.items():
-        thresholds = {f"recall_{r}": scoring.threshold_for_recall(r) for r in ops["recalls"]}
-        thresholds.update({f"fa_{f}": scoring.threshold_for_fa(f) for f in ops["fa_shares"]})
-        out[name] = thresholds
-    return out
-
 
 def _summaries(point: dict[str, float], boot: dict[str, np.ndarray], level: float) -> dict[str, dict]:
     return {key: mt.summarize(value, boot[key], level) for key, value in point.items() if key in boot}
@@ -210,19 +199,3 @@ def calibration_report(scored: ScoredSplit, cfg: dict) -> dict:
     return {"base_rate": base_rate, "mean_predicted_risk": float(np.average(risk, weights=weights)),
             "ece_deciles": ece, "ece_deciles_relative_to_base_rate": ece / base_rate,
             "ece_tail_bins": cal.expected_calibration_error(tail), "deciles": deciles, "tail_bins": tail}
-
-
-# ------------------------------------------------------------------------------------------- case studies
-
-def case_alerts(frame: pd.DataFrame, scores, threshold: float) -> dict:
-    """Alerts of a case-study table at a fixed threshold: recall of its positive cell-days (if any) and the alerted
-    share of its non-buffer, non-positive cell-days. Case rows are scored only, never fitted or tuned on."""
-    score = np.asarray(scores, dtype=np.float64)
-    alerted = score >= threshold
-    positive = frame["is_positive_cell_day"].to_numpy(dtype=bool)
-    eligible = ~frame["in_buffer"].to_numpy(dtype=bool) & ~positive
-    return {"threshold": threshold, "rows": int(len(frame)), "positive_cell_days": int(positive.sum()),
-            "positives_alerted": int((alerted & positive).sum()),
-            "recall": float(alerted[positive].mean()) if positive.any() else None,
-            "alerted_share_non_buffer": float(alerted[eligible].mean()), "alerted_cell_days": int(alerted.sum()),
-            "max_score": float(score.max())}

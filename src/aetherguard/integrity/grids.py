@@ -61,18 +61,6 @@ class GridRefs:
                          "stations_with_any": int(have.any().sum())}
         return out
 
-    def to_long(self) -> pd.DataFrame:
-        """One row per (station, date) with a value and an availability column per source."""
-        frames = {}
-        for name, frame in self.values.items():
-            stacked = frame.stack(future_stack=True)
-            frames[name] = stacked
-            frames[f"{name}_available"] = stacked.notna()
-        long = pd.DataFrame(frames)
-        long.index.names = ["date", "station"]
-        return long.reset_index()
-
-
 def _check_dates(dates) -> pd.DatetimeIndex:
     index = pd.DatetimeIndex(dates)
     if index.tz is not None or len(index) == 0:

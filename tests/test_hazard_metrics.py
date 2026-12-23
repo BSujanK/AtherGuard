@@ -11,31 +11,43 @@ NEG = [0.85, 0.6, 0.5, 0.3, 0.2]
 W = [1, 1, 2, 2, 4]
 
 
+def threshold_for_fa_share(neg_scores, neg_weights, fa_share: float) -> float:
+    """Lowest threshold whose weighted alerted share of the negatives is <= `fa_share`."""
+    return m.ScoreSet([0.0], neg_scores, neg_weights).threshold_for_fa(fa_share)
+
+
+def fa_share_at_recall(pos_scores, neg_scores, neg_weights, recall: float) -> float:
+    return m.ScoreSet(pos_scores, neg_scores, neg_weights).point([recall], [])[f"fa_at_recall_{recall}"]
+
+
+def recall_at_fa_share(pos_scores, neg_scores, neg_weights, fa_share: float) -> float:
+    return m.ScoreSet(pos_scores, neg_scores, neg_weights).point([], [fa_share])[f"recall_at_fa_{fa_share}"]
+
+
+def weighted_pr_auc(pos_scores, neg_scores, neg_weights) -> float:
+    return m.ScoreSet(pos_scores, neg_scores, neg_weights).point([], [])["pr_auc"]
+
+
 def test_fa_share_at_recall_known_answers():
-    assert m.fa_share_at_recall(POS, NEG, W, 0.5) == pytest.approx(0.1)
-    assert m.fa_share_at_recall(POS, NEG, W, 0.75) == pytest.approx(0.1)
-    assert m.fa_share_at_recall(POS, NEG, W, 1.0) == pytest.approx(0.4)
-    assert m.fa_share_at_recall(POS, NEG, W, 0.25) == pytest.approx(0.0)
+    assert fa_share_at_recall(POS, NEG, W, 0.5) == pytest.approx(0.1)
+    assert fa_share_at_recall(POS, NEG, W, 0.75) == pytest.approx(0.1)
+    assert fa_share_at_recall(POS, NEG, W, 1.0) == pytest.approx(0.4)
+    assert fa_share_at_recall(POS, NEG, W, 0.25) == pytest.approx(0.0)
 
 
 def test_thresholds_and_recall_at_fa_share_known_answers():
     assert m.threshold_for_recall(POS, 0.75) == 0.7
-    assert m.threshold_for_fa_share(NEG, W, 0.4) == 0.5
-    assert m.threshold_for_fa_share(NEG, W, 0.05) == math.inf
-    assert m.recall_at_fa_share(POS, NEG, W, 0.1) == pytest.approx(0.25)
-    assert m.recall_at_fa_share(POS, NEG, W, 0.4) == pytest.approx(0.75)
-    assert m.recall_at_fa_share(POS, NEG, W, 0.05) == 0.0
-    assert m.recall_at_fa_share(POS, NEG, W, 1.0) == 1.0
-
-
-def test_threshold_application_helpers():
-    assert m.recall_at_threshold(POS, 0.7) == 0.75
-    assert m.fa_share_at_threshold(NEG, W, 0.5) == pytest.approx(0.4)
+    assert threshold_for_fa_share(NEG, W, 0.4) == 0.5
+    assert threshold_for_fa_share(NEG, W, 0.05) == math.inf
+    assert recall_at_fa_share(POS, NEG, W, 0.1) == pytest.approx(0.25)
+    assert recall_at_fa_share(POS, NEG, W, 0.4) == pytest.approx(0.75)
+    assert recall_at_fa_share(POS, NEG, W, 0.05) == 0.0
+    assert recall_at_fa_share(POS, NEG, W, 1.0) == 1.0
 
 
 def test_weighted_pr_auc_known_answer():
     expected = (1 + 2 / 3 + 3 / 4 + 4 / 8) / 4
-    assert m.weighted_pr_auc(POS, NEG, W) == pytest.approx(expected)
+    assert weighted_pr_auc(POS, NEG, W) == pytest.approx(expected)
 
 
 def test_weighted_pr_auc_matches_sklearn_with_ties():
@@ -45,22 +57,22 @@ def test_weighted_pr_auc_matches_sklearn_with_ties():
     weights = rng.integers(1, 9, 500).astype(float)
     y = np.r_[np.ones(60), np.zeros(500)]
     expected = average_precision_score(y, np.r_[pos, neg], sample_weight=np.r_[np.ones(60), weights])
-    assert m.weighted_pr_auc(pos, neg, weights) == pytest.approx(expected)
+    assert weighted_pr_auc(pos, neg, weights) == pytest.approx(expected)
 
 
 def test_ties_alert_together():
-    assert m.fa_share_at_recall([0.5, 0.5], [0.5, 0.1], [1, 1], 1.0) == pytest.approx(0.5)
-    assert m.recall_at_fa_share([0.5, 0.2], [0.5, 0.5, 0.1], [1, 1, 2], 0.3) == 0.0
+    assert fa_share_at_recall([0.5, 0.5], [0.5, 0.1], [1, 1], 1.0) == pytest.approx(0.5)
+    assert recall_at_fa_share([0.5, 0.2], [0.5, 0.5, 0.1], [1, 1, 2], 0.3) == 0.0
 
 
 def test_minus_infinity_never_alerts_but_is_reachable_at_full_recall():
-    assert m.fa_share_at_recall([-math.inf, 1.0], [-math.inf, 0.0], [1, 1], 1.0) == 1.0
-    assert m.fa_share_at_recall([-math.inf, 1.0], [-math.inf, 0.0], [1, 1], 0.5) == 0.0
+    assert fa_share_at_recall([-math.inf, 1.0], [-math.inf, 0.0], [1, 1], 1.0) == 1.0
+    assert fa_share_at_recall([-math.inf, 1.0], [-math.inf, 0.0], [1, 1], 0.5) == 0.0
 
 
 def test_nan_scores_are_rejected():
     with pytest.raises(ValueError, match="NaN"):
-        m.fa_share_at_recall([0.5, np.nan], NEG, W, 0.5)
+        fa_share_at_recall([0.5, np.nan], NEG, W, 0.5)
 
 
 def test_bad_inputs_are_rejected():
@@ -69,7 +81,7 @@ def test_bad_inputs_are_rejected():
     with pytest.raises(ValueError):
         m.ScoreSet(POS, NEG, [1, 1, 1, 1, 0])
     with pytest.raises(ValueError):
-        m.fa_share_at_recall(POS, NEG, W, 0.0)
+        fa_share_at_recall(POS, NEG, W, 0.0)
 
 
 def _toy(seed=0, n_pos=80, n_neg=4000):

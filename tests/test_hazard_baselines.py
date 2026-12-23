@@ -55,12 +55,11 @@ def test_lhasa_classes_are_quintiles_of_train_candidate_cells():
     assert model.params()["n_classes"] == 5
 
 
-def test_lhasa_score_and_rule_on_crafted_rows():
+def test_lhasa_score_on_crafted_rows():
     model = b.LhasaStyle()
     model.edges = np.array([5.0, 10.0, 20.0, 30.0])
     frame = _rows(stat_slope_mean=[2, 12, 25, 40, 40], rain_acc3_vs_clim=[2.0, 3.0, 4.0, np.nan, 5.0])
     np.testing.assert_allclose(model.score(frame), [1 * 2.0, 3 * 3.0, 4 * 4.0, -np.inf, 5 * 5.0])
-    np.testing.assert_array_equal(model.rule_alert(frame), [False, True, True, False, True])
 
 
 def test_lhasa_a_missing_slope_never_alerts():
@@ -68,7 +67,6 @@ def test_lhasa_a_missing_slope_never_alerts():
     model.edges = np.array([5.0, 10.0, 20.0, 30.0])
     frame = _rows(stat_slope_mean=[np.nan, 40], rain_acc3_vs_clim=[5.0, 5.0])
     np.testing.assert_allclose(model.score(frame), [-np.inf, 5 * 5.0])       # not class 5 (searchsorted puts NaN last)
-    np.testing.assert_array_equal(model.rule_alert(frame), [False, True])
 
 
 def test_logistic_baseline_imputes_scores_and_ranks_positives_higher():

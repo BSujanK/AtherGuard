@@ -139,28 +139,3 @@ def l1_flag_matrix(values, cfg: L1Config | None = None):
     data, rebuild = _prepare(values)
     return rebuild(bounds(data, cfg.max_mm) | stuck(data, cfg.stuck_min_run)
                    | duplicate_block(data, cfg.dup_min_block, cfg.dup_min_positive))
-
-
-def run_l1(values: pd.DataFrame, cfg: L1Config | None = None) -> pd.DataFrame:
-    """Long table (station, date, one boolean column per reason, gap_run_length, l1_flag).
-
-    `stuck` uses cfg.stuck_min_run, `stuck_k10` the NOAA K length; `l1_flag` is
-    bounds | stuck | duplicate_block. A gap is reported but is a missing reading, not a bad one."""
-    cfg = cfg or L1Config()
-    data = values.to_numpy(np.float32)
-    reasons = {
-        "bounds": bounds(data, cfg.max_mm),
-        "stuck": stuck(data, cfg.stuck_min_run),
-        "stuck_k10": stuck(data, cfg.k_min_run),
-        "duplicate_block": duplicate_block(data, cfg.dup_min_block, cfg.dup_min_positive),
-        "gap": gap(data),
-    }
-    n_days, n_stations = data.shape
-    table = pd.DataFrame({
-        "station": np.tile(values.columns.to_numpy(), n_days),
-        "date": np.repeat(values.index.to_numpy(), n_stations),
-        **{name: mask.ravel() for name, mask in reasons.items()},
-        "gap_run_length": gap_run_length(data).ravel(),
-    })
-    table["l1_flag"] = table["bounds"] | table["stuck"] | table["duplicate_block"]
-    return table
