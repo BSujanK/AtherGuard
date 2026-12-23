@@ -109,6 +109,12 @@ def test_the_days_before_the_log_are_imported_once_with_the_time_their_files_wer
         issue_log.import_days(live(cfg))
 
 
+def test_the_cloud_run_keeps_a_log_of_its_own(cfg, monkeypatch):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    run(cfg)
+    assert issue_log.issuers(live(cfg)) == ["cloud"] and issue_log.verify(live(cfg), "cloud")["problems"] == []
+
+
 def test_a_failing_log_does_not_stop_the_alerts_but_fails_the_health_check(cfg):
     folder = issue_log.log_dir(live(cfg), "local")
     folder.mkdir(parents=True)
