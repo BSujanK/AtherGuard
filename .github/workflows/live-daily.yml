@@ -6,13 +6,13 @@ name: live-daily
 # schedules are retries. The log of a public repository is public: nothing here prints data rows or secrets.
 
 on:
-  # GitHub delays or drops scheduled runs at busy times (none of the four 05:30-07:00 UTC runs started on 2026-12-07), so
-  # the times avoid :00 and :30 and later ones run through the IST day; a run on a finished day exits in about a minute.
+  # GitHub delays or drops scheduled runs (none of the four 05:30-07:00 UTC runs started on 2026-12-07; on 21 and 22 December the
+  # 05:37 one started at 13:27 and 12:55). So hourly schedules begin long before the run time: the gate below ends one that starts
+  # before 10:45 IST at once, and one that starts late lands near 11:00. A run on a finished day exits in about a minute.
   schedule:
-    - cron: "37 5 * * *"
-    - cron: "7 6 * * *"
-    - cron: "37 6 * * *"
-    - cron: "7 7 * * *"
+    - cron: "7 22,23 * * *"
+    - cron: "7 0-7 * * *"
+    - cron: "37 5,6 * * *"
     - cron: "17 9 * * *"
     - cron: "47 12 * * *"
     - cron: "17 16 * * *"
