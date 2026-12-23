@@ -5,8 +5,9 @@
                                                               files the run created or changed -> dataset, one commit
     python scripts/cloud_state.py seed --date YYYY-MM-DD      the whole state set of the working tree -> dataset (first time)
     python scripts/cloud_state.py squash                      squash the dataset history (the year files are rewritten daily)
-    python scripts/cloud_state.py pull-live [--since YYYY-MM-DD] [--live-dir DIR]
-                                                              finished days of data/live newer than --since -> DIR
+    python scripts/cloud_state.py pull-live [--since YYYY-MM-DD | --missing] [--before YYYY-MM-DD] [--live-dir DIR]
+                                                              finished days of data/live newer than --since, or every one
+                                                              DIR lacks, and the cloud run's issue log -> DIR
 
 HF_TOKEN and AETHERGUARD_STATE_REPO (`<user>/<name>`) come from the environment and are never printed: the Actions log of
 a public repository is public.
@@ -44,11 +45,15 @@ LIVE_FULL_DAYS = 3                     # the IMD real-time grids are looked up i
 LIVE_HISTORY_DAYS = 30                 # hysteresis_history_days of configs/live_run.yaml; live/audit.py reads 30 as well
 LIVE_HISTORY_FILES = ("alerts.parquet", "run.json", "features_D0.parquet")
 
+ISSUE_LOG_DIR = f"{LIVE_DIR}/issued/cloud"         # live/issue_log.py: the lines and files the cloud run issued
+
 STATIC_PATTERNS = (
     "data/processed/alerts/alert_config_v3.json",
+    "data/processed/alerts/district_cap/rule_alternative.json",
     "data/processed/alerts/post_rules_v3.json",
     "data/processed/alerts/year_round/levels_year_round.json",
     "data/processed/basemap/india_basemap.npz",
+    "data/processed/districts/cell_districts.parquet",
     "data/processed/features/cell_regions.parquet",
     "data/processed/features/samples/samples_manifest.json",
     "data/processed/features/static_w5/cell_static.parquet",
@@ -83,6 +88,8 @@ def state_patterns(day: date) -> list[str]:
     patterns += [f"{LIVE_DIR}/{d.isoformat()}/*" for d in _days(day, LIVE_FULL_DAYS, 0)]
     patterns += [f"{LIVE_DIR}/{(day - timedelta(days=k)).isoformat()}/{name}"
                  for k in range(LIVE_FULL_DAYS + 1, LIVE_HISTORY_DAYS + 1) for name in LIVE_HISTORY_FILES]
+    patterns.append(f"{ISSUE_LOG_DIR}/log.jsonl")
+    patterns += [f"{ISSUE_LOG_DIR}/{kind}/{d.isoformat()}/*" for kind in ("levels", "cap") for d in _days(day, LIVE_FULL_DAYS, 0)]
     patterns += [f"{REPLAY_DIR}/store_manifest.json", f"{REPLAY_DIR}/live/*",
                  f"reports/live/{day.isoformat()}.md", f"reports/live/audit/{day.isoformat()}.json"]
     return patterns
@@ -180,9 +187,35 @@ def squash() -> int:
     return 0
 
 
-def pull_live(live_dir: Path, since: date | None) -> int:
-    """Copy the finished days (those with a run.json) of the dataset's `data/live` that are newer than `since` into
-    `live_dir`. A day is copied whole under a temporary name and renamed, so a reader never sees half a day."""
+def sync_issue_log(source: Path, target: Path) -> int:
+    """Copy the cloud run's issue log into the local one and return the number of new lines. A log is only ever extended: one that does not start
+    with the lines already held here has been rewritten, and nothing is copied."""
+    if not (source / "log.jsonl").is_file():
+        return 0
+    new, held = (source / "log.jsonl").read_bytes(), b""
+    if (target / "log.jsonl").is_file():
+        held = (target / "log.jsonl").read_bytes()
+    if not new.startswith(held):
+        raise RewrittenLog("the issue log in the dataset does not continue the local copy; nothing was copied from it")
+    for path in sorted(p for p in source.rglob("*") if p.is_file() and p.name != "log.jsonl"):
+        copy = target / path.relative_to(source)
+        if not copy.is_file():
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, copy)
+    target.mkdir(parents=True, exist_ok=True)
+    (target / "log.jsonl.part").write_bytes(new)
+    (target / "log.jsonl.part").replace(target / "log.jsonl")
+    return new.count(b"\n") - held.count(b"\n")
+
+
+class RewrittenLog(RuntimeError):
+    """The issue log in the dataset is not a continuation of the one held here."""
+
+
+def pull_live(live_dir: Path, since: date | None, missing: bool = False, before: date | None = None) -> int:
+    """Copy finished days (those with a run.json) of the dataset's `data/live` into `live_dir`: the ones newer than `since`, or with `missing`
+    every one `live_dir` has no finished run of; `before` leaves out that day and later ones. A day is copied whole under a temporary name and
+    renamed, so a reader never sees half a day. The cloud run's issue log comes with them."""
     token, repo = settings()
     listing = HfApi().list_repo_tree(repo, path_in_repo=LIVE_DIR, repo_type=REPO_TYPE, token=token)
     days = []
@@ -191,14 +224,12 @@ def pull_live(live_dir: Path, since: date | None) -> int:
             days.append(date.fromisoformat(Path(entry.path).name))
         except ValueError:
             continue
-    days = sorted(d for d in days if since is None or d > since)
-    if not days:
-        print("no newer days in the dataset")
-        return 0
+    days = sorted(d for d in days if (since is None or d > since) and (before is None or d < before)
+                  and not (missing and (live_dir / d.isoformat() / "run.json").is_file()))
     copied = []
     with tempfile.TemporaryDirectory() as scratch:
         snapshot_download(repo, repo_type=REPO_TYPE, local_dir=scratch, token=token,
-                          allow_patterns=[f"{LIVE_DIR}/{d.isoformat()}/*" for d in days])
+                          allow_patterns=[f"{ISSUE_LOG_DIR}/*", *(f"{LIVE_DIR}/{d.isoformat()}/*" for d in days)])
         for d in days:
             source = Path(scratch) / LIVE_DIR / d.isoformat()
             if not (source / "run.json").is_file():
@@ -210,7 +241,9 @@ def pull_live(live_dir: Path, since: date | None) -> int:
             shutil.rmtree(target, ignore_errors=True)
             staged.rename(target)
             copied.append(d)
-    print(f"pulled {len(copied)} days" + (f": {copied[0]}..{copied[-1]}" if copied else ""))
+        lines = sync_issue_log(Path(scratch) / ISSUE_LOG_DIR, live_dir / "issued" / "cloud")
+    print((f"pulled {len(copied)} days: {', '.join(d.isoformat() for d in copied)}" if copied else "no new days in the dataset")
+          + (f"; {lines} new lines of the cloud issue log" if lines else ""))
     return 0
 
 
@@ -225,7 +258,10 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
             command.add_argument("--scratch", help="folder name under data/ and reports/ that a backtest wrote to")
     sub.add_parser("squash")
     live = sub.add_parser("pull-live")
-    live.add_argument("--since", type=date.fromisoformat, default=None, help="only days after this one, YYYY-MM-DD")
+    which = live.add_mutually_exclusive_group()
+    which.add_argument("--since", type=date.fromisoformat, default=None, help="only days after this one, YYYY-MM-DD")
+    which.add_argument("--missing", action="store_true", help="every day the live directory has no finished run of")
+    live.add_argument("--before", type=date.fromisoformat, default=None, help="only days before this one, YYYY-MM-DD")
     live.add_argument("--live-dir", type=Path, default=REPO_ROOT / LIVE_DIR)
     return parser.parse_args(argv)
 
@@ -236,10 +272,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "squash":
             return squash()
         if args.command == "pull-live":
-            return pull_live(args.live_dir, args.since)
+            return pull_live(args.live_dir, args.since, args.missing, args.before)
         if args.command == "push":
             return push(args.root, args.date, args.scratch)
         return {"pull": pull, "seed": seed}[args.command](args.root, args.date)
+    except RewrittenLog as exc:
+        print(f"cloud_state {args.command} failed: {exc}", file=sys.stderr)
+        return 1
     except Exception as exc:
         # The text of a Hub error names the repository: the log of a public repository must not.
         status = getattr(getattr(exc, "response", None), "status_code", None)

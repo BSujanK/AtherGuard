@@ -16,6 +16,9 @@ created locally and its files are not committed). Every `*.csv` in the folder is
 A row that breaks these rules stops the ledger with an error naming the file and line. An empty folder is a valid answer: the
 ledger then reports no events (NaN detection) and still counts the alert cell-days.
 
+This ledger reads the files as they are stored now, so a day that was computed again later counts with its later numbers.
+What was said in time is judged by `verify.accountability`, from the issue log.
+
 The ledger reads every published day of `data/live` (a day with a `run.json` whose status is `complete`) and scores, for each
 lead 0 to 3 and each alert level, with the same matching and bootstrap as the baseline report (`Tolerance(km=10, days=1)`
 by default). Lead 0 is the day's `alerts.parquet`; lead k is `risk_D{k}.parquet`, placed on the date it forecasts. A day

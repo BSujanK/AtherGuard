@@ -141,7 +141,7 @@ jobs:
           cat "$RUNNER_TEMP/time.txt"
           echo "peak_kb=$(awk '/Maximum resident set size/ {print $NF}' "$RUNNER_TEMP/time.txt")" >> "$GITHUB_OUTPUT"
           if [ "$code" -eq 3 ]; then
-            echo "::warning::published with retry_recommended: the rain of the IMD day could not be assembled; a later schedule recomputes it"
+            echo "::warning::published with retry_recommended (rain, a forecast lead or the audit; the bulletin says which); a later schedule recomputes it"
           elif [ "$code" -ne 0 ]; then
             exit "$code"
           fi
@@ -183,9 +183,21 @@ jobs:
               print(f"- audit violations: {run['audit']['total_violations']}")
               print("- lead 0 levels: " + ", ".join(f"{name} {count}" for name, count in levels.items()))
               print(f"- run time: {run['seconds']} s")
+              issue = run.get("issue") or {}
+              if issue.get("status") == "ok":
+                  # the public copy of the log's last hash: the private log can be checked against it later
+                  print(f"- issue log: line {issue['seq']}, sha256 `{issue['hash']}`")
           if os.environ["PEAK_KB"]:
               print(f"- peak memory: {int(os.environ['PEAK_KB']) / 1024:.0f} MiB")
           PY
+
+      # After 18:00 IST a missing run, lead or score fails the job, so GitHub tells the owner; a broken issue log or a failed
+      # audit does so at any hour.
+      - name: Health
+        if: always() && steps.pull.outcome == 'success' && steps.when.outputs.backtest != 'true'
+        env:
+          RUN_DATE: ${{ steps.when.outputs.date }}
+        run: python -m aetherguard.live health --date "$RUN_DATE" --deadline 18:00
 
       - name: Squash the dataset history
         if: always() && github.event_name == 'schedule' && steps.when.outputs.first_of_month == 'true' && steps.push.outcome == 'success'

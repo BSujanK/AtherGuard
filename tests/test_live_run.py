@@ -240,8 +240,10 @@ def test_gfs_missing_drops_the_forecast_leads_but_lead_zero_persists_the_tail(tm
     assert (run_dir(cfg) / "alerts.parquet").is_file() and (run_dir(cfg) / "risk_D0.parquet").is_file()
     assert all(not summary["leads"][k]["published"] for k in "123")
     assert "Forecast lead D+1 not published" in text and "GFS forecast day D+1 not available" in text
-    # the 00-03 UTC hours of IMD day D fall back to persistence (UTC D := UTC D-1): scored, capped at Degraded, no retry
-    assert summary["imd_day_inputs"]["D"]["utc_day_0.125"] == "persist_d1" and summary["retry_recommended"] is False
+    # the 00-03 UTC hours of IMD day D fall back to persistence (UTC D := UTC D-1): scored, capped at Degraded;
+    # the missing forecast leads ask for another attempt (spec 2026-12-23, part B)
+    assert summary["imd_day_inputs"]["D"]["utc_day_0.125"] == "persist_d1"
+    assert summary["retry_recommended"] is True and summary["retry_reason"] == "no forecast for D+1, D+2, D+3"
     alerts = alerts_of(cfg)
     assert alerts["risk"].notna().all() and not alerts["confidence"].eq("High").any()
     assert alerts["confidence_causes"].str.contains(live_run.CAUSE_NOWCAST_TAIL).all()

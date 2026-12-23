@@ -1,0 +1,122 @@
+"""The live service is judged by what the issue log shows was said in time (spec 2026-12-23, section 4)."""
+from datetime import date, datetime, timedelta, timezone
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from aetherguard.grid import latlon_to_cell
+from aetherguard.live import issue_log
+from aetherguard.verify import accountability as A
+
+START = date(2026, 8, 1)
+NEAR, FAR = int(latlon_to_cell(11.55, 76.15)), int(latlon_to_cell(12.55, 75.75))      # more than 100 km apart
+CELLS = pd.DataFrame({"cell_id": [NEAR, FAR], "region": "western_ghats"})
+HEADER = "date,latitude,longitude,location_text,source_url,accuracy_km\n"
+
+
+def publish(live, day, levels, hour_utc=6, on=None, leads=(0, 1, 2, 3)):
+    """Log one run of `day`: `levels` {lead: level of the NEAR cell} (0 elsewhere), issued at `hour_utc` of `on` (the day)."""
+    folder = live / day.isoformat()
+    folder.mkdir(parents=True, exist_ok=True)
+    info = {}
+    for lead in range(4):
+        published = lead in leads
+        info[str(lead)] = {"date": (day + timedelta(days=lead)).isoformat(), "published": published, "levels": {}, "n_scored": 2,
+                           "reason": None if published else "GFS unavailable"}
+        if published:
+            pd.DataFrame({"cell_id": [NEAR, FAR], "level": np.array([levels.get(lead, 0), 0], dtype=np.int8), "risk": [0.25, 0.25],
+                          "confidence": "High"}).to_parquet(folder / ("alerts.parquet" if lead == 0 else f"risk_D{lead}.parquet"), index=False)
+    issued = datetime.combine(on or day, datetime.min.time(), tzinfo=timezone.utc) + timedelta(hours=hour_utc)
+    issue_log.append(live, "local", {"date": day.isoformat(), "leads": info, "audit": {"total_violations": 0}}, issued)
+
+
+def judge(live, tmp_path, rows, today):
+    folder = tmp_path / "events"
+    folder.mkdir(exist_ok=True)
+    (folder / "2026.csv").write_text(HEADER + "".join(f"{d},{lat},{lon},{place},https://example.org/{place},{km}\n"
+                                                      for d, lat, lon, place, km in rows), encoding="utf-8")
+    return A.build(live, folder, CELLS, today)
+
+
+@pytest.fixture
+def live(tmp_path):
+    return tmp_path / "live"
+
+
+def day(k):
+    return START + timedelta(days=k)
+
+
+def test_only_a_forecast_issued_before_the_day_is_a_warning_in_advance(live, tmp_path):
+    publish(live, day(0), {2: 3})
+    publish(live, day(1), {1: 2})
+    publish(live, day(2), {0: 1})
+    slide = judge(live, tmp_path, [(day(2), 11.55, 76.15, "a", 1)], day(2))["slides"][0]
+    assert [slide["leads"][k]["level"] for k in "0123"] == [1, 2, 3, None]
+    assert slide["best_level_in_advance"] == 3 and slide["finding"] == "warned in advance (Emergency)"
+    assert slide["leads"]["3"]["why_nothing"] == A.NO_RUN
+
+
+def test_a_level_raised_on_the_day_is_not_called_a_warning_in_advance(live, tmp_path):
+    publish(live, day(0), {1: 1})
+    publish(live, day(1), {0: 3})
+    assert judge(live, tmp_path, [(day(1), 11.55, 76.15, "a", 1)], day(1))["slides"][0]["finding"] == "Emergency on the day itself, not in advance"
+
+
+def test_the_first_publication_counts_and_a_better_one_made_later_does_not(live, tmp_path):
+    publish(live, day(0), {1: 0})
+    publish(live, day(0), {1: 3}, hour_utc=9)
+    publish(live, day(1), {0: 0})
+    result = judge(live, tmp_path, [(day(1), 11.55, 76.15, "a", 1)], day(1))
+    assert result["slides"][0]["finding"] == "missed: below Warning" and result["service"]["reissued_days"] == 1
+
+
+def test_a_day_computed_afterwards_or_never_is_a_miss_with_that_reason(live, tmp_path):
+    publish(live, day(0), {0: 3}, on=day(5))
+    publish(live, day(2), {0: 0})
+    result = judge(live, tmp_path, [(day(0), 11.55, 76.15, "a", 1), (day(4), 11.55, 76.15, "b", 1)], day(6))
+    assert [s["finding"] for s in result["slides"]] == ["missed: nothing on record (computed after the day)", "missed: below Warning"]
+    assert result["slides"][1]["leads"]["0"]["why_nothing"] == A.NO_RUN and result["slides"][1]["leads"]["2"]["level"] == 0
+    assert result["service"]["counts"] == {"complete": 1, "without forecasts": 0, A.TOO_LATE: 1, A.NO_RUN: 5}
+    assert result["slides_on_issued_days"] == 0
+
+
+def test_an_outage_at_a_landslide_is_a_miss_in_the_score(live, tmp_path):
+    publish(live, day(0), {0: 3})
+    result = judge(live, tmp_path, [(day(1), 11.55, 76.15, "a", 1)], day(1))
+    row = next(r for r in result["skill"] if r["lead"] == 0 and r["level"] == "Warning")
+    assert row["hits"] == 0 and row["slides"] == 1
+
+
+def test_an_alarm_that_always_stands_is_no_better_than_chance_at_its_place(live, tmp_path):
+    for k in range(4):
+        publish(live, day(k), {0: 3})
+    row = next(r for r in judge(live, tmp_path, [(day(2), 11.55, 76.15, "a", 1)], day(3))["skill"] if r["lead"] == 0 and r["level"] == "Emergency")
+    assert row["hits"] == 1 and row["local"] == {"expected_hits": 1.0, "gain": 1.0, "p_value": 1.0}
+    assert row["regional"] == {"expected_hits": 0.5, "gain": 2.0, "p_value": 0.5}       # one of the two places, every day
+
+
+def test_reports_of_one_slide_count_once_with_the_best_location(live, tmp_path):
+    publish(live, day(0), {})
+    publish(live, day(1), {})
+    rows = [(day(0), 11.56, 76.17, "vague", 9), (day(1), 11.55, 76.15, "exact", 1), (day(1), 12.55, 75.75, "other", 1)]
+    result = judge(live, tmp_path, rows, day(1))
+    assert sorted((s["place"], s["reports"]) for s in result["slides"]) == [("exact", 2), ("other", 1)]
+    assert not result["enough_slides"] and "decide nothing yet" in A.markdown(result)
+
+
+def test_the_expected_number_of_slides_adds_the_risks_issued_in_time(live, tmp_path):
+    publish(live, day(0), {})
+    publish(live, day(1), {}, on=day(3))
+    assert judge(live, tmp_path, [], day(1))["expected_slides"] == pytest.approx(0.5)
+
+
+def test_the_upper_tail_of_unequal_chances():
+    assert A.upper_tail(np.array([0.5, 0.2]), 1) == pytest.approx(1 - 0.5 * 0.8)
+    assert A.upper_tail(np.array([0.5, 0.2]), 2) == pytest.approx(0.1)
+
+
+def test_without_a_log_there_is_nothing_to_judge(live, tmp_path):
+    with pytest.raises(ValueError, match="issue log is empty"):
+        judge(live, tmp_path, [], day(0))

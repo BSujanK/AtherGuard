@@ -167,6 +167,46 @@ def test_pull_live_copies_the_finished_days_newer_than_since(hub, tmp_path):
     assert (live / "2026-12-04" / "run.json").is_file()
 
 
+def cloud_day(hub, day, line, previous=b""):
+    """The dataset after a cloud run of `day`: the day, and its issue log with one more line."""
+    hub["files"].update({f"data/live/{day}/{name}": b"x" for name in ("alerts.parquet", "run.json")})
+    hub["files"]["data/live/issued/cloud/log.jsonl"] = previous + line
+    hub["files"][f"data/live/issued/cloud/levels/{day}/000001.parquet"] = line
+    return previous + line
+
+
+def test_pull_live_missing_fills_the_gaps_and_leaves_the_days_that_are_there(hub, tmp_path):
+    for d in ("2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"):
+        cloud_day(hub, d, b"1\n")
+    live = tmp_path / "live"
+    write(live, "2026-12-03/run.json", b"local")
+    write(live, "2026-12-04/alerts.parquet", b"a run that was stopped")
+    assert cloud_state.main(["pull-live", "--missing", "--before", "2026-12-05", "--live-dir", str(live)]) == 0
+    assert sorted(p.name for p in live.iterdir()) == ["2026-12-02", "2026-12-03", "2026-12-04", "issued"]
+    assert (live / "2026-12-03" / "run.json").read_bytes() == b"local" and (live / "2026-12-04" / "run.json").is_file()
+
+
+def test_the_cloud_issue_log_is_only_ever_extended_here(hub, tmp_path, capsys):
+    live = tmp_path / "live"
+    first = cloud_day(hub, "2026-12-04", b"1\n")
+    assert cloud_state.main(["pull-live", "--missing", "--live-dir", str(live)]) == 0
+    both = cloud_day(hub, "2026-12-05", b"2\n", first)
+    assert cloud_state.main(["pull-live", "--missing", "--live-dir", str(live)]) == 0
+    log = live / "issued" / "cloud" / "log.jsonl"
+    assert log.read_bytes() == both and "1 new lines of the cloud issue log" in capsys.readouterr().out
+    assert (live / "issued" / "cloud" / "levels" / "2026-12-05" / "000001.parquet").is_file()
+    cloud_day(hub, "2026-12-06", b"9\n", b"rewritten\n")
+    assert cloud_state.main(["pull-live", "--missing", "--live-dir", str(live)]) == 1
+    assert log.read_bytes() == both and "does not continue the local copy" in capsys.readouterr().err
+
+
+def test_the_state_of_a_run_holds_the_whole_issue_log_and_the_files_of_the_last_days():
+    patterns = cloud_state.state_patterns(DAY)
+    assert "data/live/issued/cloud/log.jsonl" in patterns
+    assert "data/live/issued/cloud/levels/2026-12-02/*" in patterns and "data/live/issued/cloud/cap/2026-12-05/*" in patterns
+    assert not any("issued/cloud/levels/2026-12-01" in p for p in patterns)
+
+
 def test_the_commands_print_neither_the_token_nor_the_repository(hub, tmp_path, capsys):
     write(tmp_path, "data/processed/terrain/cell_terrain.parquet")
     for command in ("seed", "pull", "push"):

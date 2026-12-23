@@ -6,8 +6,8 @@
   The task runs  <project>\.venv\Scripts\python.exe -m aetherguard.live run --date today  with the project as the working
   directory and appends all output to  data\live\logs\<yyyy-MM-dd>.log.
   It starts after a missed time as soon as the laptop is available (StartWhenAvailable) and is restarted up to 3 times,
-  30 minutes apart, when a run ends with a non-zero exit code (1 error; 3 = published but the rain of the IMD day could
-  not be assembled yet, so a later attempt may fill the gap). The last attempt of a 11:00 start is 12:30.
+  30 minutes apart, when a run ends with a non-zero exit code (1 error; 3 = published, but the rain of the IMD day or a
+  forecast is missing or the audit failed, so a later attempt may do better). The last attempt of a 11:00 start is 12:30.
   The time is the laptop's local time; the live run itself works on the IST date, so the laptop clock must be on IST.
 
 .PARAMETER Remove   Unregister the task.
@@ -30,6 +30,7 @@ $Python = Join-Path $Project '.venv\Scripts\python.exe'
 $LogDir = Join-Path $Project 'data\live\logs'
 $Self = $MyInvocation.MyCommand.Path
 $RunArguments = '-m aetherguard.live run --date today'
+$PullArguments = 'scripts\cloud_state.py pull-live --missing --live-dir data\live'
 # A start on wake or logon fires before Wi-Fi reconnects; a run then finds every source unresolvable and publishes an
 # unscored day (2026-11-08, 2026-11-09). So the task first waits for the name of the NASA archive to resolve.
 $NetworkHost = 'cmr.earthdata.nasa.gov'
@@ -53,8 +54,20 @@ if ($Execute) {
     if ($waited -ge 30) {
         Add-Content -Path $log -Value "$(Get-Date -Format s) network wait: started the run after $waited s"
     }
+    # Days this laptop missed come from the cloud run first, so the level history has no gap. When today's run fails, the
+    # cloud's run of today is taken over as well. Neither changes the exit code: the run's own result decides.
+    $today = Get-Date -Format 'yyyy-MM-dd'
+    if ($env:HF_TOKEN -and $env:AETHERGUARD_STATE_REPO) {
+        cmd.exe /c "`"$Python`" $PullArguments --before $today >> `"$log`" 2>&1"
+    }
     cmd.exe /c "`"$Python`" $RunArguments >> `"$log`" 2>&1"
-    exit $LASTEXITCODE
+    $result = $LASTEXITCODE
+    if ($result -ne 0 -and $env:HF_TOKEN -and $env:AETHERGUARD_STATE_REPO) {
+        cmd.exe /c "`"$Python`" $PullArguments >> `"$log`" 2>&1"
+    }
+    cmd.exe /c "`"$Python`" -m aetherguard.verify accountability --out data\live >> `"$log`" 2>&1"
+    cmd.exe /c "`"$Python`" -m aetherguard.live health --deadline 18:00 >> `"$log`" 2>&1"
+    exit $result
 }
 
 $ActionArguments = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Self`" -Execute"
@@ -66,6 +79,8 @@ if ($DryRun) {
     Write-Output "Trigger:          daily at $Time local time, again 30, 60 and 90 minutes later (idempotent retries); again every hour from 13:00 to 23:00 (a finished day is skipped at once) and 10 minutes after logon"
     Write-Output "Action:           powershell.exe $ActionArguments"
     Write-Output "Runs:             `"$Python`" $RunArguments"
+    Write-Output "Before it:        `"$Python`" $PullArguments (days before today; today too when the run fails)"
+    Write-Output "After it:         -m aetherguard.verify accountability --out data\live, then -m aetherguard.live health --deadline 18:00"
     Write-Output "Network wait:     up to $NetworkWaitMinutes minutes for $NetworkHost to resolve before the run"
     Write-Output "Working dir:      $Project"
     Write-Output "Log file:         $LogDir\<yyyy-MM-dd>.log"

@@ -1,4 +1,4 @@
-"""`python -m aetherguard.verify baseline|heldout|ledger|inventory|seasons|operating-point|sources|assembly|harvest` (see aetherguard.verify.report, .heldout, .ledger, .inventory, .seasons, .operating_point, .open_sources, .assembly and .harvest)."""
+"""`python -m aetherguard.verify baseline|heldout|ledger|inventory|seasons|operating-point|sources|assembly|harvest|accountability` (see aetherguard.verify.report, .heldout, .ledger, .inventory, .seasons, .operating_point, .open_sources, .assembly, .harvest and .accountability)."""
 from __future__ import annotations
 
 import argparse
@@ -8,7 +8,7 @@ from pathlib import Path
 
 from ..config import PROJECT_ROOT
 from ..live import run as live_run
-from . import assembly, geocode, harvest, heldout, inventory, ledger, open_sources, operating_point, report, seasons
+from . import accountability, assembly, geocode, harvest, heldout, inventory, ledger, open_sources, operating_point, report, seasons
 from .geocode import GeocodeError
 
 
@@ -25,6 +25,10 @@ def main(argv=None) -> int:
     live = sub.add_parser("ledger", help=f"write reports/{ledger.REPORT_STEM}.{{json,md}}: published alerts against reported events")
     live.add_argument("--out", type=Path, default=PROJECT_ROOT / "reports", help="report directory (default reports/)")
     live.add_argument("--today", type=date.fromisoformat, default=None, help="YYYY-MM-DD, default the IST date today")
+    said = sub.add_parser("accountability", help=f"write reports/{accountability.REPORT_STEM}.{{json,md}}: what was issued in time against what happened")
+    said.add_argument("--out", type=Path, default=PROJECT_ROOT / "reports", help="report directory (default reports/)")
+    said.add_argument("--today", type=date.fromisoformat, default=None, help="YYYY-MM-DD, default the IST date today")
+    said.add_argument("--live-dir", type=Path, default=None, help="default: the live directory of configs/live_run.yaml")
     events = sub.add_parser("inventory", help="geocode raw/<year>.csv of the reported-events folder into <year>.csv and "
                                               f"{inventory.REPORT_NAME}")
     events.add_argument("--dir", type=Path, default=ledger.REPORTED_DIR, help="reported-events folder (default data/raw/manual/reported_events/)")
@@ -70,6 +74,8 @@ def main(argv=None) -> int:
              "report": lambda: assembly.write_report(args.out, say)}[args.action]()
         elif args.command == "ledger":
             ledger.write_ledger(args.out, args.today, say)
+        elif args.command == "accountability":
+            accountability.write(args.live_dir or live_run.live_root(live_run.load_run_config()), args.out, args.today, say)
         elif args.command == "seasons":
             seasons.run(args.years, args.out, args.force, say)
         elif args.command == "operating-point":
