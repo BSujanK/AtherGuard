@@ -642,15 +642,8 @@ REGION_TEXT = {"himalaya": "Himalaya", "western_ghats": "Western Ghats"}
 BAND_TEXT = ["below 1,000 m", "1,000-2,000 m", "2,000-3,000 m", "3,000-4,000 m", "4,000 m and above"]
 
 
-def markdown(result: dict) -> str:
-    s, d = result["summary"], result["summary"]["diagnosis"]
-    crit = result["heldout_criterion"]
-    years = s["years"]
-    lines = ["# Year-round alerts: what a level means outside June-September (phase 8, development)", "",
-             f"Development years {years[0]}-{years[-1]} only, out of fold, every one of the 36,792 scored cells "
-             "(`data/processed/alerts/year_round/summary.json`, from `python -m aetherguard.verify.year_round`). "
-             "Nothing here is wired into the live run. A change of the out-of-season levels would be a model change.", ""]
-    lines += ["## Answer", ""] + [f"- {x}" for x in result["findings"]] + [""]
+def _strata_section(d: dict) -> list[str]:
+    lines = []
     lines += ["## Today's chain by region and season", "",
               "Published share = cell-days at the level or above after the whole chain (`uncertain_high`, rain cap, hold "
               "release, hysteresis). Hits = development events on their own cell and day at the level or above. "
@@ -683,6 +676,11 @@ def markdown(result: dict) -> str:
                          f"{_p(w['uncertain_added_share'])} | {_p(w['published_share'])} | {_p(em['point_share'])} | "
                          f"{_p(em['published_share'])} | {_f(wa['hold_inflation'], 2)} / {_f(em['hold_inflation'], 2)} | "
                          f"{_p(row['rain_ok_share'], 1)} | {_p(rain.get('share_below_minimum'), 1)} |")
+    return lines
+
+
+def _elevation_section(d: dict) -> list[str]:
+    lines = []
     lines += ["", "Himalaya by elevation band (Watch+ published):", "",
               "| season | band | share of cell-days | events | Watch+ share | hits per 100k Watch+ cell-days |",
               "|---|---|---|---|---|---|"]
@@ -694,6 +692,12 @@ def markdown(result: dict) -> str:
             if row:
                 lines.append(f"| {SEASON_TEXT[season]} | {text} | {_p(row['cell_days'] / total, 1)} | {row['events']} | "
                              f"{_p(row['Watch+']['published_share'], 1)} | {_f(row['Watch+']['hits_per_100k'], 2)} |")
+    return lines
+
+
+def _live_section(result: dict) -> list[str]:
+    lines = []
+    s, d = result["summary"], result["summary"]["diagnosis"]
     lines += ["", "## The live days so far (lead 0, published)", "",
               "| month | model | region | days | Watch+ | Warning+ | Emergency | Emergency held by the hysteresis "
               "(cells, summed) | 7-day rain at or above the rain minimum |", "|---|---|---|---|---|---|---|---|---|"]
@@ -721,6 +725,11 @@ def markdown(result: dict) -> str:
                   "Emergency cells of 36,792:", "", "| day | v4 | v3 |", "|---|---|---|"]
         for day, entry in s["live_replays"].items():
             lines.append(f"| {day} | {entry['v4']['Emergency']} | {entry['v3']['Emergency']} |")
+    return lines
+
+
+def _candidates_section(s: dict) -> list[str]:
+    lines = []
     lines += ["", "## Candidates (out of season only; June-September is today's chain in every candidate)", "",
               "`m` = the per-season risk scale (thresholds times m), `u` = `uncertain_high` out of season. Hits are "
               "independent slides (records within 10 km and a day merged), cell-exact / tolerant (10 km, 1 day).", ""]
@@ -741,6 +750,11 @@ def markdown(result: dict) -> str:
                   f"`{sel['chosen']}` (largest loss {sel['max_loss']}). Leave one year out (the rule re-chosen without "
                   f"the year, then applied to it): published cell-days reduced {red} (Watch+ / Warning+ / Emergency); "
                   f"slides lost: {lost}.", ""]
+    return lines
+
+
+def _ground_truth_section(s: dict) -> list[str]:
+    lines = []
     lines += ["## Ground truth outside the monsoon (independent slides)", "",
               "| set | " + " | ".join(f"{REGION_TEXT[r]} {SEASON_TEXT[x]}" for r in REGIONS for x in SEASONS) + " |",
               "|---|" + "---|" * (len(REGIONS) * len(SEASONS))]
@@ -759,6 +773,11 @@ def markdown(result: dict) -> str:
                      f"{_p(p['w1_chance_veto_fires_at_10pct_loss'], 0)}. With BIPAD ({p['heldout_v2_all_slides']} slides) "
                      f"the bound would be {_p(p['v2_all_upper_loss_share_if_none_lost'], 1)}. Held-out panels: "
                      f"{'yes (alerts/v4_seasons)' if p['has_heldout_panels'] else 'none (IMERG half-hourly files for January-May 2018-2025 are not on disk)'}.")
+    return lines
+
+
+def _criterion_section(crit: dict) -> list[str]:
+    lines = []
     lines += ["", "## The held-out look (declared before any held-out number; the lead's, once)", "",
               f"Command: `python -m aetherguard.verify.year_round heldout`. Season: {SEASON_TEXT[crit['season']]} "
               f"2018-2025 on `alerts/v4_seasons`. Treatment `{crit['treatment']}` "
@@ -778,6 +797,23 @@ def markdown(result: dict) -> str:
               "4. Beside, not deciding: the same paired detection on assembly v2 with and without BIPAD.", "",
               "Adopt only if 1-3 pass. Adoption still changes published levels (a model change): it needs a reviewed "
               "wiring step and the user's yes. January-May has no held-out panels and stays development-only.", ""]
+    return lines
+
+
+def markdown(result: dict) -> str:
+    s, d = result["summary"], result["summary"]["diagnosis"]
+    years = s["years"]
+    lines = ["# Year-round alerts: what a level means outside June-September (phase 8, development)", "",
+             f"Development years {years[0]}-{years[-1]} only, out of fold, every one of the 36,792 scored cells "
+             "(`data/processed/alerts/year_round/summary.json`, from `python -m aetherguard.verify.year_round`). "
+             "Nothing here is wired into the live run. A change of the out-of-season levels would be a model change.", ""]
+    lines += ["## Answer", ""] + [f"- {x}" for x in result["findings"]] + [""]
+    lines += _strata_section(d)
+    lines += _elevation_section(d)
+    lines += _live_section(result)
+    lines += _candidates_section(s)
+    lines += _ground_truth_section(s)
+    lines += _criterion_section(result["heldout_criterion"])
     if result.get("heldout"):
         lines += heldout_lines(result["heldout"])
     lines += ["## Caveats", ""] + [f"- {x}" for x in CAVEATS] + [""]
