@@ -609,7 +609,7 @@ def test_cli_refuses_a_model_that_is_not_frozen(tmp_path, isolated_data_root, ca
     config = write_cli_config(tmp_path)
     assert live_run.main(["run", "--date", "2026-08-12", "--config", config]) == 1
     assert "v3-live model not frozen yet" in capsys.readouterr().err
-    assert not (tmp_path / "live").exists()
+    assert [p.name for p in (tmp_path / "live").iterdir()] == [live_run.lock.LOCK_FILE]        # nothing of the day was written
     (isolated_data_root / "processed" / "hazard" / "model_unfrozen_test").mkdir(parents=True)
     assert live_run.main(["run", "--date", "2026-08-12", "--config", config]) == 1
     assert "v3-live model not frozen yet" in capsys.readouterr().err
