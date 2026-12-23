@@ -645,9 +645,8 @@ def _f(x, digits: int = 2) -> str:
 
 # -------------------------------------------------------------------------------------------------------- the report
 
-def markdown(study: dict, result: dict, checks: dict, mapping: list[dict]) -> str:
+def _answer_section(study: dict, result: dict) -> list[str]:
     spec = study["spec"]
-    reference, candidate = study["reference"], study["candidate"]
     lines = ["# Stage 3: v5, phase-split inputs and per-season calibration (phase 9, development)", "",
              f"Resume: `python -m aetherguard.hazard.v5_phase dev` (skips every finished seed; then `summarise` and `report`). "
              f"Log: `data/processed/hazard/{study['output_dir']}/run.log`. Spec: `{spec}`, stage 3. Development years 2007-2017 "
@@ -669,29 +668,41 @@ def markdown(study: dict, result: dict, checks: dict, mapping: list[dict]) -> st
               + ", ".join(f"{REGION_TEXT[c['region']]} {SEASON_TEXT[c['season']]} {_f(c['published_eo'])}"
                           f"{' (v5 closer)' if c['closer_than_published'] else ' (v5 not closer)'}"
                           for c in result["criteria"] if c["criterion"] == "out_of_season_eo") + ".", ""]
-    lines += ["## What was run", "",
-              f"{result['seeds']} seeds of year-blocked cross-validation 2007-2017 per model (base seed {result['base_seed']} plus "
-              f"{result['seed_stride']} per seed; seed 0 of v4 reproduces its development run), v4's frozen folds, hyper-parameters, "
-              "negative mix and tree rule, `hazard.cv.run_cv`, the pooled-OOF metrics of `hazard.metrics`. Per seed and model the raw "
-              "out-of-fold scores are calibrated two ways:", "",
-              "- as published: per-region isotonic on all months, fitted on all development years (in-sample); the alert thresholds are "
-              "that model's published ones.",
-              "- per season: isotonic per region and season (Jun-Sep, Oct-Dec, Jan-May), the map applied to a year fitted without "
-              "that year; the alert thresholds are the model's published risk thresholds (`risk_by_region`).", "",
-              "Metrics. Burden of an alert = the weighted universe share it covers in the stratum. Precision = hits per 100,000 alert "
-              "cell-days. E/O = the summed calibrated risk of the alert cell-days over the hits (1 = calibrated). Hits are development "
-              "positive cell-days (every month, 789 in all). June-September precision is taken at the Watch+ burden of v4 under the "
-              "per-season calibration: each model's rows of the stratum are ranked by its calibrated risk, ties by raw score, and cut "
-              "to that weighted universe share. \"Beyond the seed spread\" is read as: v5's seed mean is below v4's by more than "
-              "the seed standard deviation of v4. The E/O of a model is its summed expected over its summed hits across the seeds.", ""]
+    return lines
+
+
+def _run_section(result: dict) -> list[str]:
+    lines = ["## What was run", "",
+             f"{result['seeds']} seeds of year-blocked cross-validation 2007-2017 per model (base seed {result['base_seed']} plus "
+             f"{result['seed_stride']} per seed; seed 0 of v4 reproduces its development run), v4's frozen folds, hyper-parameters, "
+             "negative mix and tree rule, `hazard.cv.run_cv`, the pooled-OOF metrics of `hazard.metrics`. Per seed and model the raw "
+             "out-of-fold scores are calibrated two ways:", "",
+             "- as published: per-region isotonic on all months, fitted on all development years (in-sample); the alert thresholds are "
+             "that model's published ones.",
+             "- per season: isotonic per region and season (Jun-Sep, Oct-Dec, Jan-May), the map applied to a year fitted without "
+             "that year; the alert thresholds are the model's published risk thresholds (`risk_by_region`).", "",
+             "Metrics. Burden of an alert = the weighted universe share it covers in the stratum. Precision = hits per 100,000 alert "
+             "cell-days. E/O = the summed calibrated risk of the alert cell-days over the hits (1 = calibrated). Hits are development "
+             "positive cell-days (every month, 789 in all). June-September precision is taken at the Watch+ burden of v4 under the "
+             "per-season calibration: each model's rows of the stratum are ranked by its calibrated risk, ties by raw score, and cut "
+             "to that weighted universe share. \"Beyond the seed spread\" is read as: v5's seed mean is below v4's by more than "
+             "the seed standard deviation of v4. The E/O of a model is its summed expected over its summed hits across the seeds.", ""]
+    return lines
+
+
+def _cv_section(result: dict, reference: str, candidate: str) -> list[str]:
     ref_cv, new_cv, diff = result["cv"][reference], result["cv"][candidate], result["cv"]["paired_fa_at_90_difference"]
-    lines += ["## Cross-validation (pooled OOF, all months)", "",
-              "| model | FA@90 mean (sd) over seeds | PR-AUC mean | trees mean |", "|---|---|---|---|",
-              f"| v4 | {_f(ref_cv['fa_at_90']['mean'], 4)} ({_f(ref_cv['fa_at_90']['sd'], 4)}) | {_f(ref_cv['pr_auc']['mean'], 4)} | {_f(ref_cv['n_trees']['mean'], 0)} |",
-              f"| v5 | {_f(new_cv['fa_at_90']['mean'], 4)} ({_f(new_cv['fa_at_90']['sd'], 4)}) | {_f(new_cv['pr_auc']['mean'], 4)} | {_f(new_cv['n_trees']['mean'], 0)} |", "",
-              f"FA@90 is a false-alarm share (lower is better). v5 minus v4 per seed: mean {_f(diff['mean'], 4)}, sd {_f(diff['sd'], 4)}; "
-              f"v5 lower in {diff['seeds_candidate_lower']} of {result['seeds']} seeds. This is not one of the declared criteria.", ""]
-    lines += ["## Input mapping (v4 input, v5 input, monotone constraint)", "", "| v4 input | v5 input | constraint |", "|---|---|---|"]
+    lines = ["## Cross-validation (pooled OOF, all months)", "",
+             "| model | FA@90 mean (sd) over seeds | PR-AUC mean | trees mean |", "|---|---|---|---|",
+             f"| v4 | {_f(ref_cv['fa_at_90']['mean'], 4)} ({_f(ref_cv['fa_at_90']['sd'], 4)}) | {_f(ref_cv['pr_auc']['mean'], 4)} | {_f(ref_cv['n_trees']['mean'], 0)} |",
+             f"| v5 | {_f(new_cv['fa_at_90']['mean'], 4)} ({_f(new_cv['fa_at_90']['sd'], 4)}) | {_f(new_cv['pr_auc']['mean'], 4)} | {_f(new_cv['n_trees']['mean'], 0)} |", "",
+             f"FA@90 is a false-alarm share (lower is better). v5 minus v4 per seed: mean {_f(diff['mean'], 4)}, sd {_f(diff['sd'], 4)}; "
+             f"v5 lower in {diff['seeds_candidate_lower']} of {result['seeds']} seeds. This is not one of the declared criteria.", ""]
+    return lines
+
+
+def _mapping_and_checks_section(mapping: list[dict], checks: dict) -> list[str]:
+    lines = ["## Input mapping (v4 input, v5 input, monotone constraint)", "", "| v4 input | v5 input | constraint |", "|---|---|---|"]
     names = {1: "non-decreasing", -1: "non-increasing", 0: "none"}
     lines += [f"| {m['v4'] or '(new)'} | {m['v5']} | {names[m['constraint']]} |" for m in mapping]
     lines += ["", "Unchanged: the ten `stat_*` terrain inputs, the six `iint_*` intensity inputs (their phase split needs the half-hourly "
@@ -706,18 +717,26 @@ def markdown(study: dict, result: dict, checks: dict, mapping: list[dict]) -> st
               f"{checks['tolerance']:g} relative to max(total, 1 mm)): " + "; ".join(
                   f"{n} days max relative difference {s['max_relative_difference']:.1e}, liquid share of the total rain {s['liquid_share_of_total']:.1%}"
                   for n, s in checks["sums_on_samples"].items()) + ".", ""]
-    lines += ["## Out-of-season detection at matched burden (not deciding)", "",
-              "Development positives alerted at Watch+ when each model is cut to v4's per-season Watch+ burden of the stratum "
-              "(seed mean).", "", "| region | season | positives | burden | v4 hits | v5 hits | v4 precision | v5 precision |", "|---|---|---|---|---|---|---|---|"]
+    return lines
+
+
+def _out_of_season_section(result: dict, reference: str, candidate: str) -> list[str]:
+    lines = ["## Out-of-season detection at matched burden (not deciding)", "",
+             "Development positives alerted at Watch+ when each model is cut to v4's per-season Watch+ burden of the stratum "
+             "(seed mean).", "", "| region | season | positives | burden | v4 hits | v5 hits | v4 precision | v5 precision |", "|---|---|---|---|---|---|---|---|"]
     for region in result["regions"]:
         for season in OUT_OF_SEASON:
             d = result["detail"][f"{region}|{season}|watch"]
             lines.append(f"| {REGION_TEXT[region]} | {SEASON_TEXT[season]} | {d['positives']} | {_f(100 * d['target_burden']['mean'], 2)}% | "
                          f"{_f(d[reference]['matched_hits']['mean'], 1)} | {_f(d[candidate]['matched_hits']['mean'], 1)} | "
                          f"{_f(d[reference]['matched_precision']['mean'], 2)} | {_f(d[candidate]['matched_precision']['mean'], 2)} |")
-    lines += ["", "## Per region and season (seed means; per-season calibration unless noted)", "",
-              "| region | season | level | v4 burden | v5 burden | v4 E/O | v5 E/O | v4 E/O as published | v5 E/O as published |",
-              "|---|---|---|---|---|---|---|---|---|"]
+    return lines
+
+
+def _season_section(result: dict, reference: str, candidate: str) -> list[str]:
+    lines = ["", "## Per region and season (seed means; per-season calibration unless noted)", "",
+             "| region | season | level | v4 burden | v5 burden | v4 E/O | v5 E/O | v4 E/O as published | v5 E/O as published |",
+             "|---|---|---|---|---|---|---|---|---|"]
     for region in result["regions"]:
         for season in SEASONS:
             for level, text in LEVELS.items():
@@ -726,9 +745,13 @@ def markdown(study: dict, result: dict, checks: dict, mapping: list[dict]) -> st
                              f"{_f(100 * d[reference]['season_loyo']['burden']['mean'], 2)}% | {_f(100 * d[candidate]['season_loyo']['burden']['mean'], 2)}% | "
                              f"{_f(d[reference]['season_loyo']['expected_over_observed']['mean'])} | {_f(d[candidate]['season_loyo']['expected_over_observed']['mean'])} | "
                              f"{_f(d[reference]['live']['expected_over_observed']['mean'])} | {_f(d[candidate]['live']['expected_over_observed']['mean'])} |")
-    lines += ["", "## Where the out-of-season E/O comes from (not deciding)", "",
-              "Summed over the seeds, per left-out year: expected events of the Watch+ cell-days / hits, under the per-season "
-              "leave-one-year-out calibration. The E/O of the criteria is the column totals' ratio.", ""]
+    return lines
+
+
+def _by_year_section(result: dict, reference: str, candidate: str) -> list[str]:
+    lines = ["", "## Where the out-of-season E/O comes from (not deciding)", "",
+             "Summed over the seeds, per left-out year: expected events of the Watch+ cell-days / hits, under the per-season "
+             "leave-one-year-out calibration. The E/O of the criteria is the column totals' ratio.", ""]
     for key in result["by_year"][reference]:
         region, season = key.split("|")
         years = sorted(result["by_year"][reference][key])
@@ -740,24 +763,47 @@ def markdown(study: dict, result: dict, checks: dict, mapping: list[dict]) -> st
            for m in (reference, candidate) for k in result["by_year"][m]]
     lines += [f"In each stratum and model the single largest left-out year carries {min(top):.0%} to {max(top):.0%} of the expected "
               "events, so the E/O of these criteria rests on a few years; why those years are large was not diagnosed.", ""]
+    return lines
+
+
+def _solid_section(result: dict, candidate: str, mapping: list[dict]) -> list[str]:
     solid = [m["v5"] for m in mapping if m["v4"] is None]
-    lines += ["", "## Solid inputs in v5 (not deciding)", "",
-              "Gain share of a full-data refit at each seed (share of the model's total split gain), mean (sd) and mean rank among "
-              f"{len(result['importance'][candidate])} inputs.", "", "| input | gain share | rank |", "|---|---|---|"]
+    lines = ["", "## Solid inputs in v5 (not deciding)", "",
+             "Gain share of a full-data refit at each seed (share of the model's total split gain), mean (sd) and mean rank among "
+             f"{len(result['importance'][candidate])} inputs.", "", "| input | gain share | rank |", "|---|---|---|"]
     for name in solid:
         g = result["importance"][candidate][name]
         lines.append(f"| {name} | {_f(100 * g['gain_share']['mean'], 2)}% ({_f(100 * g['gain_share']['sd'], 2)}) | {_f(g['rank']['mean'], 1)} |")
+    return lines
+
+
+def _notes_section(result: dict, reference: str, candidate: str) -> list[str]:
+    ref_cv, new_cv = result["cv"][reference], result["cv"][candidate]
     fallbacks = result["calibration_fallbacks"]
-    lines += ["", "## Notes", "",
-              "- Positives per region and season (development): " + "; ".join(
-                  f"{REGION_TEXT[k.split('|')[0]]} {SEASON_TEXT[k.split('|')[1]]} {v}" for k, v in result["positives_by_region_season"].items()) + ".",
-              "- Calibration fallbacks (a region-season whose other years hold no positive, calibrated by the region's all-season map without "
-              f"that year): v4 {len(fallbacks[reference])}, v5 {len(fallbacks[candidate])}."
-              + (" " + "; ".join(f"{r} {SEASON_TEXT[s]} {y}" for r, s, y in fallbacks[candidate]) if fallbacks[candidate] else ""),
-              "- The published alert thresholds were derived on all development years, so the per-season treatment is leave-one-year-out "
-              "in its calibration maps only, for both models alike.",
-              f"- Runtime: v4's own development run took {result['reference_development_run_seconds']:.0f} s for two models at one seed. "
-              f"Here {result['seeds']} seeds of v4 took {ref_cv['cv_seconds']:.0f} s of cross-validation and of v5 {new_cv['cv_seconds']:.0f} s.", ""]
+    lines = ["", "## Notes", "",
+             "- Positives per region and season (development): " + "; ".join(
+                 f"{REGION_TEXT[k.split('|')[0]]} {SEASON_TEXT[k.split('|')[1]]} {v}" for k, v in result["positives_by_region_season"].items()) + ".",
+             "- Calibration fallbacks (a region-season whose other years hold no positive, calibrated by the region's all-season map without "
+             f"that year): v4 {len(fallbacks[reference])}, v5 {len(fallbacks[candidate])}."
+             + (" " + "; ".join(f"{r} {SEASON_TEXT[s]} {y}" for r, s, y in fallbacks[candidate]) if fallbacks[candidate] else ""),
+             "- The published alert thresholds were derived on all development years, so the per-season treatment is leave-one-year-out "
+             "in its calibration maps only, for both models alike.",
+             f"- Runtime: v4's own development run took {result['reference_development_run_seconds']:.0f} s for two models at one seed. "
+             f"Here {result['seeds']} seeds of v4 took {ref_cv['cv_seconds']:.0f} s of cross-validation and of v5 {new_cv['cv_seconds']:.0f} s.", ""]
+    return lines
+
+
+def markdown(study: dict, result: dict, checks: dict, mapping: list[dict]) -> str:
+    reference, candidate = study["reference"], study["candidate"]
+    lines = _answer_section(study, result)
+    lines += _run_section(result)
+    lines += _cv_section(result, reference, candidate)
+    lines += _mapping_and_checks_section(mapping, checks)
+    lines += _out_of_season_section(result, reference, candidate)
+    lines += _season_section(result, reference, candidate)
+    lines += _by_year_section(result, reference, candidate)
+    lines += _solid_section(result, candidate, mapping)
+    lines += _notes_section(result, reference, candidate)
     return "\n".join(lines)
 
 

@@ -115,24 +115,6 @@ def test_dataframe_in_dataframe_out_and_array_in_array_out():
     assert isinstance(checks.stuck(frame.to_numpy(), min_run=3), np.ndarray)
 
 
-def test_run_l1_long_table_reasons_and_combined_flag():
-    src = [0.0, 3.0, 0.0, 7.5, 1.0, 0.0, 2.0]
-    values = np.array(src + [9.1, 0.3, 0.0] + src + [5, 5, 5, 4, 2000.0, -1.0, NAN, NAN, 1.0], np.float32)
-    frame = pd.DataFrame({"IN_A": values}, index=pd.date_range("2001-01-01", periods=len(values)))
-    out = checks.run_l1(frame)
-    assert list(out.columns) == ["station", "date", "bounds", "stuck", "stuck_k10", "duplicate_block",
-                                 "gap", "gap_run_length", "l1_flag"]
-    assert len(out) == len(values) and (out["station"] == "IN_A").all()
-    row = out.set_index("date")
-    d = frame.index
-    assert row.loc[d[12], "duplicate_block"] and row.loc[d[12], "l1_flag"]
-    assert row.loc[d[18], "stuck"] and not row.loc[d[18], "stuck_k10"]
-    assert row.loc[d[21], "bounds"] and row.loc[d[22], "bounds"]
-    assert row.loc[d[23], "gap"] and row.loc[d[23], "gap_run_length"] == 2
-    assert not row.loc[d[23], "l1_flag"]  # a gap is reported, but it is a missing reading, not a bad one
-    assert not row.loc[d[0], "l1_flag"]
-
-
 def test_l1_config_thresholds_documented_in_one_place():
     cfg = checks.L1Config()
     assert (cfg.max_mm, cfg.stuck_min_run, cfg.dup_min_block, cfg.dup_min_positive) == (

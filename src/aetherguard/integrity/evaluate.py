@@ -172,11 +172,6 @@ def retention_from_extremes(flag, extremes) -> dict:
             "n_flagged": denominator - numerator}
 
 
-def genuine_extreme_retention(flag, values: pd.DataFrame, table: pd.DataFrame, eligible, **kwargs) -> dict:
-    """`retention_from_extremes` for the extremes `genuine_extremes(values, eligible, table)` finds."""
-    return retention_from_extremes(flag, genuine_extremes(values, eligible, table, **kwargs).to_numpy())
-
-
 def per_station_hits(hit, mask) -> list[np.ndarray]:
     """One array per station column: `hit` (as float 0/1) on the days where `mask` is True."""
     hit = np.asarray(hit)

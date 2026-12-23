@@ -99,10 +99,6 @@ class LhasaStyle:
         _require(frame, ["rain_acc3_vs_clim"])
         return _nan_to_neg_inf(self.susceptibility(frame) * frame["rain_acc3_vs_clim"].to_numpy(np.float64))
 
-    def rule_alert(self, frame: pd.DataFrame) -> np.ndarray:
-        ratio = frame["rain_acc3_vs_clim"].to_numpy(np.float64)
-        return (self.susceptibility(frame) >= RULE_MIN_CLASS) & (ratio >= TRIGGER_RATIO)
-
     def params(self) -> dict:
         return {"n_classes": N_SUSCEPTIBILITY_CLASSES, "slope_mean_class_edges": self.edges.tolist(),
                 "trigger_ratio": TRIGGER_RATIO, "rule_min_class": RULE_MIN_CLASS}

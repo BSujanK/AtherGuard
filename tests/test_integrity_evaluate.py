@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 import pytest
 from integrity_helpers import synthetic_set
 
@@ -154,25 +155,30 @@ def test_extreme_percentile_is_per_station_and_needs_enough_wet_days():
     assert not evaluate.genuine_extremes(values, eligible, table, min_wet_days=10_000).to_numpy().any()
 
 
+def genuine_extreme_retention(flag, values: pd.DataFrame, table: pd.DataFrame, eligible, **kwargs) -> dict:
+    """`evaluate.retention_from_extremes` for the extremes `genuine_extremes(values, eligible, table)` finds."""
+    return evaluate.retention_from_extremes(flag, evaluate.genuine_extremes(values, eligible, table, **kwargs).to_numpy())
+
+
 def test_retention_counts_numerator_and_denominator():
     values, table = extreme_setup()
     eligible = np.ones(values.shape, dtype=bool)
-    none = evaluate.genuine_extreme_retention(np.zeros(values.shape, dtype=bool), values, table, eligible)
+    none = genuine_extreme_retention(np.zeros(values.shape, dtype=bool), values, table, eligible)
     assert none["retention"] == 1.0 and none["numerator"] == none["denominator"] > 0 and none["n_flagged"] == 0
     flag = np.zeros(values.shape, dtype=bool)
     flag[50, 0] = True                       # flag the corroborated extreme at IN_A
     flag[80, 0] = True                       # flagging a non-extreme must not matter
-    out = evaluate.genuine_extreme_retention(flag, values, table, eligible)
+    out = genuine_extreme_retention(flag, values, table, eligible)
     assert out["denominator"] == none["denominator"] and out["numerator"] == none["numerator"] - 1
     assert out["retention"] == pytest.approx(out["numerator"] / out["denominator"]) and out["n_flagged"] == 1
-    everything = evaluate.genuine_extreme_retention(np.ones(values.shape, dtype=bool), values, table, eligible)
+    everything = genuine_extreme_retention(np.ones(values.shape, dtype=bool), values, table, eligible)
     assert everything["retention"] == 0.0 and everything["denominator"] == none["denominator"]
 
 
 def test_retention_is_nan_when_there_are_no_extremes():
     values, table = extreme_setup()
-    out = evaluate.genuine_extreme_retention(np.zeros(values.shape, dtype=bool), values, table,
-                                             np.zeros(values.shape, dtype=bool))
+    out = genuine_extreme_retention(np.zeros(values.shape, dtype=bool), values, table,
+                                    np.zeros(values.shape, dtype=bool))
     assert out["denominator"] == 0 and np.isnan(out["retention"])
 
 

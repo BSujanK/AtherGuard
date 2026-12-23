@@ -383,11 +383,6 @@ def _region_calibrator(pos: np.ndarray, pos_region: np.ndarray, neg: np.ndarray,
     return cal.RegionCalibrator(by_region, pooled, min_positives)
 
 
-def region_positive_counts(layout: Layout, regions) -> dict[str, int]:
-    """Out-of-fold positives per region (what `fit_region_calibrator` compares with `min_positives`)."""
-    return {r: int((layout.positives["region"] == r).sum()) for r in regions}
-
-
 def fit_region_calibrator(layout: Layout, oof: Oof, regions, min_positives: int) -> cal.RegionCalibrator:
     """Per-region weighted isotonic calibrators on the pooled OOF scores; a region with fewer than `min_positives`
     OOF positives is left to the pooled calibrator (identical to `fit_calibrator`)."""

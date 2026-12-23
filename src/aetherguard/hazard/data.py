@@ -30,7 +30,6 @@ from ..manifest import sha256_file
 TRAIN = "train"
 VALIDATION = "validation"
 TEST = "test_2018"
-MODEL_SPLITS = (TRAIN, VALIDATION, TEST)
 DEVELOPMENT_SPLITS = (TRAIN, VALIDATION)
 SAMPLE_NAMES = {TRAIN: "train_samples", VALIDATION: "validation_samples", TEST: "test_2018_samples"}
 UNIVERSE_NAMES = {TRAIN: "universe_train", VALIDATION: "universe_validation", TEST: "universe_test_2018"}
@@ -198,14 +197,6 @@ class SplitData:
         return universe_negatives(self.universe)
 
 
-def load_split(split: str, directory: Path | None = None) -> SplitData:
-    if split not in MODEL_SPLITS:
-        raise ValueError(f"split must be one of {MODEL_SPLITS}")
-    samples = load_features(SAMPLE_NAMES[split], directory)
-    universe = load_features(UNIVERSE_NAMES[split], directory)
-    return split_data(split, samples, universe)
-
-
 def split_data(split: str, samples: pd.DataFrame, universe: pd.DataFrame) -> SplitData:
     positives_all = samples[samples["kind"] == "positive"]
     out_of_domain = positives_all[~positives_all["in_domain"].astype(bool)]
@@ -214,19 +205,6 @@ def split_data(split: str, samples: pd.DataFrame, universe: pd.DataFrame) -> Spl
                      n_out_of_domain={r: int((out_of_domain["region"] == r).sum()) for r in sorted(sizes.index)},
                      matched=samples[samples["kind"] == "negative"], universe=universe,
                      universe_sizes={r: int(v) for r, v in sizes.items()})
-
-
-def evaluation_frame(data: SplitData, regions=None, include_buffer: bool = False) -> pd.DataFrame:
-    """Positives (label 1, eval_weight 1) followed by weighted universe negatives (label 0, eval_weight = weight)."""
-    negatives = universe_negatives(data.universe, include_buffer)
-    positives = data.positives.assign(label=np.int8(1))
-    columns = [c for c in positives.columns if c in negatives.columns]
-    frame = pd.concat([positives[columns].assign(eval_weight=1.0),
-                       negatives[columns].assign(eval_weight=negatives["weight"].to_numpy(dtype=np.float64))],
-                      ignore_index=True)
-    if regions is not None:
-        frame = frame[frame["region"].isin(list(regions))].reset_index(drop=True)
-    return frame
 
 
 def base_rates(data: SplitData) -> dict:

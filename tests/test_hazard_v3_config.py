@@ -401,9 +401,14 @@ def world():
     return layout, oof
 
 
+def region_positive_counts(layout: cv.Layout, regions) -> dict[str, int]:
+    """Out-of-fold positives per region (what `fit_region_calibrator` compares with `min_positives`)."""
+    return {r: int((layout.positives["region"] == r).sum()) for r in regions}
+
+
 def test_fit_region_calibrator_uses_each_regions_rows_and_the_pooled_fit_otherwise(world):
     layout, oof = world
-    counts = cv.region_positive_counts(layout, REGIONS)
+    counts = region_positive_counts(layout, REGIONS)
     assert sum(counts.values()) == 160 and min(counts.values()) < 60 < max(counts.values())
     both = cv.fit_region_calibrator(layout, oof, REGIONS, 25)
     assert sorted(both.by_region) == list(REGIONS) and both.min_positives == 25
@@ -459,7 +464,7 @@ def test_region_calibration_summary_reports_each_regions_ece_and_mean_versus_obs
         expected = (risk_pos[p_r].sum() + np.sum(layout.neg_weight[n_r] * risk_neg[n_r])) / population
         assert entry["crossfit_per_region"]["mean_predicted"] == pytest.approx(expected)
         assert entry["crossfit_pooled"]["ece_deciles"] >= 0 and len(entry["crossfit_per_region"]["deciles"]) >= 1
-    small = min(REGIONS, key=lambda r: cv.region_positive_counts(layout, REGIONS)[r])
+    small = min(REGIONS, key=lambda r: region_positive_counts(layout, REGIONS)[r])
     pooled_only = cv.region_calibration_summary(layout, oof, REGIONS, 100, cfg)["regions"][small]
     assert pooled_only["calibrator"].startswith("pooled")
     assert pooled_only["crossfit_per_region"]["ece_deciles"] == pytest.approx(pooled_only["crossfit_pooled"]["ece_deciles"])

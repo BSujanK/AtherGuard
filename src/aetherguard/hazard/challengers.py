@@ -15,7 +15,7 @@ Before any challenger is run, the harness recomputes the OOF scores of the selec
 v2 configuration and checks their pooled FA@90 against the values their training runs reported.
 
 Every candidate's out-of-fold scores are saved to `data/processed/hazard/challengers/oof_<name>.parquet` (row keys,
-fold, label, weight, stratum and the raw score) so any two can be paired later; `paired_fa_difference` bootstraps
+fold, label, weight, stratum and the raw score) so any two can be paired later; `paired_fa_differences` bootstraps
 FA@90(a) - FA@90(b) on identical rows with the SAME resample for both. A challenger replaces the selected
 configuration only if its pooled OOF FA@90 is lower by MORE than the paired standard error of the difference
 (`adoption`). test_2018 is never read here.
@@ -144,14 +144,6 @@ def paired_fa_differences(frames: dict[str, pd.DataFrame], pairs, n_boot: int, s
     metrics = {n: {k: {**mt.summarize(points[n][k], boots[n][k], level), "se": mt.bootstrap_se(boots[n][k])}
                    for k in points[n]} for n in frames}
     return {"differences": differences, "metrics": metrics}
-
-
-def paired_fa_difference(oof_a: pd.DataFrame, oof_b: pd.DataFrame, n_boot: int, seed: int, level: float = 0.95) -> dict:
-    """Bootstrap of FA@90(a) - FA@90(b) on identical rows, resampling like the protocol-v2 bootstrap (positives as
-    events, universe rows iid within each year-region stratum) with the SAME resample indices for both scorings.
-    Reports the point and mean difference, its percentile CI, SE and whether the CI excludes zero."""
-    out = paired_fa_differences({"a": oof_a, "b": oof_b}, [("a", "b")], n_boot, seed, level)
-    return out["differences"]["a-b"]
 
 
 # ------------------------------------------------------------------------------------------ adoption rule

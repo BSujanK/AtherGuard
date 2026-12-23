@@ -1,4 +1,3 @@
-import numpy as np
 import pandas as pd
 import pytest
 
@@ -75,18 +74,6 @@ def test_split_data_separates_in_domain_positives_and_counts_out_of_domain():
     assert sum(data.n_out_of_domain.values()) == 4
     assert (data.matched["kind"] == "negative").all()
     assert data.universe_sizes == UNIVERSE_SIZES
-
-
-def test_evaluation_frame_labels_and_weights():
-    samples = synthetic_samples("validation", n_pos=50)
-    data = d.split_data("validation", samples, synthetic_universe("validation", n_per_region=500, n_buffer=10))
-    frame = d.evaluation_frame(data)
-    assert frame["label"].sum() == 50
-    assert (frame.loc[frame["label"] == 1, "eval_weight"] == 1.0).all()
-    assert frame.loc[frame["label"] == 0, "eval_weight"].sum() == pytest.approx(sum(UNIVERSE_SIZES.values()))
-    ghats = d.evaluation_frame(data, regions=["western_ghats"])
-    assert set(ghats["region"]) == {"western_ghats"}
-    assert ghats.loc[ghats["label"] == 0, "eval_weight"].sum() == pytest.approx(UNIVERSE_SIZES["western_ghats"])
 
 
 def test_base_rates_are_positives_per_universe_cell_day():
@@ -166,16 +153,6 @@ def test_load_features_reports_missing_store(tmp_path):
         d.load_features("train_samples", tmp_path)
     with pytest.raises(FileNotFoundError):
         d.load_column_map(tmp_path)
-
-
-def test_load_split_round_trip_from_parquet(tmp_path):
-    synthetic_samples("validation", n_pos=30).to_parquet(tmp_path / "validation_samples_features.parquet")
-    synthetic_universe("validation").to_parquet(tmp_path / "universe_validation_features.parquet")
-    data = d.load_split("validation", tmp_path)
-    assert len(data.positives) == 30
-    with pytest.raises(ValueError):
-        d.load_split("test_sparse", tmp_path)
-    assert np.isfinite(d.base_rates(data)["overall"]["base_rate"])
 
 
 # ------------------------------------------------------------------------------------------- development

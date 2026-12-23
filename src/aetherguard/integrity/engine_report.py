@@ -377,19 +377,10 @@ def tau_transfer(engine: IntegrityEngine, scores: dict, mats, data: Data) -> dic
 
 # ------------------------------------------------------------------------------------------------ report
 
-def build_report(data: Data, n_boot: int, retrain_note: str = "") -> tuple[dict, dict]:
-    t0 = time.monotonic()
-    timings = {}
+def _predict_and_score(engine: IntegrityEngine, ablation_engines: dict, data: Data) -> tuple[dict, dict, object]:
+    """Engine predictions per variant, the flag / score matrix of every row and the fitted isolation forest."""
     mats, obs, ids = data.mats, data.obs, data.ids
     feats = data.feats
-    engine = train_engine(data)
-    timings["train_main_s"] = round(time.monotonic() - t0, 1)
-    params = engine.card["selected_params"]
-    engine.save(integrity_dir() / ENGINE_DIR_NAME)
-    ablation_engines = {}
-    for name, opts in ABLATIONS.items():
-        ablation_engines[name] = train_engine(data, params=params, **opts)
-    timings["train_ablations_s"] = round(time.monotonic() - t0 - timings["train_main_s"], 1)
     pred = {"engine": engine.predict(feats, obs, data.refs),
             "engine_no_arbiter": engine.predict(feats, obs, data.refs, use_arbiter=False),
             "engine_arbiter_no_imd": engine.predict(feats, obs, data.refs, use_imd=False),
@@ -401,6 +392,13 @@ def build_report(data: Data, n_boot: int, retrain_note: str = "") -> tuple[dict,
         scores[name] = flag_matrix(flag_pred, obs.index, ids)
     for name, eng in ablation_engines.items():
         scores[f"ablation_{name}"] = model_score_matrix(eng, feats, obs)
+    return pred, scores, model_if
+
+
+def _evaluate_scores(engine: IntegrityEngine, data: Data, scores: dict, n_boot: int) -> tuple[dict, dict, dict]:
+    """Metrics of every row per split; adds the oracle-matched row to `scores`."""
+    mats, obs, ids = data.mats, data.obs, data.ids
+    feats = data.feats
     extremes = {name: evaluate.genuine_extremes(obs, mats.clean, data.tables[table], min_neighbours=minimum).to_numpy()
                 for name, (table, minimum) in RETENTION_VARIANTS.items()}
     evaluation, thresholds = {}, {}
@@ -423,6 +421,24 @@ def build_report(data: Data, n_boot: int, retrain_note: str = "") -> tuple[dict,
     evaluation["test_ex_nepal"] = {"n_stations": int(len(ex_nepal)), "methods": {
         name: evaluate_method(matrix, mats, ex_nepal, extremes, FPR, n_boot) for name, matrix in scores.items()
         if name != "engine_oracle_matched_noaa_wide"}}
+    return evaluation, thresholds, extremes
+
+
+def build_report(data: Data, n_boot: int, retrain_note: str = "") -> tuple[dict, dict]:
+    t0 = time.monotonic()
+    timings = {}
+    mats, obs = data.mats, data.obs
+    feats = data.feats
+    engine = train_engine(data)
+    timings["train_main_s"] = round(time.monotonic() - t0, 1)
+    params = engine.card["selected_params"]
+    engine.save(integrity_dir() / ENGINE_DIR_NAME)
+    ablation_engines = {}
+    for name, opts in ABLATIONS.items():
+        ablation_engines[name] = train_engine(data, params=params, **opts)
+    timings["train_ablations_s"] = round(time.monotonic() - t0 - timings["train_main_s"], 1)
+    pred, scores, model_if = _predict_and_score(engine, ablation_engines, data)
+    evaluation, thresholds, extremes = _evaluate_scores(engine, data, scores, n_boot)
     diagnosis = false_flag_diagnosis(engine, data, scores, evaluation)
     neighbours = reference_arrays(feats, data.refs)["neighbours"]
     for p in pred.values():
@@ -511,9 +527,8 @@ def _rec(result: dict, t: str) -> str:
     return text + _ci(cell["recall_ci"])
 
 
-def render_markdown(report: dict) -> str:
-    cfg, types = report["config"], report["config"]["fault_types"]
-    ev = report["evaluation"]
+def _intro_and_data(report: dict) -> list[str]:
+    types = report["config"]["fault_types"]
     lines = ["# Phase 2 - sensor-integrity engine: gate report", "",
              "Faults are INJECTED into real clean 2007-2024 station series (not real faults); 95% bootstrap CIs over "
              "stations; zero-width intervals print as 'n/a (degenerate)'. Hyper-parameters, calibration and tau use the "
@@ -533,59 +548,75 @@ def render_markdown(report: dict) -> str:
     lines += ["", "scale_drift shortfall (reported, not hidden): the 150-day / density 0.15 dataset has "
               f"{ep['test']['scale_drift']} TEST and {ep['train']['scale_drift']} TRAIN scale_drift episodes, below the "
               "15 / 40 minimum; its recall rests on that few episodes.", ""]
+    return lines
+
+
+def _training_section(report: dict) -> list[str]:
+    cfg = report["config"]
     card = report["engine_card"]
-    lines += ["## Training", "", f"Train rows {card['train_rows']} (frozen seed plus {len(cfg['extra_train_seeds'])} extra "
-              f"injection seeds), VAL rows {card['val_rows']}. Selected {card['selected_params']}; every candidate:", "",
-              "| params | best iteration | VAL macro recall @1% | VAL log-loss |", "|---|---|---|---|"]
+    lines = ["## Training", "", f"Train rows {card['train_rows']} (frozen seed plus {len(cfg['extra_train_seeds'])} extra "
+             f"injection seeds), VAL rows {card['val_rows']}. Selected {card['selected_params']}; every candidate:", "",
+             "| params | best iteration | VAL macro recall @1% | VAL log-loss |", "|---|---|---|---|"]
     for c in card["candidates"]:
         lines.append(f"| {c['params']} | {c['best_iteration']} | {_f(c['val_macro_recall_at_1pct'], 3)} | {_f(c['val_logloss'], 4)} |")
     lines.append("")
-    for split in ("test", "val"):
-        block = ev[split]
-        lines += [f"## {split.upper()} stations ({block['n_stations']}): recall per fault type", "",
-                  "| method | " + " | ".join(types) + " | macro |", "|---|" + "---|" * (len(types) + 1)]
-        for name, result in block["methods"].items():
-            lines.append(f"| {name} | " + " | ".join(_rec(result, t) for t in types) + f" | {_f(result['macro_recall'], 2)} |")
-        lines += ["", f"### {split.upper()}: detection (episodes detected / total, median delay days)", "",
-                  "| method | " + " | ".join(types) + " |", "|---|" + "---|" * len(types)]
-        for name, result in block["methods"].items():
-            if name.startswith("ablation_"):
-                continue
-            lines.append(f"| {name} | " + " | ".join(
-                f"{result['delay'][t]['detected']}/{result['delay'][t]['episodes']}, {_f(result['delay'][t]['median_delay_days'], 1)}"
-                for t in types) + " |")
-        lines += ["", f"### {split.upper()}: PR-AUC (score methods)", "", "| method | " + " | ".join(types) + " |",
-                  "|---|" + "---|" * len(types)]
-        for name, result in block["methods"].items():
-            if not result["binary"]:
-                lines.append(f"| {name} | " + " | ".join(_f(result["per_type"][t]["pr_auc"], 3) for t in types) + " |")
-        lines.append("")
-    test = ev["test"]
+    return lines
+
+
+def _split_tables(split: str, block: dict, types: list[str]) -> list[str]:
+    lines = [f"## {split.upper()} stations ({block['n_stations']}): recall per fault type", "",
+             "| method | " + " | ".join(types) + " | macro |", "|---|" + "---|" * (len(types) + 1)]
+    for name, result in block["methods"].items():
+        lines.append(f"| {name} | " + " | ".join(_rec(result, t) for t in types) + f" | {_f(result['macro_recall'], 2)} |")
+    lines += ["", f"### {split.upper()}: detection (episodes detected / total, median delay days)", "",
+              "| method | " + " | ".join(types) + " |", "|---|" + "---|" * len(types)]
+    for name, result in block["methods"].items():
+        if name.startswith("ablation_"):
+            continue
+        lines.append(f"| {name} | " + " | ".join(
+            f"{result['delay'][t]['detected']}/{result['delay'][t]['episodes']}, {_f(result['delay'][t]['median_delay_days'], 1)}"
+            for t in types) + " |")
+    lines += ["", f"### {split.upper()}: PR-AUC (score methods)", "", "| method | " + " | ".join(types) + " |",
+              "|---|" + "---|" * len(types)]
+    for name, result in block["methods"].items():
+        if not result["binary"]:
+            lines.append(f"| {name} | " + " | ".join(_f(result["per_type"][t]["pr_auc"], 3) for t in types) + " |")
+    lines.append("")
+    return lines
+
+
+def _ablation_section(test: dict) -> list[str]:
     full = test["methods"]["engine_score"]["macro_recall"]
-    lines += ["## Ablations (TEST macro recall of the model score at 1%; delta against the full model)", "",
-              "| variant | macro recall | delta |", "|---|---|---|", f"| full model | {_f(full, 3)} | 0 |"]
+    lines = ["## Ablations (TEST macro recall of the model score at 1%; delta against the full model)", "",
+             "| variant | macro recall | delta |", "|---|---|---|", f"| full model | {_f(full, 3)} | 0 |"]
     for name in ABLATIONS:
         m = test["methods"][f"ablation_{name}"]["macro_recall"]
         lines.append(f"| {name} | {_f(m, 3)} | {_f(m - full, 3)} |")
     lines.append("")
-    for split in ("test", "val"):
-        block = ev[split]
-        lines += [f"## {split.upper()}: genuine-extreme retention, all variants (retained / extremes), and the spike trade-off", "",
-                  "No single number is the safety result. `design-strict` and `wide` need >= 2 neighbours >= 30% of the "
-                  "value; `wide_1neighbour` needs 1; `uncorroborated` has no neighbour condition (proxy, includes "
-                  "unverified readings).", "",
-                  "| method | " + " | ".join(_VARIANT_LABELS[v] for v in RETENTION_VARIANTS) + " | spike recall |",
-                  "|---|" + "---|" * (len(RETENTION_VARIANTS) + 1)]
-        for name in ("engine", "engine_no_arbiter", "engine_arbiter_no_imd", "engine_score", "robust_zscore",
-                     "isolation_forest", "noaa_style_qa_wide", "l1"):
-            r = block["methods"][name]
-            lines.append(f"| {name} | " + " | ".join(_retention_cell(r["retention"][v]) for v in RETENTION_VARIANTS)
-                         + f" | {_rec(r, 'spike')} |")
-        st = block["spike_trade_off"]
-        lines += ["", f"Spike days {st['spike_days']}: flagged without the arbiter {st['flagged_without_arbiter']}, with it "
-                  f"{st['flagged_with_arbiter']}; the arbiter retains {st['retained_by_arbiter']} injected spike days as "
-                  "'genuine extremes' (that is its spike-recall cost).", ""]
-    lines += ["## Repair (flagged, non-retained injected-fault days with a reference)", ""]
+    return lines
+
+
+def _retention_section(split: str, block: dict) -> list[str]:
+    lines = [f"## {split.upper()}: genuine-extreme retention, all variants (retained / extremes), and the spike trade-off", "",
+             "No single number is the safety result. `design-strict` and `wide` need >= 2 neighbours >= 30% of the "
+             "value; `wide_1neighbour` needs 1; `uncorroborated` has no neighbour condition (proxy, includes "
+             "unverified readings).", "",
+             "| method | " + " | ".join(_VARIANT_LABELS[v] for v in RETENTION_VARIANTS) + " | spike recall |",
+             "|---|" + "---|" * (len(RETENTION_VARIANTS) + 1)]
+    for name in ("engine", "engine_no_arbiter", "engine_arbiter_no_imd", "engine_score", "robust_zscore",
+                 "isolation_forest", "noaa_style_qa_wide", "l1"):
+        r = block["methods"][name]
+        lines.append(f"| {name} | " + " | ".join(_retention_cell(r["retention"][v]) for v in RETENTION_VARIANTS)
+                     + f" | {_rec(r, 'spike')} |")
+    st = block["spike_trade_off"]
+    lines += ["", f"Spike days {st['spike_days']}: flagged without the arbiter {st['flagged_without_arbiter']}, with it "
+              f"{st['flagged_with_arbiter']}; the arbiter retains {st['retained_by_arbiter']} injected spike days as "
+              "'genuine extremes' (that is its spike-recall cost).", ""]
+    return lines
+
+
+def _repair_section(report: dict) -> list[str]:
+    lines = ["## Repair (flagged, non-retained injected-fault days with a reference)", ""]
     for split in ("test", "val"):
         r = report["repair"][split]
         lines += [f"### {split.upper()}: {r['faulty_days']} faulty days, {r['flagged_not_retained']} flagged and not retained, "
@@ -596,9 +627,13 @@ def render_markdown(report: dict) -> str:
         lines += ["", f"Band (10th-90th residual percentile) coverage {_f(r['band_coverage'], 3)}; hazard-safe: "
                   f"{r['hazard_safe']['days']} repaired days with true rain >= 50 mm, share repaired >= 50% of truth "
                   f"{_f(r['hazard_safe']['share_repaired_ge_half_truth'], 3)}.", ""]
+    return lines
+
+
+def _stability_section(report: dict) -> list[str]:
     stab = report["seed_stability"]
-    lines += ["## Stability across injection seeds (TEST stations, engine trained once)", "",
-              "| seed | macro recall (score @1%) | macro recall (full engine) | full-engine false-flag rate |", "|---|---|---|---|"]
+    lines = ["## Stability across injection seeds (TEST stations, engine trained once)", "",
+             "| seed | macro recall (score @1%) | macro recall (full engine) | full-engine false-flag rate |", "|---|---|---|---|"]
     for name, entry in stab["by_seed"].items():
         lines.append(f"| {name} | {_f(entry['score_at_1pct']['macro_recall'], 3)} | "
                      f"{_f(entry['full_engine_flags']['macro_recall'], 3)} | {_f(entry['full_engine_flags']['achieved_fpr'], 4)} |")
@@ -607,18 +642,25 @@ def render_markdown(report: dict) -> str:
                      f"{_f(s['macro_recall_max'], 3)}] | | |")
     lines += ["", "Per-type range (score @1%): " + "; ".join(
         f"{t} {_f(v['mean'], 2)} [{_f(v['min'], 2)}, {_f(v['max'], 2)}]" for t, v in stab["summary"]["score_at_1pct"]["per_type"].items()), ""]
+    return lines
+
+
+def _sanity_section(report: dict) -> list[str]:
     sanity = report["real_flag_sanity"]
-    lines += ["## Real NOAA flags 2007-2024 (sanity check)", "",
-              f"n = {sanity['n_flagged_values']} real flagged values ({sanity['by_flag']}), 2007+ only: too few to rank "
-              "methods. Real flags are single-day O/G/S extremes, not streaks or duplicates.", "",
-              "| method | real flags flagged | by NOAA flag | false-flag rate on unflagged days |", "|---|---|---|---|"]
+    lines = ["## Real NOAA flags 2007-2024 (sanity check)", "",
+             f"n = {sanity['n_flagged_values']} real flagged values ({sanity['by_flag']}), 2007+ only: too few to rank "
+             "methods. Real flags are single-day O/G/S extremes, not streaks or duplicates.", "",
+             "| method | real flags flagged | by NOAA flag | false-flag rate on unflagged days |", "|---|---|---|---|"]
     for name, row in sanity["methods"].items():
         lines.append(f"| {name} | {row['flagged_real']} / {sanity['n_flagged_values']} | {row['by_flag']} | "
                      f"{_f(row['false_flag_rate_on_unflagged_valid_days'], 4)} |")
-    diag = report["false_flag_diagnosis"]
-    lines += ["", "## Combined engine at the VAL-chosen threshold: realised false-flag rate and macro recall", "",
-              "| target | combined tau | VAL realised fpr | VAL macro recall | TEST realised fpr | TEST macro recall |",
-              "|---|---|---|---|---|---|"]
+    return lines
+
+
+def _threshold_section(report: dict) -> list[str]:
+    lines = ["", "## Combined engine at the VAL-chosen threshold: realised false-flag rate and macro recall", "",
+             "| target | combined tau | VAL realised fpr | VAL macro recall | TEST realised fpr | TEST macro recall |",
+             "|---|---|---|---|---|---|"]
     for level, r in report["tau_combined"].items():
         lines.append(f"| {level} | {_f(r['tau'], 3)} | {_f(r['val']['achieved_fpr'], 4)} | {_f(r['val']['macro_recall'], 3)} | "
                      f"{_f(r['test']['achieved_fpr'], 4)} | {_f(r['test']['macro_recall'], 3)} |")
@@ -628,33 +670,41 @@ def render_markdown(report: dict) -> str:
     for level, r in report["tau_transfer_model_only"].items():
         lines.append(f"| {level} | {_f(r['tau'], 3)} | {_f(r['val']['achieved_fpr'], 4)} | {_f(r['val']['macro_recall'], 3)} | "
                      f"{_f(r['test']['achieved_fpr'], 4)} | {_f(r['test']['macro_recall'], 3)} |")
-    lines += ["", "## Why the realised TEST false-flag rate differs from the target", "",
-              f"- Combined engine at the 1% target: VAL {_f(diag['val_combined_fpr'], 4)}, TEST {_f(diag['test_combined_fpr'], 4)} "
-              f"(without the arbiter: VAL {_f(diag['val_combined_no_arbiter_fpr'], 4)}, TEST {_f(diag['test_combined_no_arbiter_fpr'], 4)}).",
-              f"- Union effect: L1 alone flags {_f(diag['val_l1_only_fpr'], 4)} of VAL and {_f(diag['test_l1_only_fpr'], 4)} of TEST "
-              f"clean days; the combined tau ({_f(diag['tau_combined_1pct'], 4)}) vs the model-only tau "
-              f"({_f(diag['tau_model_only_1pct'], 4)}) accounts for it on VAL.",
-              f"- Isotonic ties: {diag['val_clean_unique_scores']} distinct calibrated scores over {diag['val_clean_days']} VAL clean "
-              f"days; {_f(diag['val_share_of_clean_scores_equal_to_tau_model'], 5)} of them equal the model-only tau, so plateau "
-              "ties do not move the rate.",
-              f"- Clean-day definition: {diag['clean_day_definition']}.",
-              f"- Model-only flags at the model-only tau: VAL {_f(diag['val_model_only_fpr_at_tau_model'], 4)}, TEST "
-              f"{_f(diag['test_model_only_fpr_at_tau_model'], 4)}.",
-              f"- Concentration: {diag['nepal_false_flags']} of {diag['test_false_flags']} TEST false flags "
-              f"({diag['nepal_share_of_test_false_flags']:.0%}) come from the two Nepal stations, which hold "
-              f"{diag['nepal_share_of_test_clean_days']:.0%} of the TEST clean days; the other TEST stations realise "
-              f"{_f(diag['test_fpr_excluding_nepal'], 4)}. Both Nepal stations are in TEST (none in TRAIN or VAL).",
-              f"- Nepal model false flags by month: {diag['nepal_model_false_flags_by_month']}; by predicted class: "
-              f"{diag['nepal_model_false_flags_by_predicted_class']}.",
-              f"- Missing references do not explain it: VAL model false-flag rate with columns removed "
-              f"{ {k: round(v, 4) for k, v in diag['val_model_fpr_with_columns_missing'].items()} }.", "",
-              "| TEST station | country | upland | clean days | false flags | rate |", "|---|---|---|---|---|---|"]
+    return lines
+
+
+def _diagnosis_section(diag: dict) -> list[str]:
+    lines = ["", "## Why the realised TEST false-flag rate differs from the target", "",
+             f"- Combined engine at the 1% target: VAL {_f(diag['val_combined_fpr'], 4)}, TEST {_f(diag['test_combined_fpr'], 4)} "
+             f"(without the arbiter: VAL {_f(diag['val_combined_no_arbiter_fpr'], 4)}, TEST {_f(diag['test_combined_no_arbiter_fpr'], 4)}).",
+             f"- Union effect: L1 alone flags {_f(diag['val_l1_only_fpr'], 4)} of VAL and {_f(diag['test_l1_only_fpr'], 4)} of TEST "
+             f"clean days; the combined tau ({_f(diag['tau_combined_1pct'], 4)}) vs the model-only tau "
+             f"({_f(diag['tau_model_only_1pct'], 4)}) accounts for it on VAL.",
+             f"- Isotonic ties: {diag['val_clean_unique_scores']} distinct calibrated scores over {diag['val_clean_days']} VAL clean "
+             f"days; {_f(diag['val_share_of_clean_scores_equal_to_tau_model'], 5)} of them equal the model-only tau, so plateau "
+             "ties do not move the rate.",
+             f"- Clean-day definition: {diag['clean_day_definition']}.",
+             f"- Model-only flags at the model-only tau: VAL {_f(diag['val_model_only_fpr_at_tau_model'], 4)}, TEST "
+             f"{_f(diag['test_model_only_fpr_at_tau_model'], 4)}.",
+             f"- Concentration: {diag['nepal_false_flags']} of {diag['test_false_flags']} TEST false flags "
+             f"({diag['nepal_share_of_test_false_flags']:.0%}) come from the two Nepal stations, which hold "
+             f"{diag['nepal_share_of_test_clean_days']:.0%} of the TEST clean days; the other TEST stations realise "
+             f"{_f(diag['test_fpr_excluding_nepal'], 4)}. Both Nepal stations are in TEST (none in TRAIN or VAL).",
+             f"- Nepal model false flags by month: {diag['nepal_model_false_flags_by_month']}; by predicted class: "
+             f"{diag['nepal_model_false_flags_by_predicted_class']}.",
+             f"- Missing references do not explain it: VAL model false-flag rate with columns removed "
+             f"{ {k: round(v, 4) for k, v in diag['val_model_fpr_with_columns_missing'].items()} }.", "",
+             "| TEST station | country | upland | clean days | false flags | rate |", "|---|---|---|---|---|---|"]
     for row in diag["test_top_stations"]:
         lines.append(f"| {row['station']} | {row['country']} | {row['upland']} | {row['clean_days']} | {row['false_flags']} | "
                      f"{_f(row['rate'], 4)} |")
+    return lines
+
+
+def _ex_nepal_and_cv_section(report: dict, types: list[str]) -> list[str]:
     ex = report["evaluation"]["test_ex_nepal"]
-    lines += ["", f"### TEST without the two Nepal stations ({ex['n_stations']} stations; post-hoc sensitivity, not used for any "
-              "selection)", "", "| method | " + " | ".join(types) + " | macro |", "|---|" + "---|" * (len(types) + 1)]
+    lines = ["", f"### TEST without the two Nepal stations ({ex['n_stations']} stations; post-hoc sensitivity, not used for any "
+             "selection)", "", "| method | " + " | ".join(types) + " | macro |", "|---|" + "---|" * (len(types) + 1)]
     for name, result in ex["methods"].items():
         lines.append(f"| {name} | " + " | ".join(_rec(result, t) for t in types) + f" | {_f(result['macro_recall'], 2)} |")
     lines.append("")
@@ -668,9 +718,13 @@ def render_markdown(report: dict) -> str:
     lines += ["", f"OOF outputs (real series, `engine_outputs_2007_oof.parquet`): {o['rows']} rows, trust NaN share "
               f"{_f(o['trust_nan_share'], 3)} (days without a value), flagged {_f(o['flagged_share_of_observed'], 4)} of "
               f"observed days, {o['genuine_extreme_days']} genuine-extreme days, {o['memory_mb']} MB.", ""]
+    return lines
+
+
+def _gate_section(report: dict) -> list[str]:
     gate = report["gate_assessment"]
-    lines += ["## Gate assessment (TEST)", "", gate["statement"], "",
-              "### Primary: the combined engine at the VAL-chosen 1% tau against each baseline (recall CIs over stations)", ""]
+    lines = ["## Gate assessment (TEST)", "", gate["statement"], "",
+             "### Primary: the combined engine at the VAL-chosen 1% tau against each baseline (recall CIs over stations)", ""]
     lines += [f"- {line}" for line in gate["primary"]]
     lines += ["", "### Secondary: the model score alone at a matched 1% on the TEST clean days", ""]
     lines += [f"- {line}" for line in gate["secondary_model_score"]]
@@ -682,6 +736,26 @@ def render_markdown(report: dict) -> str:
               "recall measures detection of synthetic faults, not of the faults real gauges produce (the 10 real flags "
               "are too few to say); references exist only from 2007, so none of the 1990-2004 clean data is used.", "",
               f"Runtime (s): {report['timings_s']}.", ""]
+    return lines
+
+
+def render_markdown(report: dict) -> str:
+    types = report["config"]["fault_types"]
+    ev = report["evaluation"]
+    lines = _intro_and_data(report)
+    lines += _training_section(report)
+    for split in ("test", "val"):
+        lines += _split_tables(split, ev[split], types)
+    lines += _ablation_section(ev["test"])
+    for split in ("test", "val"):
+        lines += _retention_section(split, ev[split])
+    lines += _repair_section(report)
+    lines += _stability_section(report)
+    lines += _sanity_section(report)
+    lines += _threshold_section(report)
+    lines += _diagnosis_section(report["false_flag_diagnosis"])
+    lines += _ex_nepal_and_cv_section(report, types)
+    lines += _gate_section(report)
     return "\n".join(lines)
 
 
