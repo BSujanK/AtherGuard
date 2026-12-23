@@ -21,6 +21,8 @@ same model reproduces them:
 """
 from __future__ import annotations
 
+import json
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -125,9 +127,19 @@ def check_uncertain(model, table: pd.DataFrame, features: pd.DataFrame, raw: pd.
                                        stored != expected})
 
 
+def _lists(text, names: list[str], values: list[float]) -> bool:
+    """Whether a `shap_json` text lists exactly these inputs, in this order, with these contributions (1e-9 relative)."""
+    try:
+        listed = json.loads(text)
+    except (TypeError, ValueError):
+        return False
+    return len(listed) == len(names) and all(
+        item.get("feature") == name and abs(item.get("contribution", math.nan) - value) <= 1e-12 + 1e-9 * abs(value)
+        for item, name, value in zip(listed, names, values))
+
+
 def check_contributions(model, table: pd.DataFrame, features: pd.DataFrame, scorable: np.ndarray, found) -> None:
     """The full contribution vector of the scorable rows: base + sum == margin, and `shap_json` lists the top five."""
-    import json
     if "shap_json" not in table.columns or not scorable.any():
         return
     features = features.drop_duplicates("cell_id").set_index("cell_id").reindex(table["cell_id"].to_numpy()).reset_index()
@@ -135,23 +147,14 @@ def check_contributions(model, table: pd.DataFrame, features: pd.DataFrame, scor
     contribution = model.booster.predict(matrix, num_iteration=model.best_iteration, pred_contrib=True)
     margin = model.booster.predict(matrix, num_iteration=model.best_iteration, raw_score=True)
     off = np.abs(contribution.sum(axis=1) - margin) > MARGIN_ATOL
+    order = np.argsort(-np.abs(contribution[:, :-1]), axis=1, kind="stable")[:, :TOP_CONTRIBUTIONS]
+    sizes = np.take_along_axis(contribution, order, axis=1).tolist()
     rows = np.flatnonzero(scorable)
-    wrong = np.zeros(len(table), dtype=bool)
+    texts = table["shap_json"].to_numpy()[rows]
+    differs = [not _lists(text, [model.columns[j] for j in columns], values)
+               for text, columns, values in zip(texts, order.tolist(), sizes)]
+    wrong, listed_wrong = np.zeros(len(table), dtype=bool), np.zeros(len(table), dtype=bool)
     wrong[rows[off]] = True
-    problems = {"base + the sum of all contributions is not the raw margin": wrong}
-    listed_wrong = np.zeros(len(table), dtype=bool)
-    shap = table["shap_json"].to_numpy()
-    for k, row in enumerate(rows):
-        order = np.argsort(-np.abs(contribution[k, :-1]), kind="stable")[:TOP_CONTRIBUTIONS]
-        try:
-            listed = json.loads(shap[row])
-        except (TypeError, ValueError):
-            listed_wrong[row] = True
-            continue
-        want = [(model.columns[j], contribution[k, j]) for j in order]
-        if len(listed) != len(want) or any(
-                item.get("feature") != name or not np.isclose(item.get("contribution", np.nan), value, rtol=1e-9, atol=1e-12)
-                for item, (name, value) in zip(listed, want)):
-            listed_wrong[row] = True
-    problems["shap_json is not the model's five largest contributions"] = listed_wrong
-    flag(found, "shap", table, problems)
+    listed_wrong[rows] = differs
+    flag(found, "shap", table, {"base + the sum of all contributions is not the raw margin": wrong,
+                                "shap_json is not the model's five largest contributions": listed_wrong})
