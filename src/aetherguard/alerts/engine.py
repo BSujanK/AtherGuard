@@ -75,7 +75,8 @@ def uncertain_bound(scores: pd.DataFrame, config: AlertConfig) -> np.ndarray:
     return scores[column].to_numpy(dtype=np.float64)
 
 
-def reasons_json(out: pd.DataFrame, shap: list) -> list[str]:
+def reason_details(out: pd.DataFrame, shap: list) -> list[dict]:
+    """The explanation of every row, as the dictionaries that `reasons_json` holds as text."""
     risk = {k: _clean(out[c]) for k, c in (("point", "risk"), ("lo", "risk_lo"), ("hi", "risk_hi"),
                                            ("per_100k", "risk_per_100k"))}
     evidence = {name: _clean(out[name]) for name in EVIDENCE}
@@ -83,14 +84,14 @@ def reasons_json(out: pd.DataFrame, shap: list) -> list[str]:
     column = {name: out[name].tolist() for name in ("level_name", "raw_level", "reason_codes", "confidence",
                                                     "confidence_causes", "n_stations", "n_trusted", "n_flagged_7d",
                                                     "n_ood_stations", "flagged_types")}   # lists: per-row .iat is slow
-    texts = []
+    details = []
     for i in range(len(out)):
         one_day = [v for v in (evidence["imd_acc_1"][i], evidence["chirps_acc_1"][i], evidence["station_max_1"][i])
                    if v is not None]
         sources = {name: evidence[name][i] for name in EVIDENCE}
         sources.update(rain_source=rain_source[i], max_1day=max(one_day) if one_day else None,
                        spread_1day=max(one_day) - min(one_day) if len(one_day) > 1 else None)
-        texts.append(json.dumps({
+        details.append({
             "level": column["level_name"][i], "raw_level": lv.level_name(column["raw_level"][i]),
             "codes": _split(column["reason_codes"][i]),
             "risk": {k: v[i] for k, v in risk.items()},
@@ -100,8 +101,8 @@ def reasons_json(out: pd.DataFrame, shap: list) -> list[str]:
                              "n_flagged_7d": int(column["n_flagged_7d"][i]),
                              "n_out_of_distribution": int(column["n_ood_stations"][i]),
                              "flagged_types": [t for t in column["flagged_types"][i].split(",") if t]},
-            "shap": shap[i]}, allow_nan=False))
-    return texts
+            "shap": shap[i]})
+    return details
 
 
 def run_alerts(features: pd.DataFrame, scores: pd.DataFrame, station_outputs: pd.DataFrame | None, *,
@@ -155,5 +156,5 @@ def run_alerts(features: pd.DataFrame, scores: pd.DataFrame, station_outputs: pd
         out[name] = features[source].to_numpy(dtype=np.float64) if source in features.columns else np.nan
     shap = list(contributions) if contributions is not None else [[] for _ in range(n)]
     out["shap_json"] = [json.dumps(s, allow_nan=False) for s in shap]
-    out["reasons_json"] = reasons_json(out, shap)
+    out["reasons_json"] = [json.dumps(detail, allow_nan=False) for detail in reason_details(out, shap)]
     return out

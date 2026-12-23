@@ -83,7 +83,7 @@ import pyarrow.parquet as pq
 from ..alerts import levels as lv
 from ..alerts.config import DEFAULT_UNCERTAIN_PERCENTILE, AlertConfig, alerts_settings, upper_column
 from ..alerts.config import load_config_file as load_alert_config
-from ..alerts.engine import EVIDENCE, TIER_CODES, reasons_json, run_alerts, uncertain_bound
+from ..alerts.engine import EVIDENCE, TIER_CODES, reason_details, run_alerts, uncertain_bound
 from ..alerts.store import ALERTS_DIR, MANIFEST_FILE, SENSORS_DIR, iso, write_set
 from ..config import PROJECT_ROOT, load_config_file
 from ..features import imerg_build
@@ -827,11 +827,10 @@ def forecast_reasons(table: pd.DataFrame, contributions: list[list[dict]], codes
     evidence = dict.fromkeys(EVIDENCE, np.nan)
     out = table.assign(raw_level=table["level"], reason_codes=codes, rain_source="gfs", n_stations=0, n_trusted=0,
                        n_flagged_7d=0, n_ood_stations=0, flagged_types="", **evidence)
-    texts = reasons_json(out, contributions)
-    if annotations is None:
-        return texts
-    return [json.dumps(pr.annotate(json.loads(t), a["median"], a["agreement"], a["ok"], False, a["capped"]),
-                       allow_nan=False) for t, a in zip(texts, annotations)]
+    details = reason_details(out, contributions)
+    if annotations is not None:
+        details = [pr.annotate(d, a["median"], a["agreement"], a["ok"], False, a["capped"]) for d, a in zip(details, annotations)]
+    return [json.dumps(detail, allow_nan=False) for detail in details]
 
 
 def gfs_rain_columns(cell_ids: np.ndarray, forecast_days: np.ndarray, lead: int) -> dict[str, np.ndarray]:
