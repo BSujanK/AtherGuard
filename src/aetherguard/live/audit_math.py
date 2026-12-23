@@ -32,6 +32,7 @@ BOUNDARY = 1e-4              # mm around a day threshold (1 mm wet day, 10 mm he
 WINDOWS = F.ACC_WINDOWS
 DAYS_SINCE_NONE = F.LOOKBACK
 CHAIN_ATOL = 1e-3            # mm; a chain sums up to 3 + 90 stored values
+RISK_KEYS = (("point", "risk"), ("lo", "risk_lo"), ("hi", "risk_hi"), ("per_100k", "risk_per_100k"))   # (reasons_json, column)
 
 
 def tol(value, atol: float = ATOL, rtol: float = RTOL):
@@ -128,6 +129,138 @@ def check_cell_sets(frames: dict[str, pd.DataFrame], founds: dict) -> None:
 
 # ---------------------------------------------------------------------------------------------------- rain_math
 
+def _accumulation_problems(have: dict[int, np.ndarray]) -> dict[str, np.ndarray]:
+    problems: dict[str, np.ndarray] = {}
+    for n, a in have.items():
+        problems[f"irain_acc_{n} is negative"] = np.isfinite(a) & (a < -ATOL)
+    for n, m in zip(WINDOWS[:-1], WINDOWS[1:]):
+        if n in have and m in have:
+            problems[f"irain_acc_{m} is below irain_acc_{n}"] = _above(have[n], have[m])
+            problems[f"irain_acc_{m} is known but irain_acc_{n} is missing"] = np.isnan(have[n]) & np.isfinite(have[m])
+    return problems
+
+
+def _daily_maximum_problems(have: dict[int, np.ndarray], max7, max30) -> dict[str, np.ndarray]:
+    problems: dict[str, np.ndarray] = {}
+    for name, value in (("irain_max1d_7", max7), ("irain_max1d_30", max30)):
+        if value is not None:
+            problems[f"{name} is negative"] = np.isfinite(value) & (value < -ATOL)
+    if max7 is not None:
+        if 1 in have:
+            problems["irain_acc_1 is above irain_max1d_7"] = _above(have[1], max7)
+        if 7 in have:
+            problems["irain_max1d_7 is above irain_acc_7"] = _above(max7, have[7])
+            problems["irain_acc_7 is above 7 x irain_max1d_7"] = _above(have[7], 7 * max7)
+        if 3 in have:
+            problems["irain_acc_3 is above 3 x irain_max1d_7"] = _above(have[3], 3 * max7)
+    if max7 is not None and max30 is not None:
+        problems["irain_max1d_7 is above irain_max1d_30"] = _above(max7, max30)
+    if max30 is not None and 30 in have:
+        problems["irain_max1d_30 is above irain_acc_30"] = _above(max30, have[30])
+        problems["irain_acc_30 is above 30 x irain_max1d_30"] = _above(have[30], 30 * max30)
+    return problems
+
+
+def _wet_day_problems(table: pd.DataFrame, have: dict[int, np.ndarray], max30) -> dict[str, np.ndarray]:
+    wet = _column(table, "irain_wetdays_30")
+    if wet is None:
+        return {}
+    problems: dict[str, np.ndarray] = {}
+    known = np.isfinite(wet)
+    problems["irain_wetdays_30 is not an integer in 0..30"] = known & ((wet < 0) | (wet > 30) | (wet != np.round(wet)))
+    if 30 in have:
+        problems["irain_wetdays_30 and irain_acc_30 are not missing together"] = known != np.isfinite(have[30])
+        problems["irain_acc_30 is below WET_MM x irain_wetdays_30"] = _both(wet, have[30]) & (have[30] < WET_MM * wet - tol(have[30]))
+    if max30 is not None:
+        problems["a wet day (>= 1 mm) exists but irain_wetdays_30 is 0"] = _both(wet, max30) & (max30 >= WET_MM + BOUNDARY) & (wet < 1)
+        problems["irain_wetdays_30 > 0 without a day >= 1 mm"] = _both(wet, max30) & (max30 < WET_MM - BOUNDARY) & (wet > 0)
+    return problems
+
+
+def _share_problems(table: pd.DataFrame, have: dict[int, np.ndarray]) -> dict[str, np.ndarray]:
+    share = _column(table, "irain_share1_3")
+    if share is None or 1 not in have or 3 not in have:
+        return {}
+    problems: dict[str, np.ndarray] = {}
+    enough = np.isfinite(have[3]) & (have[3] >= MIN_SHARE_ACC3_MM + BOUNDARY)
+    small = np.isfinite(have[3]) & (have[3] < MIN_SHARE_ACC3_MM - BOUNDARY)
+    with np.errstate(divide="ignore"):
+        ratio = have[1] / have[3]
+    problems["irain_share1_3 missing though irain_acc_3 >= 1 mm"] = enough & ~np.isfinite(share)
+    problems["irain_share1_3 is not irain_acc_1 / irain_acc_3"] = enough & np.isfinite(share) & (np.abs(share - ratio) > 1e-5 + 1e-5 * np.abs(ratio))
+    problems["irain_share1_3 outside [0, 1]"] = np.isfinite(share) & ((share < -1e-6) | (share > 1 + 1e-5))
+    problems["irain_share1_3 present though irain_acc_3 < 1 mm"] = small & np.isfinite(share)
+    return problems
+
+
+def _anomaly_problems(table: pd.DataFrame, have: dict[int, np.ndarray]) -> dict[str, np.ndarray]:
+    problems: dict[str, np.ndarray] = {}
+    for n in (3, 7, 30):
+        anomaly = _column(table, f"irain_acc{n}_vs_clim")
+        if anomaly is not None:
+            problems[f"irain_acc{n}_vs_clim is negative"] = np.isfinite(anomaly) & (anomaly < -1e-6)
+            if n in have:
+                problems[f"irain_acc{n}_vs_clim present though irain_acc_{n} is missing"] = np.isnan(have[n]) & np.isfinite(anomaly)
+    return problems
+
+
+def _heavy_day_problems(table: pd.DataFrame, have: dict[int, np.ndarray], max7, max30) -> dict[str, np.ndarray]:
+    days = _column(table, "irain_days_since_10mm")
+    if days is None:
+        return {}
+    problems: dict[str, np.ndarray] = {}
+    known = np.isfinite(days)
+    problems["irain_days_since_10mm is not an integer in 0..90"] = known & ((days < 0) | (days > DAYS_SINCE_NONE) | (days != np.round(days)))
+    if 90 in have:
+        problems["irain_days_since_10mm and irain_acc_90 are not missing together"] = known != np.isfinite(have[90])
+    heavy = HEAVY_DAY_MM
+    if 1 in have:
+        problems["irain_acc_1 >= 10 mm but irain_days_since_10mm is not 0"] = _both(days, have[1]) & (have[1] >= heavy + BOUNDARY) & (days != 0)
+        problems["irain_days_since_10mm is 0 but irain_acc_1 < 10 mm"] = _both(days, have[1]) & (have[1] < heavy - BOUNDARY) & (days == 0)
+    for value, limit, name in ((max7, 6, "irain_max1d_7"), (max30, 29, "irain_max1d_30")):
+        if value is not None:
+            problems[f"{name} >= 10 mm but irain_days_since_10mm > {limit}"] = _both(days, value) & (value >= heavy + BOUNDARY) & (days > limit)
+            problems[f"{name} < 10 mm but irain_days_since_10mm <= {limit}"] = _both(days, value) & (value < heavy - BOUNDARY) & (days <= limit)
+    return problems
+
+
+def _antecedent_problems(table: pd.DataFrame, have: dict[int, np.ndarray]) -> dict[str, np.ndarray]:
+    problems: dict[str, np.ndarray] = {}
+    api = {k: _column(table, f"iapi_{round(k * 100)}") for k in F.API_DECAYS}
+    for k, value in api.items():
+        if value is None:
+            continue
+        name = f"iapi_{round(k * 100)}"
+        problems[f"{name} is negative"] = np.isfinite(value) & (value < -ATOL)
+        if 1 in have:
+            problems[f"{name} and irain_acc_1 are not missing together"] = np.isfinite(value) != np.isfinite(have[1])
+        for n, a in have.items():
+            problems[f"{name} is below {k}^{n - 1} x irain_acc_{n}"] = _both(value, a) & (value < k ** (n - 1) * a - tol(a))
+    decays = list(F.API_DECAYS)
+    for k, j in zip(decays[:-1], decays[1:]):
+        if api[k] is not None and api[j] is not None:
+            problems[f"iapi_{round(k * 100)} is above iapi_{round(j * 100)}"] = _above(api[k], api[j])
+    return problems
+
+
+def _neighbourhood_problems(table: pd.DataFrame, have: dict[int, np.ndarray]) -> dict[str, np.ndarray]:
+    problems: dict[str, np.ndarray] = {}
+    for n in F.NBR_WINDOWS:
+        top, mean = _column(table, f"inbr_max_acc_{n}"), _column(table, f"inbr_mean_acc_{n}")
+        own = have.get(n)
+        for name, value in ((f"inbr_max_acc_{n}", top), (f"inbr_mean_acc_{n}", mean)):
+            if value is not None:
+                problems[f"{name} is negative"] = np.isfinite(value) & (value < -ATOL)
+        if top is not None and mean is not None:
+            problems[f"inbr_mean_acc_{n} is above inbr_max_acc_{n}"] = _above(mean, top)
+        if top is not None and own is not None:
+            problems[f"inbr_max_acc_{n} is below the cell's own irain_acc_{n}"] = _both(top, own) & (top < own - tol(own))
+            problems[f"inbr_max_acc_{n} missing though the cell's own total is known"] = np.isfinite(own) & ~np.isfinite(top)
+        if mean is not None and own is not None:
+            problems[f"inbr_mean_acc_{n} is below irain_acc_{n} / 9"] = _both(mean, own) & (mean < own / 9 - tol(own))
+    return problems
+
+
 def check_rain_math(table: pd.DataFrame, found) -> None:
     """The identities of the IMERG rain features, from `imerg_features.accumulation_block`, `api_at` and
     `neighbourhood_stats` (day D is the last of the IMD-day series; a window with a missing day is NaN):
@@ -146,100 +279,13 @@ def check_rain_math(table: pd.DataFrame, found) -> None:
     * inbr_max/mean_acc_n are the max and mean of the n-day totals over the 3x3 pixels around the cell's own, which is
       one of them: mean <= max, own total <= max, own total / 9 <= mean, all >= 0.
     """
-    acc = {n: _column(table, f"irain_acc_{n}") for n in WINDOWS}
-    have = {n: a for n, a in acc.items() if a is not None}
-    problems: dict[str, np.ndarray] = {}
+    have = {n: a for n in WINDOWS if (a := _column(table, f"irain_acc_{n}")) is not None}
+    max7, max30 = _column(table, "irain_max1d_7"), _column(table, "irain_max1d_30")
     with np.errstate(invalid="ignore"):
-        for n, a in have.items():
-            problems[f"irain_acc_{n} is negative"] = np.isfinite(a) & (a < -ATOL)
-        for n, m in zip(WINDOWS[:-1], WINDOWS[1:]):
-            if n in have and m in have:
-                problems[f"irain_acc_{m} is below irain_acc_{n}"] = _above(have[n], have[m])
-                problems[f"irain_acc_{m} is known but irain_acc_{n} is missing"] = np.isnan(have[n]) & np.isfinite(have[m])
-        max7, max30 = _column(table, "irain_max1d_7"), _column(table, "irain_max1d_30")
-        for name, value in (("irain_max1d_7", max7), ("irain_max1d_30", max30)):
-            if value is not None:
-                problems[f"{name} is negative"] = np.isfinite(value) & (value < -ATOL)
-        if max7 is not None:
-            if 1 in have:
-                problems["irain_acc_1 is above irain_max1d_7"] = _above(have[1], max7)
-            if 7 in have:
-                problems["irain_max1d_7 is above irain_acc_7"] = _above(max7, have[7])
-                problems["irain_acc_7 is above 7 x irain_max1d_7"] = _above(have[7], 7 * max7)
-            if 3 in have:
-                problems["irain_acc_3 is above 3 x irain_max1d_7"] = _above(have[3], 3 * max7)
-        if max7 is not None and max30 is not None:
-            problems["irain_max1d_7 is above irain_max1d_30"] = _above(max7, max30)
-        if max30 is not None and 30 in have:
-            problems["irain_max1d_30 is above irain_acc_30"] = _above(max30, have[30])
-            problems["irain_acc_30 is above 30 x irain_max1d_30"] = _above(have[30], 30 * max30)
-        wet = _column(table, "irain_wetdays_30")
-        if wet is not None:
-            known = np.isfinite(wet)
-            problems["irain_wetdays_30 is not an integer in 0..30"] = known & ((wet < 0) | (wet > 30) | (wet != np.round(wet)))
-            if 30 in have:
-                problems["irain_wetdays_30 and irain_acc_30 are not missing together"] = known != np.isfinite(have[30])
-                problems["irain_acc_30 is below WET_MM x irain_wetdays_30"] = _both(wet, have[30]) & (have[30] < WET_MM * wet - tol(have[30]))
-            if max30 is not None:
-                problems["a wet day (>= 1 mm) exists but irain_wetdays_30 is 0"] = _both(wet, max30) & (max30 >= WET_MM + BOUNDARY) & (wet < 1)
-                problems["irain_wetdays_30 > 0 without a day >= 1 mm"] = _both(wet, max30) & (max30 < WET_MM - BOUNDARY) & (wet > 0)
-        share = _column(table, "irain_share1_3")
-        if share is not None and 1 in have and 3 in have:
-            enough = np.isfinite(have[3]) & (have[3] >= MIN_SHARE_ACC3_MM + BOUNDARY)
-            small = np.isfinite(have[3]) & (have[3] < MIN_SHARE_ACC3_MM - BOUNDARY)
-            with np.errstate(divide="ignore"):
-                ratio = have[1] / have[3]
-            problems["irain_share1_3 missing though irain_acc_3 >= 1 mm"] = enough & ~np.isfinite(share)
-            problems["irain_share1_3 is not irain_acc_1 / irain_acc_3"] = enough & np.isfinite(share) & (np.abs(share - ratio) > 1e-5 + 1e-5 * np.abs(ratio))
-            problems["irain_share1_3 outside [0, 1]"] = np.isfinite(share) & ((share < -1e-6) | (share > 1 + 1e-5))
-            problems["irain_share1_3 present though irain_acc_3 < 1 mm"] = small & np.isfinite(share)
-        for n in (3, 7, 30):
-            anomaly = _column(table, f"irain_acc{n}_vs_clim")
-            if anomaly is not None:
-                problems[f"irain_acc{n}_vs_clim is negative"] = np.isfinite(anomaly) & (anomaly < -1e-6)
-                if n in have:
-                    problems[f"irain_acc{n}_vs_clim present though irain_acc_{n} is missing"] = np.isnan(have[n]) & np.isfinite(anomaly)
-        days = _column(table, "irain_days_since_10mm")
-        if days is not None:
-            known = np.isfinite(days)
-            problems["irain_days_since_10mm is not an integer in 0..90"] = known & ((days < 0) | (days > DAYS_SINCE_NONE) | (days != np.round(days)))
-            if 90 in have:
-                problems["irain_days_since_10mm and irain_acc_90 are not missing together"] = known != np.isfinite(have[90])
-            heavy = HEAVY_DAY_MM
-            if 1 in have:
-                problems["irain_acc_1 >= 10 mm but irain_days_since_10mm is not 0"] = _both(days, have[1]) & (have[1] >= heavy + BOUNDARY) & (days != 0)
-                problems["irain_days_since_10mm is 0 but irain_acc_1 < 10 mm"] = _both(days, have[1]) & (have[1] < heavy - BOUNDARY) & (days == 0)
-            for value, limit, name in ((max7, 6, "irain_max1d_7"), (max30, 29, "irain_max1d_30")):
-                if value is not None:
-                    problems[f"{name} >= 10 mm but irain_days_since_10mm > {limit}"] = _both(days, value) & (value >= heavy + BOUNDARY) & (days > limit)
-                    problems[f"{name} < 10 mm but irain_days_since_10mm <= {limit}"] = _both(days, value) & (value < heavy - BOUNDARY) & (days <= limit)
-        api = {k: _column(table, f"iapi_{round(k * 100)}") for k in F.API_DECAYS}
-        for k, value in api.items():
-            if value is None:
-                continue
-            name = f"iapi_{round(k * 100)}"
-            problems[f"{name} is negative"] = np.isfinite(value) & (value < -ATOL)
-            if 1 in have:
-                problems[f"{name} and irain_acc_1 are not missing together"] = np.isfinite(value) != np.isfinite(have[1])
-            for n, a in have.items():
-                problems[f"{name} is below {k}^{n - 1} x irain_acc_{n}"] = _both(value, a) & (value < k ** (n - 1) * a - tol(a))
-        decays = list(F.API_DECAYS)
-        for k, j in zip(decays[:-1], decays[1:]):
-            if api[k] is not None and api[j] is not None:
-                problems[f"iapi_{round(k * 100)} is above iapi_{round(j * 100)}"] = _above(api[k], api[j])
-        for n in F.NBR_WINDOWS:
-            top, mean = _column(table, f"inbr_max_acc_{n}"), _column(table, f"inbr_mean_acc_{n}")
-            own = have.get(n)
-            for name, value in ((f"inbr_max_acc_{n}", top), (f"inbr_mean_acc_{n}", mean)):
-                if value is not None:
-                    problems[f"{name} is negative"] = np.isfinite(value) & (value < -ATOL)
-            if top is not None and mean is not None:
-                problems[f"inbr_mean_acc_{n} is above inbr_max_acc_{n}"] = _above(mean, top)
-            if top is not None and own is not None:
-                problems[f"inbr_max_acc_{n} is below the cell's own irain_acc_{n}"] = _both(top, own) & (top < own - tol(own))
-                problems[f"inbr_max_acc_{n} missing though the cell's own total is known"] = np.isfinite(own) & ~np.isfinite(top)
-            if mean is not None and own is not None:
-                problems[f"inbr_mean_acc_{n} is below irain_acc_{n} / 9"] = _both(mean, own) & (mean < own / 9 - tol(own))
+        problems = {**_accumulation_problems(have), **_daily_maximum_problems(have, max7, max30),
+                    **_wet_day_problems(table, have, max30), **_share_problems(table, have), **_anomaly_problems(table, have),
+                    **_heavy_day_problems(table, have, max7, max30), **_antecedent_problems(table, have),
+                    **_neighbourhood_problems(table, have)}
     if problems:
         flag(found, "rain_math", table, problems)
 
@@ -248,6 +294,91 @@ def check_rain_math(table: pd.DataFrame, found) -> None:
 
 def _aligned(table: pd.DataFrame, reference: pd.DataFrame) -> pd.DataFrame:
     return reference.drop_duplicates("cell_id").set_index("cell_id").reindex(table["cell_id"].to_numpy())
+
+
+def _in_both(name: str, table: pd.DataFrame, ref: pd.DataFrame) -> bool:
+    return name in table.columns and name in ref.columns
+
+
+def _chain_accumulation(table: pd.DataFrame, ref: pd.DataFrame, d: list[np.ndarray], total: np.ndarray) -> dict[str, np.ndarray]:
+    k = len(d)
+    problems: dict[str, np.ndarray] = {}
+    for n in WINDOWS:
+        name = f"irain_acc_{n}"
+        if not _in_both(name, table, ref):
+            continue
+        a = table[name].to_numpy(dtype=np.float64)
+        if n <= k:
+            expected = np.sum(d[k - n:], axis=0)
+            problems[f"{name} is not the sum of the last {n} forecast days"] = _both(a, expected) & (np.abs(a - expected) > CHAIN_ATOL + RTOL * np.abs(expected))
+            continue
+        gap = n - k
+        lo = max(w for w in WINDOWS if w <= gap)
+        hi = min(w for w in WINDOWS if w >= gap)
+        low, high = (ref[f"irain_acc_{w}"].to_numpy(dtype=np.float64) for w in (lo, hi))
+        what = f"irain_acc_{gap}(0)" if lo == hi else f"irain_acc_{lo}(0)..irain_acc_{hi}(0)"
+        problems[f"{name} is not the forecast days + {what}"] = (
+            _both(a, total + low) & (a < total + low - CHAIN_ATOL - RTOL * np.abs(a))) | (
+            _both(a, total + high) & (a > total + high + CHAIN_ATOL + RTOL * np.abs(a)))
+    return problems
+
+
+def _chain_maximum(table: pd.DataFrame, ref: pd.DataFrame, d: list[np.ndarray]) -> dict[str, np.ndarray]:
+    if not (_in_both("irain_max1d_7", table, ref) and _in_both("irain_acc_1", table, ref)):
+        return {}
+    problems: dict[str, np.ndarray] = {}
+    largest = np.max(d, axis=0)
+    for name in ("irain_max1d_7", "irain_max1d_30"):
+        if not _in_both(name, table, ref):
+            continue
+        value = table[name].to_numpy(dtype=np.float64)
+        reference = ref[name].to_numpy(dtype=np.float64)
+        today = ref["irain_acc_1"].to_numpy(dtype=np.float64)
+        problems[f"{name} is below the forecast days or the rain of day D"] = _both(value, largest) & _both(value, today) & (
+            value < np.maximum(largest, today) - CHAIN_ATOL)
+        problems[f"{name} is above the forecast days and lead 0's {name}"] = _both(value, largest) & _both(value, reference) & (
+            value > np.maximum(largest, reference) + CHAIN_ATOL)
+    return problems
+
+
+def _chain_wet_days(table: pd.DataFrame, ref: pd.DataFrame, d: list[np.ndarray], total: np.ndarray) -> dict[str, np.ndarray]:
+    if "irain_wetdays_30" not in table.columns:
+        return {}
+    problems: dict[str, np.ndarray] = {}
+    wet = table["irain_wetdays_30"].to_numpy(dtype=np.float64)
+    forecast_wet = np.sum([x >= WET_MM for x in d], axis=0).astype(np.float64)
+    problems["irain_wetdays_30 is below the wet forecast days"] = _both(wet, total) & (wet < forecast_wet)
+    observed = ref["irain_wetdays_30"].to_numpy(dtype=np.float64)
+    problems["irain_wetdays_30 exceeds the wet forecast days + lead 0's"] = _both(wet, observed) & _both(wet, total) & (wet > forecast_wet + observed)
+    return problems
+
+
+def _chain_heavy_day(table: pd.DataFrame, ref: pd.DataFrame, d: list[np.ndarray], total: np.ndarray) -> dict[str, np.ndarray]:
+    if "irain_days_since_10mm" not in table.columns:
+        return {}
+    k = len(d)
+    problems: dict[str, np.ndarray] = {}
+    days = table["irain_days_since_10mm"].to_numpy(dtype=np.float64)
+    newest = np.zeros(len(table))
+    for i, x in enumerate(d, start=1):
+        newest = np.where(np.nan_to_num(x, nan=-1.0) >= HEAVY_DAY_MM, i, newest)
+    observed = ref["irain_days_since_10mm"].to_numpy(dtype=np.float64)
+    expected = np.where(newest > 0, k - newest, np.minimum(DAYS_SINCE_NONE, observed + k))
+    missing = np.isnan(total)
+    problems["irain_days_since_10mm is not the age of the newest 10 mm day of the forecast and lead 0"] = (
+        ~missing & _both(days, expected) & (days != expected))
+    return problems
+
+
+def _chain_antecedent(table: pd.DataFrame, before: pd.DataFrame, d: list[np.ndarray]) -> dict[str, np.ndarray]:
+    problems: dict[str, np.ndarray] = {}
+    for decay in F.API_DECAYS:
+        name = f"iapi_{round(decay * 100)}"
+        if name in table.columns and name in before.columns:
+            value = table[name].to_numpy(dtype=np.float64)
+            bound = decay * before[name].to_numpy(dtype=np.float64) + d[-1]
+            problems[f"{name} is above {decay} x the previous lead's + the forecast day"] = _above(value, bound)
+    return problems
 
 
 def check_rain_chain(tables: dict[int, pd.DataFrame], founds: dict) -> None:
@@ -268,84 +399,30 @@ def check_rain_chain(tables: dict[int, pd.DataFrame], founds: dict) -> None:
     if base is None:
         return
     for k in (1, 2, 3):
-        table = tables.get(k)
+        table, previous = tables.get(k), tables.get(k - 1)
         columns = [f"gfs_rain_d{i}" for i in range(1, k + 1)]
         if table is None or not all(c in table.columns for c in columns):
             continue
         ref = _aligned(table, base)
         d = [table[c].to_numpy(dtype=np.float64) for c in columns]
-
-        def known(name: str) -> bool:
-            return name in table.columns and name in ref.columns
-        problems: dict[str, np.ndarray] = {}
         total = np.sum(d, axis=0)
-        offset = CHAIN_ATOL
         with np.errstate(invalid="ignore"):
-            for n in WINDOWS:
-                name = f"irain_acc_{n}"
-                if not known(name):
-                    continue
-                a = table[name].to_numpy(dtype=np.float64)
-                if n <= k:
-                    expected = np.sum(d[k - n:], axis=0)
-                    problems[f"{name} is not the sum of the last {n} forecast days"] = _both(a, expected) & (np.abs(a - expected) > offset + RTOL * np.abs(expected))
-                    continue
-                gap = n - k
-                lo = max(w for w in WINDOWS if w <= gap)
-                hi = min(w for w in WINDOWS if w >= gap)
-                low, high = (ref[f"irain_acc_{w}"].to_numpy(dtype=np.float64) for w in (lo, hi))
-                what = f"irain_acc_{gap}(0)" if lo == hi else f"irain_acc_{lo}(0)..irain_acc_{hi}(0)"
-                problems[f"{name} is not the forecast days + {what}"] = (
-                    _both(a, total + low) & (a < total + low - offset - RTOL * np.abs(a))) | (
-                    _both(a, total + high) & (a > total + high + offset + RTOL * np.abs(a)))
-            if known("irain_max1d_7") and known("irain_acc_1"):
-                largest = np.max(d, axis=0)
-                for name in ("irain_max1d_7", "irain_max1d_30"):
-                    if not known(name):
-                        continue
-                    value = table[name].to_numpy(dtype=np.float64)
-                    reference = ref[name].to_numpy(dtype=np.float64)
-                    today = ref["irain_acc_1"].to_numpy(dtype=np.float64)
-                    problems[f"{name} is below the forecast days or the rain of day D"] = _both(value, largest) & _both(value, today) & (
-                        value < np.maximum(largest, today) - offset)
-                    problems[f"{name} is above the forecast days and lead 0's {name}"] = _both(value, largest) & _both(value, reference) & (
-                        value > np.maximum(largest, reference) + offset)
-            if "irain_wetdays_30" in table.columns:
-                wet = table["irain_wetdays_30"].to_numpy(dtype=np.float64)
-                forecast_wet = np.sum([x >= WET_MM for x in d], axis=0).astype(np.float64)
-                problems["irain_wetdays_30 is below the wet forecast days"] = _both(wet, total) & (wet < forecast_wet)
-                observed = ref["irain_wetdays_30"].to_numpy(dtype=np.float64)
-                problems["irain_wetdays_30 exceeds the wet forecast days + lead 0's"] = _both(wet, observed) & _both(wet, total) & (wet > forecast_wet + observed)
-            if "irain_days_since_10mm" in table.columns:
-                days = table["irain_days_since_10mm"].to_numpy(dtype=np.float64)
-                newest = np.zeros(len(table))
-                for i, x in enumerate(d, start=1):
-                    newest = np.where(np.nan_to_num(x, nan=-1.0) >= HEAVY_DAY_MM, i, newest)
-                observed = ref["irain_days_since_10mm"].to_numpy(dtype=np.float64)
-                expected = np.where(newest > 0, k - newest, np.minimum(DAYS_SINCE_NONE, observed + k))
-                missing = np.isnan(np.sum(d, axis=0))
-                problems["irain_days_since_10mm is not the age of the newest 10 mm day of the forecast and lead 0"] = (
-                    ~missing & _both(days, expected) & (days != expected))
-            previous = tables.get(k - 1)
+            problems = {**_chain_accumulation(table, ref, d, total), **_chain_maximum(table, ref, d),
+                        **_chain_wet_days(table, ref, d, total), **_chain_heavy_day(table, ref, d, total)}
             if previous is not None:
-                before = _aligned(table, previous)
-                for decay in F.API_DECAYS:
-                    name = f"iapi_{round(decay * 100)}"
-                    if name in table.columns and name in before.columns:
-                        value = table[name].to_numpy(dtype=np.float64)
-                        bound = decay * before[name].to_numpy(dtype=np.float64) + d[-1]
-                        problems[f"{name} is above {decay} x the previous lead's + the forecast day"] = _above(value, bound)
+                problems |= _chain_antecedent(table, _aligned(table, previous), d)
         flag(founds[k], "rain_chain", table, problems)
 
 
 # -------------------------------------------------------------------------------------------------------- shap
 
-def _listed(text):
+def _parsed(text, kind: type):
+    """The JSON value of `text` when it is a `kind`, else None."""
     try:
         value = json.loads(text) if isinstance(text, str) else None
     except ValueError:
         return None
-    return value if isinstance(value, list) else None
+    return value if isinstance(value, kind) else None
 
 
 def _missing(x) -> bool:
@@ -360,6 +437,55 @@ def _same(a, b, rel: float) -> bool:
     return abs(a - b) <= rel * max(abs(a), abs(b)) + 1e-12
 
 
+def _codes(text) -> list[str]:
+    return text.split(";") if isinstance(text, str) and text else []
+
+
+def _contribution_problems(listed: list, scored: bool, expected: int | None, columns: list) -> list[str]:
+    """What is wrong with the contributions of a row by themselves."""
+    problems = []
+    if not scored:
+        if listed:
+            problems.append("contributions on a row without a score")
+    elif not listed or (expected is not None and len(listed) != expected):
+        problems.append(f"{len(listed)} contributions where {expected} are listed")
+    items = [c for c in listed if isinstance(c, dict)]
+    size = [abs(c["contribution"]) if isinstance(c.get("contribution"), (int, float)) else math.nan for c in items]
+    if len(items) != len(listed) or not all(map(math.isfinite, size)):
+        problems.append("a contribution is not a number")
+    elif any(a < b for a, b in zip(size, size[1:])):
+        problems.append("contributions not sorted by |contribution|")
+    names = [c.get("feature") for c in items]
+    if len(set(names)) != len(names):
+        problems.append("a feature is listed twice")
+    if columns and any(n not in columns for n in names):
+        problems.append("a listed feature is not a model input")
+    return problems
+
+
+def _reason_problems(text, listed: list, row: dict) -> list[str]:
+    """What `reasons_json` says differently from the `row` ({column: value} of the columns the table has)."""
+    detail = _parsed(text, dict)
+    if detail is None:
+        return ["reasons_json is not a JSON object"]
+    problems = []
+    reported, state = detail.get("risk") or {}, detail.get("confidence") or {}
+    for key, column in RISK_KEYS:
+        if column in row and not _same(reported.get(key), row[column], 1e-12):
+            problems.append(f"reasons_json risk.{key} differs from {column}")
+    if "level_name" in row and detail.get("level") != row["level_name"]:
+        problems.append("reasons_json level differs from level_name")
+    if "shap" in detail and detail["shap"] != listed:
+        problems.append("reasons_json shap differs from shap_json")
+    if "reason_codes" in row and detail.get("codes") != _codes(row["reason_codes"]):
+        problems.append("reasons_json codes differ from reason_codes")
+    if "confidence" in row and state.get("state") != row["confidence"]:
+        problems.append("reasons_json confidence differs from confidence")
+    if "confidence_causes" in row and state.get("causes") != _codes(row["confidence_causes"]):
+        problems.append("reasons_json confidence causes differ from confidence_causes")
+    return problems
+
+
 def check_shap(table: pd.DataFrame, features: pd.DataFrame | None, model_columns, found) -> None:
     """The contributions of a row (`HazardModel.contributions`: the `top` largest |log-odds contribution| of the model's
     inputs, in descending |contribution|, with the input's value; value null when it is missing) and `reasons_json`.
@@ -370,75 +496,34 @@ def check_shap(table: pd.DataFrame, features: pd.DataFrame | None, model_columns
         return
     columns = list(model_columns)
     expected = min(TOP_CONTRIBUTIONS, len(columns)) if columns else None
-    position = (pd.Index(features["cell_id"]).get_indexer(table["cell_id"]).tolist() if features is not None else None)
+    position = pd.Index(features["cell_id"]).get_indexer(table["cell_id"]).tolist() if features is not None else None
     values: dict[str, list] = {}
-    risk = {c: table[c].to_numpy(dtype=np.float64).tolist() for c in ("risk", "risk_lo", "risk_hi", "risk_per_100k") if c in table.columns}
-    scored = [x == x and not math.isinf(x) for x in risk["risk"]] if "risk" in risk else [True] * len(table)
 
-    def strings(name):
-        return table[name].tolist() if name in table.columns else None
-    reasons, codes, causes = strings("reasons_json"), strings("reason_codes"), strings("confidence_causes")
-    level_name, confidence = strings("level_name"), strings("confidence")
-    shap_json = table["shap_json"].tolist()
-    problems: list[list[str]] = [[] for _ in range(len(table))]
-    for i, text in enumerate(shap_json):
-        listed = _listed(text)
-        mine = problems[i]
-        if listed is None:
-            mine.append("shap_json is not a JSON list")
-            continue
-        if not scored[i]:
-            if listed:
-                mine.append("contributions on a row without a score")
-        elif not listed or (expected is not None and len(listed) != expected):
-            mine.append(f"{len(listed)} contributions where {expected} are listed")
-        items = [c for c in listed if isinstance(c, dict)]
-        size = [abs(c["contribution"]) if isinstance(c.get("contribution"), (int, float)) else math.nan for c in items]
-        if len(items) != len(listed) or any(x != x or math.isinf(x) for x in size):
-            mine.append("a contribution is not a number")
-        elif any(a < b for a, b in zip(size, size[1:])):
-            mine.append("contributions not sorted by |contribution|")
-        names = [c.get("feature") for c in items]
-        if len(set(names)) != len(names):
-            mine.append("a feature is listed twice")
-        if columns and any(n not in columns for n in names):
-            mine.append("a listed feature is not a model input")
-        if features is not None and position[i] >= 0:
-            for item in items:
-                name = item.get("feature")
-                if name in features.columns:
-                    if name not in values:
-                        values[name] = features[name].to_numpy(dtype=np.float64).tolist()
-                    stored = values[name][position[i]]
-                    if not _same(item.get("value"), None if stored != stored else stored, 1e-4):
-                        mine.append(f"value of {name} differs from the features table")
-                        break
-        if reasons is not None:
-            detail = _listed_dict(reasons[i])
-            if detail is None:
-                mine.append("reasons_json is not a JSON object")
-                continue
-            reported = detail.get("risk") or {}
-            for key, column in (("point", "risk"), ("lo", "risk_lo"), ("hi", "risk_hi"), ("per_100k", "risk_per_100k")):
-                if column in risk and not _same(reported.get(key), risk[column][i], 1e-12):
-                    mine.append(f"reasons_json risk.{key} differs from {column}")
-            if level_name is not None and detail.get("level") != level_name[i]:
-                mine.append("reasons_json level differs from level_name")
-            if "shap" in detail and detail["shap"] != listed:
-                mine.append("reasons_json shap differs from shap_json")
-            if codes is not None and detail.get("codes") != (codes[i].split(";") if isinstance(codes[i], str) and codes[i] else []):
-                mine.append("reasons_json codes differ from reason_codes")
-            state = detail.get("confidence") or {}
-            if confidence is not None and state.get("state") != confidence[i]:
-                mine.append("reasons_json confidence differs from confidence")
-            if causes is not None and state.get("causes") != (causes[i].split(";") if isinstance(causes[i], str) and causes[i] else []):
-                mine.append("reasons_json confidence causes differ from confidence_causes")
-    found.add("shap", np.array([bool(p) for p in problems]), table, ["; ".join(p) for p in problems])
-
-
-def _listed_dict(text):
-    try:
-        value = json.loads(text) if isinstance(text, str) else None
-    except ValueError:
+    def differing_value(listed: list, at: int) -> str | None:
+        for item in listed:
+            name = item.get("feature") if isinstance(item, dict) else None
+            if name in features.columns:
+                if name not in values:
+                    values[name] = features[name].to_numpy(dtype=np.float64).tolist()
+                stored = values[name][at]
+                if not _same(item.get("value"), None if stored != stored else stored, 1e-4):
+                    return f"value of {name} differs from the features table"
         return None
-    return value if isinstance(value, dict) else None
+
+    published = {c: table[c].to_numpy(dtype=np.float64).tolist() for _, c in RISK_KEYS if c in table.columns}
+    published |= {c: table[c].tolist() for c in ("level_name", "reason_codes", "confidence", "confidence_causes")
+                  if c in table.columns}
+    reasons = table["reasons_json"].tolist() if "reasons_json" in table.columns else None
+    problems: list[list[str]] = []
+    for i, text in enumerate(table["shap_json"].tolist()):
+        listed = _parsed(text, list)
+        if listed is None:
+            problems.append(["shap_json is not a JSON list"])
+            continue
+        mine = _contribution_problems(listed, "risk" not in published or math.isfinite(published["risk"][i]), expected, columns)
+        if position is not None and position[i] >= 0 and (wrong := differing_value(listed, position[i])):
+            mine.append(wrong)
+        if reasons is not None:
+            mine += _reason_problems(reasons[i], listed, {c: v[i] for c, v in published.items()})
+        problems.append(mine)
+    found.add("shap", np.array([bool(p) for p in problems]), table, ["; ".join(p) for p in problems])

@@ -28,7 +28,7 @@ from pathlib import Path
 
 import pandas as pd
 import uvicorn
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.staticfiles import StaticFiles
 
@@ -149,6 +149,160 @@ class SinglePageApp(StaticFiles):
             return await super().get_response("index.html", scope)
 
 
+router = APIRouter()
+
+
+def store_of(request: Request) -> ReplayStore:
+    store = request.app.state.store
+    store.refresh()                    # the daily run rewrites the manifest while the API keeps running
+    return store
+
+
+@router.get("/health", response_model=sc.Health)
+def health(request: Request) -> sc.Health:
+    store = store_of(request)
+    status = store.status()
+    manifest = store.manifest if store.available else {}
+    card_hash = (manifest.get("model") or {}).get("card_sha256")
+    live = _live_card_sha256()
+    freeze, frozen_utc, freeze_detail = _freeze_status()
+    sets = {name: sc.StoreSet(first_date=(e["dates"] or [None])[0], last_date=(e["dates"] or [None])[-1], n_days=len(e["dates"]),
+                              n_rows=e["n_rows"]) for name, e in manifest.get("sets", {}).items()}
+    return sc.Health(status="ok" if status == "ok" and freeze == "verified" else "degraded", aetherguard_version=__version__,
+                     python=platform.python_version(), packages=_package_versions(), model_card_sha256=card_hash,
+                     live_model_card_sha256=live,
+                     model_card_matches_store=None if card_hash is None or live is None else card_hash == live,
+                     model_freeze_status=freeze, model_frozen_utc=frozen_utc, model_freeze_detail=freeze_detail,
+                     data_manifest_status=status, replay_store=dash_api.display_path(store.root),
+                     provisional=manifest.get("provisional"), thresholds=_thresholds(manifest), sets=sets)
+
+
+@router.get("/risk", response_model=sc.RiskResponse)
+def risk(request: Request, date: str = Query(pattern=DATE_PATTERN), region: str | None = None,
+         bbox: str | None = None, set: str | None = None, min_level: str = "Normal",
+         limit: int = Query(MAX_CELLS, ge=1, le=MAX_CELLS)) -> sc.RiskResponse:
+    store, box = store_of(request), _bbox(bbox)
+    try:
+        level = lv.parse_level(min_level)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+    try:
+        name, frame = store.alerts(_day(date), set, columns=LIST_COLUMNS)
+    except StoreError as error:
+        raise _store_error(error, store) from None
+    frame = _in_box(frame, box)
+    if region is not None:
+        frame = frame[frame["region"] == region]
+    frame = frame[frame["level"] >= level].sort_values("risk", ascending=False, kind="stable")
+    counts = {n: int((frame["level"] == k).sum()) for k, n in enumerate(lv.LEVEL_NAMES)}
+    cells = [sc.RiskCell(cell_id=int(r.cell_id), lat=r.lat, lon=r.lon, region=_text(r.region), risk=r.risk,
+                         risk_per_100k=r.risk_per_100k, level=int(r.level), level_name=r.level_name,
+                         confidence=r.confidence, blind=bool(r.blind), uncertain_high=bool(r.uncertain_high),
+                         reason_codes=_codes(r.reason_codes)) for r in frame.head(limit).itertuples()]
+    return sc.RiskResponse(date=_day(date), set=name, thresholds=_thresholds(store.manifest),
+                           provisional=store.manifest.get("provisional"), n_cells=int(len(frame)),
+                           level_counts=counts, cells=cells)
+
+
+@router.get("/risk/cell/{cell_id}", response_model=sc.CellExplanation)
+def risk_cell(request: Request, cell_id: int, date: str = Query(pattern=DATE_PATTERN),
+              set: str | None = None, lead: int = Query(0, ge=0, le=dash_api.LEADS)) -> sc.CellExplanation:
+    store = store_of(request)
+    config = request.app.state.dash
+    if lead > 0:
+        if set not in (None, dash_api.LIVE_SET):
+            raise HTTPException(404, f"replay set {set!r} holds lead 0 only (requested lead {lead})")
+        store.refresh()
+        shown = {"mode": "live", "set": dash_api.LIVE_SET}
+        body = dash_api.forecast_cell(config, cell_id, _day(date), lead)
+        thresholds, scope = dash_api.cell_thresholds(config.live_dir, _day(date), body["region"], lead)
+        if thresholds is None:
+            thresholds = dash_api.served_thresholds(store, config.live_dir, shown)
+        return sc.CellExplanation(
+            **body, thresholds=_run_thresholds(thresholds), thresholds_region=scope,
+            provisional=store.manifest.get("provisional") if store.available else None,
+            place=dash_api.place_of(config, cell_id), season=dash_api.season_detail(config.live_dir, _day(date), lead))
+    try:
+        name, row = store.cell(cell_id, _day(date), set)
+    except StoreError as error:
+        raise _store_error(error, store) from None
+    reasons = json.loads(row["reasons_json"])
+    region = _text(row.get("region"))
+    run_thresholds, scope = dash_api.cell_thresholds(config.live_dir, _day(date), region) if name == dash_api.LIVE_SET else (None, None)
+    return sc.CellExplanation(
+        cell_id=int(row["cell_id"]), date=_day(date), set=name, lat=row["lat"], lon=row["lon"],
+        region=region, level=int(row["level"]), level_name=row["level_name"],
+        raw_level=reasons["raw_level"], confidence=row["confidence"],
+        confidence_causes=reasons["confidence"]["causes"], reason_codes=_codes(row["reason_codes"]),
+        risk=row["risk"], risk_lo=row["risk_lo"], risk_hi=row["risk_hi"], risk_per_100k=row["risk_per_100k"],
+        thresholds=_run_thresholds(run_thresholds) or _thresholds(store.manifest), thresholds_region=scope if run_thresholds else None,
+        provisional=store.manifest.get("provisional"),
+        shap=_shap(row["shap_json"]), sources=reasons["sources"], sensor_trust=reasons["sensor_trust"],
+        lead=0, issued_date=_day(date), target_date=_day(date),
+        place=dash_api.place_of(config, int(row["cell_id"])),
+        ensemble=reasons.get("ensemble"),
+        rain_rule=dash_api.rain_rule_detail(config.live_dir, _day(date), 0, int(row["cell_id"]), reasons.get("rain_rule"),
+                                            reasons["raw_level"]) if name == dash_api.LIVE_SET else reasons.get("rain_rule"),
+        second_opinion=dash_api.second_opinion_detail(config.live_dir, _day(date), int(row["cell_id"]))
+        if name == dash_api.LIVE_SET else None,
+        season=dash_api.season_detail(config.live_dir, _day(date), 0) if name == dash_api.LIVE_SET else None,
+        precip_phase=dash_api.precip_phase_detail(config.live_dir, _day(date), int(row["cell_id"]))
+        if name == dash_api.LIVE_SET else None)
+
+
+@router.get("/sensors", response_model=sc.SensorsResponse)
+def sensors(request: Request, date: str = Query(pattern=DATE_PATTERN), bbox: str | None = None,
+            set: str | None = None) -> sc.SensorsResponse:
+    store, box = store_of(request), _bbox(bbox)
+    try:
+        name, frame = store.sensors(_day(date), set)
+    except NoSensorsError as error:                           # the day exists; the answer is "no gauges, and why"
+        return sc.SensorsResponse(date=_day(date), set=error.set_name, n_stations=0, state_counts={}, stations=[],
+                                  reason=dash_api.scrub(str(error), store.root))
+    except StoreError as error:
+        raise _store_error(error, store) from None
+    frame = _in_box(frame, box)
+    rows = [sc.SensorRow(station=r.station, name=_text(r.name), lat=r.lat, lon=r.lon, trust=_number(r.trust),
+                         fault_type=r.fault_type, flagged=bool(r.flagged), genuine_extreme=bool(r.genuine_extreme),
+                         reasons=r.reasons, state=r.state, flag_rate_window=_number(r.flag_rate_window),
+                         ood=bool(r.ood), last_reading=_text(getattr(r, "last_reading", None)))
+            for r in frame.itertuples()]
+    return sc.SensorsResponse(date=_day(date), set=name, n_stations=len(rows),
+                              state_counts={k: int(v) for k, v in frame["state"].value_counts().items()},
+                              stations=rows)
+
+
+@router.get("/alerts", response_model=sc.AlertsResponse)
+def alerts(request: Request, start: str = Query(pattern=DATE_PATTERN), end: str = Query(pattern=DATE_PATTERN),
+           min_level: str = "Watch", set: str | None = None,
+           limit: int = Query(1000, ge=1, le=MAX_CELLS)) -> sc.AlertsResponse:
+    store = store_of(request)
+    lo, hi = _day(start), _day(end)
+    if lo > hi:
+        raise HTTPException(422, "start must not be after end")
+    try:
+        level = lv.parse_level(min_level)
+        frame = store.range(lo, hi, set, columns=LIST_COLUMNS + ["reasons_json", "shap_json"],
+                            filters=[("level", ">=", level)])
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+    except StoreError as error:
+        raise _store_error(error, store) from None
+    if len(frame):
+        frame = frame.sort_values(["date", "level", "risk"], ascending=[True, False, False], kind="stable")
+    items = []
+    for r in frame.head(limit).itertuples():
+        reasons = json.loads(r.reasons_json)
+        items.append(sc.AlertItem(
+            cell_id=int(r.cell_id), date=pd.Timestamp(r.date).strftime("%Y-%m-%d"), set=r.set, lat=r.lat,
+            lon=r.lon, region=_text(r.region), risk=r.risk, level=int(r.level), level_name=r.level_name,
+            confidence=r.confidence, reason_codes=_codes(r.reason_codes),
+            reasons=sc.CellReasons(confidence=reasons["confidence"], sources=reasons["sources"],
+                                   sensor_trust=reasons["sensor_trust"], shap=_shap(r.shap_json))))
+    return sc.AlertsResponse(start=lo, end=hi, min_level=lv.level_name(level), set=set, n_alerts=int(len(frame)),
+                             truncated=len(frame) > limit, alerts=items)
+
+
 def create_app(store_dir: Path | None = None, *, live_dir: Path | None = None, dist_dir: Path | None = None,
                poll_interval: float = 1.0, heartbeat_interval: float = dash_api.HEARTBEAT_SECONDS) -> FastAPI:
     """The app reading the replay store at `store_dir` (default: $AETHERGUARD_REPLAY_DIR or the standard location) and the
@@ -161,151 +315,7 @@ def create_app(store_dir: Path | None = None, *, live_dir: Path | None = None, d
     app.state.dash = dash_api.DashConfig.default(live_dir, poll_interval=poll_interval,
                                                  heartbeat_interval=heartbeat_interval)
     app.include_router(dash_api.router)
-
-    def store_of(request: Request) -> ReplayStore:
-        store = request.app.state.store
-        store.refresh()                    # the daily run rewrites the manifest while the API keeps running
-        return store
-
-    @app.get("/health", response_model=sc.Health)
-    def health(request: Request) -> sc.Health:
-        store = store_of(request)
-        status = store.status()
-        manifest = store.manifest if store.available else {}
-        card_hash = (manifest.get("model") or {}).get("card_sha256")
-        live = _live_card_sha256()
-        freeze, frozen_utc, freeze_detail = _freeze_status()
-        sets = {name: sc.StoreSet(first_date=(e["dates"] or [None])[0], last_date=(e["dates"] or [None])[-1], n_days=len(e["dates"]),
-                                  n_rows=e["n_rows"]) for name, e in manifest.get("sets", {}).items()}
-        return sc.Health(status="ok" if status == "ok" and freeze == "verified" else "degraded", aetherguard_version=__version__,
-                         python=platform.python_version(), packages=_package_versions(), model_card_sha256=card_hash,
-                         live_model_card_sha256=live,
-                         model_card_matches_store=None if card_hash is None or live is None else card_hash == live,
-                         model_freeze_status=freeze, model_frozen_utc=frozen_utc, model_freeze_detail=freeze_detail,
-                         data_manifest_status=status, replay_store=dash_api.display_path(store.root),
-                         provisional=manifest.get("provisional"), thresholds=_thresholds(manifest), sets=sets)
-
-    @app.get("/risk", response_model=sc.RiskResponse)
-    def risk(request: Request, date: str = Query(pattern=DATE_PATTERN), region: str | None = None,
-             bbox: str | None = None, set: str | None = None, min_level: str = "Normal",
-             limit: int = Query(MAX_CELLS, ge=1, le=MAX_CELLS)) -> sc.RiskResponse:
-        store, box = store_of(request), _bbox(bbox)
-        try:
-            level = lv.parse_level(min_level)
-        except ValueError as error:
-            raise HTTPException(422, str(error)) from None
-        try:
-            name, frame = store.alerts(_day(date), set, columns=LIST_COLUMNS)
-        except StoreError as error:
-            raise _store_error(error, store) from None
-        frame = _in_box(frame, box)
-        if region is not None:
-            frame = frame[frame["region"] == region]
-        frame = frame[frame["level"] >= level].sort_values("risk", ascending=False, kind="stable")
-        counts = {n: int((frame["level"] == k).sum()) for k, n in enumerate(lv.LEVEL_NAMES)}
-        cells = [sc.RiskCell(cell_id=int(r.cell_id), lat=r.lat, lon=r.lon, region=_text(r.region), risk=r.risk,
-                             risk_per_100k=r.risk_per_100k, level=int(r.level), level_name=r.level_name,
-                             confidence=r.confidence, blind=bool(r.blind), uncertain_high=bool(r.uncertain_high),
-                             reason_codes=_codes(r.reason_codes)) for r in frame.head(limit).itertuples()]
-        return sc.RiskResponse(date=_day(date), set=name, thresholds=_thresholds(store.manifest),
-                               provisional=store.manifest.get("provisional"), n_cells=int(len(frame)),
-                               level_counts=counts, cells=cells)
-
-    @app.get("/risk/cell/{cell_id}", response_model=sc.CellExplanation)
-    def risk_cell(request: Request, cell_id: int, date: str = Query(pattern=DATE_PATTERN),
-                  set: str | None = None, lead: int = Query(0, ge=0, le=dash_api.LEADS)) -> sc.CellExplanation:
-        store = store_of(request)
-        config = request.app.state.dash
-        if lead > 0:
-            if set not in (None, dash_api.LIVE_SET):
-                raise HTTPException(404, f"replay set {set!r} holds lead 0 only (requested lead {lead})")
-            store.refresh()
-            shown = {"mode": "live", "set": dash_api.LIVE_SET}
-            body = dash_api.forecast_cell(config, cell_id, _day(date), lead)
-            thresholds, scope = dash_api.cell_thresholds(config.live_dir, _day(date), body["region"], lead)
-            if thresholds is None:
-                thresholds = dash_api.served_thresholds(store, config.live_dir, shown)
-            return sc.CellExplanation(
-                **body, thresholds=_run_thresholds(thresholds), thresholds_region=scope,
-                provisional=store.manifest.get("provisional") if store.available else None,
-                place=dash_api.place_of(config, cell_id), season=dash_api.season_detail(config.live_dir, _day(date), lead))
-        try:
-            name, row = store.cell(cell_id, _day(date), set)
-        except StoreError as error:
-            raise _store_error(error, store) from None
-        reasons = json.loads(row["reasons_json"])
-        region = _text(row.get("region"))
-        run_thresholds, scope = dash_api.cell_thresholds(config.live_dir, _day(date), region) if name == dash_api.LIVE_SET else (None, None)
-        return sc.CellExplanation(
-            cell_id=int(row["cell_id"]), date=_day(date), set=name, lat=row["lat"], lon=row["lon"],
-            region=region, level=int(row["level"]), level_name=row["level_name"],
-            raw_level=reasons["raw_level"], confidence=row["confidence"],
-            confidence_causes=reasons["confidence"]["causes"], reason_codes=_codes(row["reason_codes"]),
-            risk=row["risk"], risk_lo=row["risk_lo"], risk_hi=row["risk_hi"], risk_per_100k=row["risk_per_100k"],
-            thresholds=_run_thresholds(run_thresholds) or _thresholds(store.manifest), thresholds_region=scope if run_thresholds else None,
-            provisional=store.manifest.get("provisional"),
-            shap=_shap(row["shap_json"]), sources=reasons["sources"], sensor_trust=reasons["sensor_trust"],
-            lead=0, issued_date=_day(date), target_date=_day(date),
-            place=dash_api.place_of(config, int(row["cell_id"])),
-            ensemble=reasons.get("ensemble"),
-            rain_rule=dash_api.rain_rule_detail(config.live_dir, _day(date), 0, int(row["cell_id"]), reasons.get("rain_rule"),
-                                                reasons["raw_level"]) if name == dash_api.LIVE_SET else reasons.get("rain_rule"),
-            second_opinion=dash_api.second_opinion_detail(config.live_dir, _day(date), int(row["cell_id"]))
-            if name == dash_api.LIVE_SET else None,
-            season=dash_api.season_detail(config.live_dir, _day(date), 0) if name == dash_api.LIVE_SET else None,
-            precip_phase=dash_api.precip_phase_detail(config.live_dir, _day(date), int(row["cell_id"]))
-            if name == dash_api.LIVE_SET else None)
-
-    @app.get("/sensors", response_model=sc.SensorsResponse)
-    def sensors(request: Request, date: str = Query(pattern=DATE_PATTERN), bbox: str | None = None,
-                set: str | None = None) -> sc.SensorsResponse:
-        store, box = store_of(request), _bbox(bbox)
-        try:
-            name, frame = store.sensors(_day(date), set)
-        except NoSensorsError as error:                           # the day exists; the answer is "no gauges, and why"
-            return sc.SensorsResponse(date=_day(date), set=error.set_name, n_stations=0, state_counts={}, stations=[],
-                                      reason=dash_api.scrub(str(error), store.root))
-        except StoreError as error:
-            raise _store_error(error, store) from None
-        frame = _in_box(frame, box)
-        rows = [sc.SensorRow(station=r.station, name=_text(r.name), lat=r.lat, lon=r.lon, trust=_number(r.trust),
-                             fault_type=r.fault_type, flagged=bool(r.flagged), genuine_extreme=bool(r.genuine_extreme),
-                             reasons=r.reasons, state=r.state, flag_rate_window=_number(r.flag_rate_window),
-                             ood=bool(r.ood), last_reading=_text(getattr(r, "last_reading", None)))
-                for r in frame.itertuples()]
-        return sc.SensorsResponse(date=_day(date), set=name, n_stations=len(rows),
-                                  state_counts={k: int(v) for k, v in frame["state"].value_counts().items()},
-                                  stations=rows)
-
-    @app.get("/alerts", response_model=sc.AlertsResponse)
-    def alerts(request: Request, start: str = Query(pattern=DATE_PATTERN), end: str = Query(pattern=DATE_PATTERN),
-               min_level: str = "Watch", set: str | None = None,
-               limit: int = Query(1000, ge=1, le=MAX_CELLS)) -> sc.AlertsResponse:
-        store = store_of(request)
-        lo, hi = _day(start), _day(end)
-        if lo > hi:
-            raise HTTPException(422, "start must not be after end")
-        try:
-            level = lv.parse_level(min_level)
-            frame = store.range(lo, hi, set, columns=LIST_COLUMNS + ["reasons_json", "shap_json"],
-                                filters=[("level", ">=", level)])
-        except ValueError as error:
-            raise HTTPException(422, str(error)) from None
-        except StoreError as error:
-            raise _store_error(error, store) from None
-        if len(frame):
-            frame = frame.sort_values(["date", "level", "risk"], ascending=[True, False, False], kind="stable")
-        items = []
-        for r in frame.head(limit).itertuples():
-            reasons = json.loads(r.reasons_json)
-            items.append(sc.AlertItem(
-                cell_id=int(r.cell_id), date=pd.Timestamp(r.date).strftime("%Y-%m-%d"), set=r.set, lat=r.lat,
-                lon=r.lon, region=_text(r.region), risk=r.risk, level=int(r.level), level_name=r.level_name,
-                confidence=r.confidence, reason_codes=_codes(r.reason_codes),
-                reasons=sc.CellReasons(confidence=reasons["confidence"], sources=reasons["sources"],
-                                       sensor_trust=reasons["sensor_trust"], shap=_shap(r.shap_json))))
-        return sc.AlertsResponse(start=lo, end=hi, min_level=lv.level_name(level), set=set, n_alerts=int(len(frame)),
-                                 truncated=len(frame) > limit, alerts=items)
+    app.include_router(router)
 
     dist = Path(dist_dir or DIST_DIR)
     if (dist / "index.html").is_file():                          # last, so it never shadows an API route
