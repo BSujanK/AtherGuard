@@ -10,7 +10,7 @@ The rules were declared before the live landslides were collected (spec 2026-12-
   never called a warning in advance;
 * a warning in advance is one the newest forecast before the day still held; levels held over without rain data say nothing;
 * a hit at a level: a cell within 10 km was at that level or above for the day of the landslide;
-* chance: the share of all days (`local`: around the same place, `regional`: around every assessed cell of the region) at which
+* chance: the share of the days with a statement, so that an outage does not make chance look small (`local`: around the same place, `regional`: around every assessed cell of the region) at which
   such an alarm stood. Gain is hits over the hits expected by chance; the p-value is the Poisson-binomial upper tail.
 
 Landslides are read from `<data>/raw/manual/live_events/*.csv` (the header of `verify.ledger`), a folder of its own so that a
@@ -101,6 +101,11 @@ class Record:
                     self.expected_slides += float(np.nansum(said["risk"].to_numpy(dtype=np.float64)))
         self.near = rows_within(ids.to_numpy(), ids.to_numpy(), TOLERANCE_KM)
 
+    def share(self, alarmed: np.ndarray, lead: int) -> np.ndarray:
+        """The share of the days with a statement at `lead` on which `alarmed` (..., days) holds."""
+        said = np.array([why is None for why in self.why[lead]])
+        return alarmed[..., said].mean(axis=-1) if said.any() else np.zeros(alarmed.shape[:-1])
+
     def around(self, rows: np.ndarray, lead: int) -> np.ndarray:
         """The highest level among `rows` on every day."""
         return self.levels[lead][rows].max(axis=0) if len(rows) else np.full(len(self.days), -1, dtype=np.int8)
@@ -159,7 +164,7 @@ def findings(record: Record, events: pd.DataFrame) -> list[dict]:
             leads[str(lead)] = {
                 "level": said if why is None and len(rows) else None, "level_name": LEVEL_NAMES[said] if said >= 0 else None,
                 "why_nothing": why or ("no assessed cell within 10 km" if not len(rows) else None),
-                "days_at_or_above": {LEVEL_NAMES[k]: float((series >= k).mean()) for k in LEVELS}}
+                "days_at_or_above": {LEVEL_NAMES[k]: float(record.share(series >= k, lead)) for k in LEVELS}}
         advance = [v["level"] for k, v in leads.items() if k != "0" and v["level"] is not None]
         out.append({"date": event["date"].date().isoformat(), "place": event["location_text"], "source_url": event["source_url"],
                     "accuracy_km": event["accuracy_km"], "reports": int(event["reports"]), "cells_within_10_km": len(rows),
@@ -200,7 +205,7 @@ def skill(record: Record, found: list[dict]) -> list[dict]:
     for lead in LEADS:
         around = np.maximum.reduceat(record.levels[lead][flat], starts, axis=0)
         for level in LEVELS:
-            alarmed = (around >= level).mean(axis=1)
+            alarmed = record.share(around >= level, lead)
             regional_share = {r: float(alarmed[regions == r].mean()) for r in np.unique(regions)}
             hits = sum((f["leads"][str(lead)]["level"] or 0) >= level for f in found)
             local = np.array([f["leads"][str(lead)]["days_at_or_above"][LEVEL_NAMES[level]] for f in found])
@@ -239,7 +244,7 @@ def markdown(r: dict) -> str:
     s, counts = r["service"], r["service"]["counts"]
     lines = ["# What the system said, and what happened", "",
              f"Written by `python -m aetherguard.verify accountability` on {r['today']} from the issue log. The rules were declared before "
-             "the landslides below were collected; those marked as added on 2026-12-23 came after the first one and make the count stricter (`docs/superpowers/specs/2026-12-23-aetherguard-accountability.md`, section 4).", "",
+             "the landslides below were collected; those marked as added on 2026-12-23 came after the first one (`docs/superpowers/specs/2026-12-23-aetherguard-accountability.md`, section 4).", "",
              "## Service", "",
              f"{s['n_days']} days from {s['first_day']} to {s['last_day']}: {counts[COMPLETE]} with all four days issued in time, "
              f"{counts[INCOMPLETE]} with a day missing or without scores, {counts[TOO_LATE]} whose stored files were computed after the day, "

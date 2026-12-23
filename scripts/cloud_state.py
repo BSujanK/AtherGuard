@@ -48,7 +48,7 @@ LIVE_FULL_DAYS = 3                     # the IMD real-time grids are looked up i
 LIVE_HISTORY_DAYS = 30                 # hysteresis_history_days of configs/live_run.yaml; live/audit.py reads 30 as well
 LIVE_HISTORY_FILES = ("alerts.parquet", "run.json", "features_D0.parquet")
 
-SCRATCH_PREFIX = "aetherguard-sync-"
+SCRATCH_PREFIX = f"aetherguard-sync-{os.getpid()}-"      # one per process: the time limit removes only its own
 LOG_FILES_AT_ONCE = 200
 ISSUE_LOG_DIR = f"{LIVE_DIR}/issued/cloud"         # live/issue_log.py: the lines and files the cloud run issued
 

@@ -57,16 +57,18 @@ if ($Execute) {
     # Days this laptop missed come from the cloud run first, so the level history has no gap. When today's run fails, the
     # cloud's run of today is taken over as well. Neither changes the exit code: the run's own result decides.
     $today = Get-Date -Format 'yyyy-MM-dd'
-    if ($env:HF_TOKEN -and $env:AETHERGUARD_STATE_REPO) {
+    $cloud = $env:HF_TOKEN -and $env:AETHERGUARD_STATE_REPO
+    if ($cloud) {
         cmd.exe /c "`"$Python`" $PullArguments --before $today >> `"$log`" 2>&1"
     }
     cmd.exe /c "`"$Python`" $RunArguments >> `"$log`" 2>&1"
     $result = $LASTEXITCODE
-    if ($result -ne 0 -and $env:HF_TOKEN -and $env:AETHERGUARD_STATE_REPO) {
+    if ($result -ne 0 -and $cloud) {
         cmd.exe /c "`"$Python`" $PullArguments >> `"$log`" 2>&1"
     }
     cmd.exe /c "`"$Python`" -m aetherguard.verify accountability --out data\live >> `"$log`" 2>&1"
-    cmd.exe /c "`"$Python`" -m aetherguard.live health --laptop --deadline 18:00 >> `"$log`" 2>&1"
+    $laptop = if ($cloud) { '--laptop' } else { '' }
+    cmd.exe /c "`"$Python`" -m aetherguard.live health $laptop --deadline 18:00 >> `"$log`" 2>&1"
     exit $result
 }
 

@@ -139,6 +139,13 @@ def test_levels_held_without_rain_data_say_nothing_and_take_nothing_back(live, t
     assert result["service"]["counts"][A.INCOMPLETE] == 1
 
 
+def test_an_outage_does_not_make_chance_look_small(live, tmp_path):
+    publish(live, day(0), {0: 3})
+    publish(live, day(3), {0: 3})
+    row = next(r for r in judge(live, tmp_path, [(day(3), 11.55, 76.15, "a", 1)], day(3))["skill"] if r["lead"] == 0 and r["level"] == "Emergency")
+    assert row["local"] == {"expected_hits": 1.0, "gain": 1.0, "p_value": 1.0}
+
+
 def test_a_landslide_far_from_every_assessed_cell_stays_in_the_count(live, tmp_path):
     publish(live, day(0), {0: 3})
     result = judge(live, tmp_path, [(day(0), 11.55, 76.15, "near", 1), (day(0), 10.05, 77.05, "far", 1)], day(0))

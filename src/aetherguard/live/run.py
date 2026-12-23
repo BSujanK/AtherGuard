@@ -1061,10 +1061,7 @@ def _guarded_run(day: date, cfg: dict, force: bool, backtest: bool, deps: LiveDe
         published = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
         if not force and not republish.retry_reasons(published):
             return {**published, "skipped": True}
-        try:
-            republish.set_aside(run_dir, audit_file)
-        except OSError as exc:          # no copy to fall back on is no reason to withhold a better run
-            log.warning("%s: the published files could not be set aside (%s)", day, type(exc).__name__)
+        republish.set_aside(run_dir, audit_file)            # without a copy to fall back on the day is not touched again
     try:
         summary = _run_day(day, cfg, force, backtest, deps, None if force else published)
     except republish.LessComplete as worse:
@@ -1322,7 +1319,11 @@ def record_issue(day: date, cfg: dict, summary: dict, live_dir: Path, issued: da
     """The district warnings, the CAP drafts and the line of the issue log of this publication. Each reports its own failure
     in `summary` (`district_warnings`, `cap`, `issue`) and none stops the publication; `live.health` turns a failure into
     an exit code. A backtest is no publication: it gets no message and no line."""
-    built = None
+    built, issuer = None, issue_log.current_issuer()
+    try:
+        issue_log.finish_last_line(live_dir, issuer)
+    except OSError as exc:
+        log.warning("the last line of the issue log could not be checked (%s)", type(exc).__name__)
     if cfg.get("district_warnings"):
         try:
             built = district_warnings.build(day, summary, live_dir, district_warnings.DistrictRule.load(cfg), issued)
@@ -1334,10 +1335,8 @@ def record_issue(day: date, cfg: dict, summary: dict, live_dir: Path, issued: da
     if summary["backtest"]:
         summary["issue"] = {"status": "none", "reason": "a backtest is not issued"}
         return
-    issuer = issue_log.current_issuer()
     try:
         messages, drafts = [], cfg.get("cap")
-        issue_log.finish_last_line(live_dir, issuer)
         if drafts and built:
             today = issued.astimezone(issue_log.IST).date()
             why = ("the audit of the run found violations" if summary["audit"]["total_violations"] else
@@ -1418,7 +1417,10 @@ def main(argv=None) -> int:
         cfg = load_run_config(args.config)
         with lock.writing(live_root(cfg)):
             print(f"restored: {', '.join(restore_stopped(cfg)) or 'nothing'}")
-        return 0
+            left = republish.unrestored(live_root(cfg))
+        if left:
+            print(f"not restored: {', '.join(left)}", file=sys.stderr)
+        return int(bool(left))
     if args.command == "log":
         return issue_log_command(args)
     if args.command == "health":

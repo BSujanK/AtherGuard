@@ -342,6 +342,18 @@ def test_a_run_stopped_after_its_last_file_is_kept(cfg, monkeypatch):
     assert "skipped" in run(cfg) and (live(cfg) / DAY.isoformat() / "risk_D1.parquet").is_file()
 
 
+def test_a_published_day_is_not_touched_when_it_cannot_be_set_aside(cfg, monkeypatch):
+    run(cfg, no_forecast())
+    before = (live(cfg) / DAY.isoformat() / "alerts.parquet").read_bytes()
+
+    def full(*args):
+        raise OSError("No space left on device")
+    monkeypatch.setattr(republish, "set_aside", full)
+    with pytest.raises(OSError, match="No space"):
+        run(cfg, blind(), now=NOON + timedelta(hours=1))
+    assert (live(cfg) / DAY.isoformat() / "alerts.parquet").read_bytes() == before
+
+
 def test_a_day_that_cannot_be_restored_now_does_not_stop_todays_alerts(cfg, monkeypatch):
     before = DAY - timedelta(days=1)
     run(cfg, no_forecast(before), day=before, now=NOON - timedelta(days=1))

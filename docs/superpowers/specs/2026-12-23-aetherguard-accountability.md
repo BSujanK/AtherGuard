@@ -99,12 +99,15 @@ keep the cloud's own issue log.
 - Chance: for each event, the share of the days on record on which its 10 km surroundings were at L or above (`local`), and the share over all
   surroundings and days of its region (`regional`). Expected hits are the sum of those shares. Gain is hits over expected hits. The p-value is the
   Poisson-binomial probability of at least that many hits. `local` tests timing only; `regional` tests place and timing together.
-- Added on 2026-12-23 after the review, when one slide (Burliar, 24 October) was on file. All three make the count stricter, and none
-  changes that slide's finding, which rests on no statement having been made in time:
+- Added on 2026-12-23 after the review, when one slide (Burliar, 24 October) was on file. None changes that slide's
+  finding, which rests on no statement having been made in time. The first two and the last make the count stricter; the third
+  removes held levels from the hits and from chance alike, so it can move the gain either way:
   - A slide in a scored region with no assessed cell within 10 km is a miss and stays in the count.
   - A warning in advance is one that still stood in the newest forecast before the day. A Warning that a later forecast took back is
     reported as a miss that was once forecast.
   - A lead without a single scored cell (no rain data) says nothing. Its held levels are not a statement.
+  - The chance shares count only the days with a statement at that lead. Counting outage days as days without an alarm would make
+    chance, and so the bar, look lower than it is.
 - With fewer than 10 slides the report gives the numbers and says they decide nothing.
 - Precision is a lower bound, because most landslides are never reported.
 
