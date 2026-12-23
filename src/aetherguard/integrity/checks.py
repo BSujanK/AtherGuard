@@ -122,17 +122,6 @@ def duplicate_block(values, min_block: int = DUPLICATE_MIN_BLOCK,
     return rebuild(out)
 
 
-def gap(values):
-    data, rebuild = _prepare(values)
-    return rebuild(np.isnan(data))
-
-
-def gap_run_length(values):
-    """Length of the NaN run containing each missing day (0 on observed days)."""
-    data, rebuild = _prepare(values)
-    return rebuild(run_length_map(np.isnan(data)))
-
-
 def l1_flag_matrix(values, cfg: L1Config | None = None):
     """The combined reading-level flag: bounds | stuck | duplicate_block (gaps excluded)."""
     cfg = cfg or L1Config()

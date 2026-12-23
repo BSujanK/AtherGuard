@@ -19,9 +19,8 @@ import json
 import shutil
 import sys
 import tempfile
-import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import closing
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -31,9 +30,9 @@ from ..config import data_root
 from ..manifest import Manifest
 from .imerg import (
     ABORT_AFTER, BACKOFF_S, CHECKPOINT_EVERY, COLS, COORD_TOLERANCE, FILE_DIMS, FORMAT_ATTEMPTS, GLOBAL_LAT0,
-    GLOBAL_LON0, GRID, HISTORY_START, LICENCE, MANIFEST_PATH, MAX_WORKERS, NOT_ATTEMPTED, RETRIES, ROWS, RUNS, CMR_URL,
-    Granule, ImergFormatError, ImergStore, _CFG, _FETCH_ERRORS, _Sessions, _as_date, _check_run, _days_in_year,
-    _write_atomic, discover, domain_lat, domain_lon,
+    GLOBAL_LON0, GRID, HISTORY_START, LICENCE, MANIFEST_PATH, MAX_WORKERS, RETRIES, ROWS, RUNS, CMR_URL,
+    Granule, ImergFormatError, ImergStore, _CFG, _Sessions, _as_date, _check_run, _days_in_year,
+    _write_atomic, discover, domain_lat, domain_lon, fetch_granules,
 )
 from ..http import download
 
@@ -240,25 +239,6 @@ class PhaseStore:
         scratch = Path(tempfile.mkdtemp(prefix="imerg_pliquid_"))
         scratch_manifest = Manifest(scratch / "manifest.jsonl", scratch)
         sessions = _Sessions()
-        lock = threading.Lock()
-        abort = threading.Event()
-        consecutive = [0]
-
-        def task(granule: Granule):
-            if abort.is_set():
-                return granule, None, NOT_ATTEMPTED
-            try:
-                field = self._fetch(granule, sessions, scratch, scratch_manifest)
-            except _FETCH_ERRORS as exc:
-                with lock:
-                    consecutive[0] += 1
-                    if consecutive[0] >= ABORT_AFTER:
-                        abort.set()
-                return granule, None, type(exc).__name__
-            with lock:
-                consecutive[0] = 0
-            return granule, field, None
-
         writers: dict[int, np.ndarray] = {}
         touched: set[int] = set()
         started, done = time.monotonic(), 0
@@ -274,10 +254,10 @@ class PhaseStore:
                     f"failed {len(summary['failed'])}, {time.monotonic() - started:.0f} s")
 
         try:
-            with ThreadPoolExecutor(max_workers=workers) as pool:
-                futures = [pool.submit(task, found[d]) for d in todo if d in found]
-                for future in as_completed(futures):
-                    granule, field, reason = future.result()
+            with closing(fetch_granules([found[d] for d in todo if d in found],
+                                        lambda g: self._fetch(g, sessions, scratch, scratch_manifest), workers,
+                                        ABORT_AFTER)) as results:
+                for granule, field, reason in results:
                     day = granule.day
                     if field is None:
                         summary["failed"].append(day.isoformat())
@@ -293,9 +273,6 @@ class PhaseStore:
                     done += 1
                     if done % CHECKPOINT_EVERY == 0:
                         checkpoint()
-        except BaseException:
-            abort.set()  # queued days return at once instead of being downloaded while the error propagates
-            raise
         finally:
             try:
                 checkpoint()

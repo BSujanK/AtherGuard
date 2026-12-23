@@ -100,10 +100,11 @@ def test_duplicate_block_flags_the_whole_longer_copy_and_no_overlap_pairs():
     assert not checks.duplicate_block(col([2.0] * 13 + [1.0]), min_block=7).any()
 
 
-def test_gap_marks_nan_runs_with_their_length():
-    v = col([1.0, NAN, NAN, NAN, 2.0, NAN, 3.0])
-    assert flagged(checks.gap(v)) == [1, 2, 3, 5]
-    assert checks.gap_run_length(v)[:, 0].tolist() == [0, 3, 3, 3, 0, 1, 0]
+def test_l1_flag_matrix_combines_the_reading_checks_and_leaves_gaps_out():
+    src = [0.0, 3.0, 0.0, 7.5, 1.0, 0.0, 2.0]
+    v = col(src + [9.1, 0.3, 0.0] + src + [5, 5, 5, 4, 2000.0, -1.0, NAN, NAN, 1.0])
+    # the copied block (10-16), the stuck run (17-19) and the two values out of bounds (21, 22); not the gap (23, 24)
+    assert flagged(checks.l1_flag_matrix(v)) == [*range(10, 20), 21, 22]
 
 
 def test_dataframe_in_dataframe_out_and_array_in_array_out():

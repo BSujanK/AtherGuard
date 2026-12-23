@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from aetherguard.manifest import Manifest
 from aetherguard.verify import geocode_osm as osm
 
 KM_PER_DEG = 6371.0088 * np.pi / 180
@@ -257,6 +258,16 @@ def test_the_default_cache_lives_under_the_data_root(isolated_data_root):
     osm.osm_geocode("Puthumala", None, "Kerala", fetch=Fetch(), places=PLACES)
     cached = list((isolated_data_root / "raw" / "geocode_cache" / "nominatim").glob("*.json"))
     assert len(cached) == 1
+
+
+def test_cached_responses_are_recorded_in_the_manifest_with_the_odbl_licence_once(tmp_path):
+    cache = tmp_path / "cache"
+    run([hit()], tmp=cache)
+    manifest = Manifest(tmp_path / "manifest.jsonl", tmp_path)
+    assert osm.record_cache(manifest, cache) == 1
+    assert osm.record_cache(manifest, cache) == 0
+    (entry,) = manifest.entries().values()
+    assert "ODbL" in entry.licence and "q=Puthumala" in entry.url and entry.path.startswith("cache/")
 
 
 # --- compound place texts ------------------------------------------------------------------------
