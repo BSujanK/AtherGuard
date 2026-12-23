@@ -25,7 +25,9 @@ import pandas as pd
 from ..alerts.levels import LEVEL_NAMES
 from ..config import data_root
 from ..hazard.jsonio import dump_json
+from ..grid import region_of
 from ..live import issue_log
+from ..live.republish import scored
 from .heldout import event_clusters
 from .ledger import load_reported
 from .matching import Tolerance, rows_within
@@ -35,6 +37,7 @@ LEADS, LEVELS = (0, 1, 2, 3), (1, 2, 3)
 TOLERANCE_KM = Tolerance().km
 FEW_SLIDES = 10
 NO_RUN, TOO_LATE, NO_FORECAST = "no run", "computed after the day", "no forecast"
+COMPLETE, INCOMPLETE = "complete", "incomplete"
 
 
 def events_dir() -> Path:
@@ -110,20 +113,20 @@ def service(record: Record, today: date) -> dict:
             days.append({"date": day.isoformat(), "status": NO_RUN})
             continue
         when = issue_log.timing(entry["issued_utc"], day)
-        absent = [k for k in "123" if not entry["leads"][k]["published"]]
+        absent = [k for k in "0123" if not scored(entry["leads"][k])]
         days.append({"date": day.isoformat(), "issued_utc": entry["issued_utc"], "issuer": entry["issuer"], "kind": entry["kind"],
-                     "status": TOO_LATE if when == issue_log.AFTER else "without forecasts" if absent else "complete",
+                     "status": TOO_LATE if when == issue_log.AFTER else INCOMPLETE if absent else COMPLETE,
                      "absent_leads": [int(k) for k in absent], "audit_violations": entry["audit_violations"]})
         if when == issue_log.SAME_DAY:
             local = datetime.fromisoformat(entry["issued_utc"]).astimezone(issue_log.IST)
             late_day[day] = local.hour * 60 + local.minute
-    counts = {s: sum(d["status"] == s for d in days) for s in ("complete", "without forecasts", TOO_LATE, NO_RUN)}
+    counts = {s: sum(d["status"] == s for d in days) for s in (COMPLETE, INCOMPLETE, TOO_LATE, NO_RUN)}
     minutes = sorted(late_day.values())
     clock = lambda m: f"{m // 60:02d}:{m % 60:02d}"
     return {"first_day": record.days[0].isoformat(), "last_day": today.isoformat(), "n_days": len(days), "counts": counts,
             "median_first_issue_ist": clock(minutes[len(minutes) // 2]) if minutes else None,
             "latest_first_issue_ist": clock(minutes[-1]) if minutes else None,
-            "reissued_days": sum(n > 1 for n in pd.Series([e["run_date"] for e in record.entries]).value_counts()),
+            "reissued_days": sum(n > 1 for n in pd.Series([(e["issuer"], e["run_date"]) for e in record.entries]).value_counts()),
             "days": days}
 
 
@@ -157,18 +160,21 @@ def findings(record: Record, events: pd.DataFrame) -> list[dict]:
         advance = [v["level"] for k, v in leads.items() if k != "0" and v["level"] is not None]
         out.append({"date": event["date"].date().isoformat(), "place": event["location_text"], "source_url": event["source_url"],
                     "accuracy_km": event["accuracy_km"], "reports": int(event["reports"]), "cells_within_10_km": len(rows),
-                    "region": record.cells["region"].iloc[rows[0]] if len(rows) else None, "leads": leads,
-                    "best_level_in_advance": max(advance) if advance else None,
-                    "finding": finding(leads, advance)})
+                    "region": region_of(event["latitude"], event["longitude"]), "leads": leads,
+                    "best_level_in_advance": max(advance) if advance else None, "finding": finding(leads, advance)})
     return out
 
 
 def finding(leads: dict, advance: list[int]) -> str:
-    if advance and max(advance) >= 2:
-        return f"warned in advance ({LEVEL_NAMES[max(advance)]})"
+    """One sentence. `advance` holds the levels said before the day, newest first: a warning that a later forecast took back did
+    not stand when the day came."""
+    if advance and advance[0] >= 2:
+        return f"warned in advance ({LEVEL_NAMES[advance[0]]})"
     today = leads["0"]["level"]
     if today is not None and today >= 2:
         return f"{LEVEL_NAMES[today]} on the day itself, not in advance"
+    if advance and max(advance) >= 2:
+        return f"missed: an earlier forecast of {LEVEL_NAMES[max(advance)]} was taken back before the day"
     if not advance and today is None:
         return f"missed: nothing on record ({leads['0']['why_nothing']})"
     return "missed: below Warning"
@@ -183,8 +189,7 @@ def upper_tail(p: np.ndarray, hits: int) -> float:
 
 
 def skill(record: Record, found: list[dict]) -> list[dict]:
-    """Hits against chance per lead and level, over the landslides with an assessed cell within 10 km."""
-    usable = [f for f in found if f["cells_within_10_km"]]
+    """Hits against chance per lead and level. A landslide with no assessed cell within 10 km is a miss like any other."""
     regions = record.cells["region"].to_numpy(dtype=object)
     lengths = np.array([len(n) for n in record.near])
     flat, starts = np.concatenate(record.near), np.concatenate(([0], np.cumsum(lengths)[:-1]))
@@ -194,10 +199,10 @@ def skill(record: Record, found: list[dict]) -> list[dict]:
         for level in LEVELS:
             alarmed = (around >= level).mean(axis=1)
             regional_share = {r: float(alarmed[regions == r].mean()) for r in np.unique(regions)}
-            hits = sum((f["leads"][str(lead)]["level"] or 0) >= level for f in usable)
-            local = np.array([f["leads"][str(lead)]["days_at_or_above"][LEVEL_NAMES[level]] for f in usable])
-            regional = np.array([regional_share[f["region"]] for f in usable])
-            row = {"lead": lead, "level": LEVEL_NAMES[level], "slides": len(usable), "hits": hits, "alarmed_share": regional_share,
+            hits = sum((f["leads"][str(lead)]["level"] or 0) >= level for f in found)
+            local = np.array([f["leads"][str(lead)]["days_at_or_above"][LEVEL_NAMES[level]] for f in found])
+            regional = np.array([regional_share.get(f["region"], 0.0) for f in found])
+            row = {"lead": lead, "level": LEVEL_NAMES[level], "slides": len(found), "hits": hits, "alarmed_share": regional_share,
                    "cell_days_at_level": int((record.levels[lead] >= level).sum())}
             for name, p in (("local", local), ("regional", regional)):
                 expected = float(p.sum())
@@ -220,7 +225,7 @@ def build(live_dir: Path, events_folder: Path, cells: pd.DataFrame, today: date)
             "expected_slides": record.expected_slides,
             "slides_on_issued_days": sum(record.why[0][record.days.index(date.fromisoformat(f["date"]))] is None for f in found),
             "imported_lines": sum(e["kind"] == issue_log.IMPORTED for e in record.entries), "reports_in_period": int(inside.sum()),
-            "enough_slides": len([f for f in found if f["cells_within_10_km"]]) >= FEW_SLIDES}
+            "enough_slides": len(found) >= FEW_SLIDES}
 
 
 def _p(value: float | None, form: str = ".0%") -> str:
@@ -233,8 +238,8 @@ def markdown(r: dict) -> str:
              f"Written by `python -m aetherguard.verify accountability` on {r['today']} from the issue log. The rules were declared before "
              "the landslides below were collected (`docs/superpowers/specs/2026-12-23-aetherguard-accountability.md`, section 4).", "",
              "## Service", "",
-             f"{s['n_days']} days from {s['first_day']} to {s['last_day']}: {counts['complete']} with all four days issued in time, "
-             f"{counts['without forecasts']} without every forecast, {counts[TOO_LATE]} whose stored files were computed after the day, "
+             f"{s['n_days']} days from {s['first_day']} to {s['last_day']}: {counts[COMPLETE]} with all four days issued in time, "
+             f"{counts[INCOMPLETE]} with a day missing or without scores, {counts[TOO_LATE]} whose stored files were computed after the day, "
              f"{counts[NO_RUN]} without a run. First issue of a day: median {s['median_first_issue_ist']} IST, latest "
              f"{s['latest_first_issue_ist']} IST. Days issued more than once: {s['reissued_days']}.", ""]
     for c in r["log"]:
@@ -243,13 +248,12 @@ def markdown(r: dict) -> str:
     if r["imported_lines"]:
         lines.append(f"- {r['imported_lines']} lines were imported from days before the log existed; their time of issue is the time the stored files "
                      "were computed, and anything said earlier on such a day is lost.")
-    problems = [d for d in s["days"] if d["status"] != "complete" or d["audit_violations"]]
+    problems = [d for d in s["days"] if d["status"] != COMPLETE or d.get("audit_violations")]
     if problems:
         lines += ["", "| Day | What was wrong |", "|---|---|"]
         for d in problems:
-            notes = [d["status"] if d["status"] != "without forecasts" else "no forecast for " + ", ".join(f"D+{k}" for k in d["absent_leads"])]
-            if d["status"] == "complete":
-                notes = []
+            notes = {COMPLETE: [], INCOMPLETE: ["no scored levels for " + ", ".join(f"D+{k}" if k else "D" for k in d.get("absent_leads", []))]
+                     }.get(d["status"], [d["status"]])
             if d.get("audit_violations"):
                 notes.append(f"{d['audit_violations']} audit violations")
             lines.append(f"| {d['date']} | {'; '.join(notes)} |")

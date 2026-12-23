@@ -19,4 +19,5 @@ def test_the_health_check_runs_after_the_state_is_pushed():
     names = [s.get("name") for s in steps]
     health = steps[names.index("Health")]
     assert names.index("Health") > names.index("Push the state") and "live health" in health["run"] and "always()" in health["if"]
+    assert names.index("Restore a day whose rerun was stopped") == names.index("Push the state") - 1
     assert "issue['hash']" in steps[names.index("Summary")]["run"]

@@ -30,7 +30,7 @@ $Python = Join-Path $Project '.venv\Scripts\python.exe'
 $LogDir = Join-Path $Project 'data\live\logs'
 $Self = $MyInvocation.MyCommand.Path
 $RunArguments = '-m aetherguard.live run --date today'
-$PullArguments = 'scripts\cloud_state.py pull-live --missing --live-dir data\live'
+$PullArguments = 'scripts\cloud_state.py pull-live --missing --live-dir data\live --time-limit 600'
 # A start on wake or logon fires before Wi-Fi reconnects; a run then finds every source unresolvable and publishes an
 # unscored day (2026-11-08, 2026-11-09). So the task first waits for the name of the NASA archive to resolve.
 $NetworkHost = 'cmr.earthdata.nasa.gov'

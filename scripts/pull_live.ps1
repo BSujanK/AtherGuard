@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   Asks the private Hugging Face dataset for every finished day the live directory has no finished run of, and for the
-  cloud run's issue log (scripts\cloud_state.py pull-live --missing). A day is copied whole and renamed into place, so
+  cloud run's issue log (scripts\cloud_state.py pull-live --missing). It stops when a run is writing to the live directory. A day is copied whole and renamed into place, so
   the dashboard never reads half a day. Nothing is registered with the Task Scheduler.
 
   Needs the user environment variables HF_TOKEN and AETHERGUARD_STATE_REPO (<user>/<dataset>) and a Python with the

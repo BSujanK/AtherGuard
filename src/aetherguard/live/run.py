@@ -98,7 +98,7 @@ from ..ingest import imerg as imerg_grid
 from ..ingest import imerg_hh
 from ..manifest import sha256_file
 from . import (adapter, audit, bulletin, cap, district_warnings, forecast_choice, forecast_features, forecast_map, health,
-               issue_log, precip_phase, republish, season)
+               issue_log, lock, precip_phase, republish, season)
 from . import lead_intensity as li
 from . import postrules as pr
 from .sources import (PERSIST, SOURCE_NAMES, GfsData, GhcnData, ImergSource, LiveRainView, SourceStatus, default_sources,
@@ -1041,11 +1041,21 @@ def model_record(cfg: dict, handed: bool, key: str, model: hm.HazardModel, thres
 def run_day(day: date, cfg: dict, force: bool = False, backtest: bool = False, deps: LiveDeps | None = None) -> dict:
     """Run, publish and return the summary (also written as run.json). See the module doc. A run of a published day that
     fails, or without `force` comes out less complete, leaves the published day as it was (`live.republish`)."""
-    deps = deps or LiveDeps()
+    with lock.writing(live_root(cfg)):
+        restore_stopped(cfg)
+        return _guarded_run(day, cfg, force, backtest, deps or LiveDeps())
+
+
+def restore_stopped(cfg: dict) -> list[str]:
+    days = republish.restore_all(live_root(cfg), project_path(cfg["report_dir"]) / "audit")
+    for day in days:
+        log.warning("%s: a rerun was stopped half-way; the published files are restored", day)
+    return days
+
+
+def _guarded_run(day: date, cfg: dict, force: bool, backtest: bool, deps: LiveDeps) -> dict:
     run_dir = live_root(cfg) / day.isoformat()
     audit_file = project_path(cfg["report_dir"]) / "audit" / f"{day.isoformat()}.json"
-    if republish.put_back(run_dir, audit_file):
-        log.warning("%s: an earlier run was stopped half-way; its published files are restored", day)
     published = None
     if (run_dir / "run.json").is_file():
         published = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
@@ -1396,7 +1406,14 @@ def main(argv=None) -> int:
     check.add_argument("--date", default="today")
     check.add_argument("--deadline", default="00:00", help="HH:MM IST; before it a missing run or lead is only a warning")
     check.add_argument("--config", type=Path, default=None)
+    restore = sub.add_parser("restore", help="put back the published files of days whose rerun was stopped half-way")
+    restore.add_argument("--config", type=Path, default=None)
     args = parser.parse_args(argv)
+    if args.command == "restore":
+        cfg = load_run_config(args.config)
+        with lock.writing(live_root(cfg)):
+            print(f"restored: {', '.join(restore_stopped(cfg)) or 'nothing'}")
+        return 0
     if args.command == "log":
         return issue_log_command(args)
     if args.command == "health":
@@ -1407,8 +1424,8 @@ def main(argv=None) -> int:
         cfg = load_run_config(args.config)
         day = resolve_day(args.date, cfg)
         summary = run_day(day, cfg, force=args.force, backtest=args.backtest)
-    except (LiveRunError, ValueError, OSError) as exc:
-        print(str(exc) if isinstance(exc, LiveRunError) else f"{type(exc).__name__}: {exc}", file=sys.stderr)
+    except (LiveRunError, lock.Locked, ValueError, OSError) as exc:
+        print(str(exc) if isinstance(exc, (LiveRunError, lock.Locked)) else f"{type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
     published = [k for k, v in summary["leads"].items() if v["published"]]
     state = ("skipped (already complete)" if summary.get("skipped") else

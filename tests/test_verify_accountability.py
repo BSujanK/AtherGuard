@@ -54,7 +54,7 @@ def test_only_a_forecast_issued_before_the_day_is_a_warning_in_advance(live, tmp
     publish(live, day(2), {0: 1})
     slide = judge(live, tmp_path, [(day(2), 11.55, 76.15, "a", 1)], day(2))["slides"][0]
     assert [slide["leads"][k]["level"] for k in "0123"] == [1, 2, 3, None]
-    assert slide["best_level_in_advance"] == 3 and slide["finding"] == "warned in advance (Emergency)"
+    assert slide["best_level_in_advance"] == 3 and slide["finding"] == "warned in advance (Warning)"    # what stood the day before
     assert slide["leads"]["3"]["why_nothing"] == A.NO_RUN
 
 
@@ -78,7 +78,7 @@ def test_a_day_computed_afterwards_or_never_is_a_miss_with_that_reason(live, tmp
     result = judge(live, tmp_path, [(day(0), 11.55, 76.15, "a", 1), (day(4), 11.55, 76.15, "b", 1)], day(6))
     assert [s["finding"] for s in result["slides"]] == ["missed: nothing on record (computed after the day)", "missed: below Warning"]
     assert result["slides"][1]["leads"]["0"]["why_nothing"] == A.NO_RUN and result["slides"][1]["leads"]["2"]["level"] == 0
-    assert result["service"]["counts"] == {"complete": 1, "without forecasts": 0, A.TOO_LATE: 1, A.NO_RUN: 5}
+    assert result["service"]["counts"] == {"complete": 1, A.INCOMPLETE: 0, A.TOO_LATE: 1, A.NO_RUN: 5}
     assert result["slides_on_issued_days"] == 0
 
 
@@ -120,3 +120,18 @@ def test_the_upper_tail_of_unequal_chances():
 def test_without_a_log_there_is_nothing_to_judge(live, tmp_path):
     with pytest.raises(ValueError, match="issue log is empty"):
         judge(live, tmp_path, [], day(0))
+
+
+def test_a_forecast_warning_taken_back_before_the_day_is_a_miss(live, tmp_path):
+    publish(live, day(0), {2: 2})
+    publish(live, day(1), {1: 0})
+    publish(live, day(2), {0: 0})
+    slide = judge(live, tmp_path, [(day(2), 11.55, 76.15, "a", 1)], day(2))["slides"][0]
+    assert slide["finding"] == "missed: an earlier forecast of Warning was taken back before the day" and slide["leads"]["2"]["level"] == 2
+
+
+def test_a_landslide_far_from_every_assessed_cell_stays_in_the_count(live, tmp_path):
+    publish(live, day(0), {0: 3})
+    result = judge(live, tmp_path, [(day(0), 11.55, 76.15, "near", 1), (day(0), 10.05, 77.05, "far", 1)], day(0))
+    row = next(r for r in result["skill"] if r["lead"] == 0 and r["level"] == "Emergency")
+    assert (row["hits"], row["slides"]) == (1, 2)

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
@@ -11,12 +12,12 @@ const district = (id: string, level: number, over: object = {}) => ({
   cells: 40, watch: 0, warning: 5, emergency: 0, ...over,
 })
 const day = (date: string, lead: number, districts: object[], over: object = {}) => ({
-  date, lead, available: true, carried: false, rule_confirmed: lead === 0, issued_utc: '2026-07-01T06:00:00+00:00', districts, ...over,
+  date, lead, available: true, carried: false, unassessed: [], rule_confirmed: lead === 0, issued_utc: '2026-07-01T06:00:00+00:00', districts, ...over,
 })
 const warnings = {
   available: true, date: '2026-07-01', attribution: 'Districts: geoBoundaries (ODbL 1.0)',
   days: [
-    day('2026-07-01', 0, [district('a', 2)]),
+    day('2026-07-01', 0, [district('a', 2, { mostly_snow: 4 })], { unassessed: ['b'] }),
     day('2026-07-02', 1, [district('b', 3, { emergency: 9 }), district('a', 1, { emergency: 1 })]),
     day('2026-07-03', 2, [], { available: false }),
   ],
@@ -54,8 +55,20 @@ it('puts the most severe district first and never shows an unknown day as quiet'
   show()
   const rows = within(await screen.findByRole('table')).getAllByRole('row').slice(1)
   expect(rows.map((r) => within(r).getByRole('rowheader').textContent)).toEqual(['District bKerala', 'District aKerala'])
-  expect(within(rows[0]!).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Below Warning', 'Emergency9 of 40 cells at Emergency', 'Not known'])
+  expect(within(rows[0]!).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Not known', 'Emergency9 of 40 cells at Emergency', 'Not known'])
+  expect(within(rows[1]!).getAllByRole('cell')[0]).toHaveTextContent('Warning5 of 40 cells at Warning; 4 of 5 raised cells had mostly snow')
+  expect(screen.getByText('Districts without rain data, so not assessed: 1 on 1 Jul.')).toBeInTheDocument()
   expect(screen.getByText(/No forecast for 3 Jul. That is not an all-clear./)).toBeInTheDocument()
+})
+
+it('shows the twelve most severe districts first and the rest on request', async () => {
+  const many = Array.from({ length: 14 }, (_, i) => district(`n${i}`, 2))
+  server.use(http.get('*/api/warnings', () => HttpResponse.json({ ...warnings, days: [day('2026-07-01', 0, many)] })))
+  show()
+  const table = await screen.findByRole('table')
+  expect(within(table).getAllByRole('rowheader')).toHaveLength(12)
+  await userEvent.click(screen.getByRole('button', { name: 'Show all 14 districts' }))
+  expect(within(table).getAllByRole('rowheader')).toHaveLength(14)
 })
 
 it('states a miss as a miss, with what was said on each day', async () => {

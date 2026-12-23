@@ -6,7 +6,11 @@ level when the share of its scored cells at that level or above reaches a share 
 below Warning although one of its cells is at Emergency, so such a district is listed as well, marked `cells`.
 
 Only lead 0 was confirmed; the forecast days are marked `rule_confirmed: false`. A target day that today's run cannot forecast
-keeps the newest forecast issued for it before, marked `carried` with its time of issue.
+keeps the newest forecast issued for it before, marked `carried` with its time of issue. A lead whose cells have no score (no
+rain data) is no forecast either: its levels are held ones, and reading them as calm would withdraw standing warnings.
+
+The levels count snow as rain. For the day of the run a district therefore says how many of its raised cells had mostly snow in
+the last 7 days (`mostly_snow`, from live.precip_phase); for the forecast days that is not known.
 """
 from __future__ import annotations
 
@@ -19,13 +23,15 @@ import pandas as pd
 
 from ..alerts import frequency_levels as FL
 from ..alerts.levels import LEVEL_NAMES
-from . import issue_log
+from . import issue_log, precip_phase
+from .republish import scored
 from .sources import project_path
 
 WARNING, EMERGENCY = 2, 3
 FILE = "district_warnings.json"
 TABLE_COLUMNS = ("cell_id", "level", "risk")
 LEADS = (0, 1, 2, 3)
+UNNAMED = {"DATA NOT AVAILABLE": "Unnamed district"}          # how the boundary file marks a district it has no name for
 
 
 class DistrictRule:
@@ -40,7 +46,7 @@ class DistrictRule:
         known = cells[cells["district_id"].isin(self.ids)]
         self.cell_district = pd.Series(self.index.get_indexer(known["district_id"]), index=known["cell_id"].to_numpy())
         names = known.drop_duplicates("district_id").set_index("district_id").reindex(self.ids)
-        self.names, self.countries = names["district"].to_numpy(dtype=object), names["country"].to_numpy(dtype=object)
+        self.names, self.countries = names["district"].replace(UNNAMED).to_numpy(dtype=object), names["country"].to_numpy(dtype=object)
         self.states = np.full(len(self.ids), None, dtype=object)
         if states is not None:
             joined = known.merge(states[["cell_id", "state"]].dropna(), on="cell_id")
@@ -80,6 +86,12 @@ class DistrictRule:
         return out[out["cells"] > 0].reset_index(drop=True)
 
 
+    def count(self, cell_ids: np.ndarray) -> pd.Series:
+        """How many of `cell_ids` lie in each district."""
+        district = self.cell_district.reindex(cell_ids).dropna().to_numpy(dtype=np.int64)
+        return pd.Series(np.bincount(district, minlength=len(self.ids)), index=self.ids)
+
+
 def listed(assessed: pd.DataFrame) -> list[dict]:
     """The districts a reader must see: at Warning or above by the rule, or below it with a cell at Emergency."""
     by_rule = assessed["level"] >= WARNING
@@ -93,7 +105,7 @@ def listed(assessed: pd.DataFrame) -> list[dict]:
 def standing_forecast(logged: list[dict], target: date, issued_before: datetime) -> tuple[dict, str] | None:
     """(log line, lead) of the newest forecast of `target` issued before that day and before `issued_before`."""
     found = [(e, k) for e in logged for k, lead in e["leads"].items()
-             if lead["published"] and lead["date"] == target.isoformat()
+             if scored(lead) and lead["date"] == target.isoformat()
              and issue_log.timing(e["issued_utc"], target) == issue_log.ADVANCE
              and datetime.fromisoformat(e["issued_utc"]) < issued_before]
     return max(found, key=lambda pair: (pair[0]["issued_utc"], -int(pair[1])), default=None)
@@ -106,13 +118,15 @@ def build(day: date, summary: dict, live_dir: Path, rule: DistrictRule, issued: 
         target = day + timedelta(days=lead)
         entry = {"date": target.isoformat(), "lead": lead, "rule_confirmed": lead == 0, "carried": False,
                  "issued_utc": issued.isoformat(timespec="seconds"), "run_date": day.isoformat()}
-        if summary["leads"][str(lead)]["published"]:
+        own = summary["leads"][str(lead)]
+        if scored(own):
             table = pd.read_parquet(run_dir / ("alerts.parquet" if lead == 0 else f"risk_D{lead}.parquet"), columns=list(TABLE_COLUMNS))
         else:
             logged = issue_log.all_entries(live_dir) if logged is None else logged
             standing = standing_forecast(logged, target, issued)
             if standing is None:
-                days.append({**entry, "available": False, "reason": summary["leads"][str(lead)]["reason"], "districts": []})
+                days.append({**entry, "available": False, "districts": [], "unassessed": [],
+                             "reason": "No cell has the rain data a score needs." if own["published"] else own["reason"]})
                 continue
             line, key = standing
             table = issue_log.snapshot(live_dir, line)
@@ -120,7 +134,13 @@ def build(day: date, summary: dict, live_dir: Path, rule: DistrictRule, issued: 
             entry.update(carried=True, lead=int(key), rule_confirmed=False, issued_utc=line["issued_utc"], run_date=line["run_date"])
         assessed = rule.assess(table, target)
         have_score = assessed[assessed["scored"] > 0]
+        if entry["lead"] == 0 and (summary.get("precip_phase") or {}).get("status") == "ok":
+            phase = pd.read_parquet(run_dir / precip_phase.FILE, columns=["cell_id", "liquid_share_7"])
+            snow = phase.loc[phase["liquid_share_7"] < summary["precip_phase"]["mostly_snow_liquid_share_below"], "cell_id"]
+            raised = table.loc[table["level"] >= WARNING, "cell_id"]
+            assessed["mostly_snow"] = rule.count(raised[raised.isin(snow)].to_numpy()).reindex(assessed["district_id"]).to_numpy()
         days.append({**entry, "available": True, "districts": listed(assessed),
+                     "unassessed": assessed.loc[assessed["scored"] == 0, "district_id"].tolist(),
                      "levels": {LEVEL_NAMES[k]: int((have_score["level"] == k).sum()) for k in range(4)},
                      "not_assessed": int((assessed["scored"] == 0).sum())})
     return {"date": day.isoformat(), "rule": {"caps": rule.caps, "evidence": "reports/phase8_district_cap.md"},

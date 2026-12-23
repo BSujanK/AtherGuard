@@ -14,6 +14,8 @@ from pathlib import Path
 from . import issue_log
 
 GAP_DAYS = 7
+SYNC_FILE = "cloud_sync.json"             # written by scripts/cloud_state.py pull-live
+RECORD_FILE = "accountability.json"       # written by verify.accountability after the run
 CHAIN_DAYS = 3          # the cloud run holds the files of the last days only
 
 
@@ -30,8 +32,9 @@ def check(live_dir: Path, day: date) -> dict:
             late.append(f"no forecast for {', '.join(absent)}")
         if summary["imd_day_inputs"]["D"]["product"] == "missing":
             late.append("the rain of the day could not be assembled")
-        if not summary["leads"]["0"]["n_scored"]:
-            late.append("no cell has a score for the day")
+        blind = [f"D+{k}" if k != "0" else "D" for k, v in sorted(summary["leads"].items()) if v["published"] and not v["n_scored"]]
+        if blind:
+            late.append(f"no cell has a score for {', '.join(blind)}")
         if (summary.get("audit") or {}).get("total_violations"):
             failures.append(f"the audit of the run found {summary['audit']['total_violations']} violations")
         for key, name in (("district_warnings", "the district warnings"), ("issue", "the issue log entry")):
@@ -44,12 +47,22 @@ def check(live_dir: Path, day: date) -> dict:
         if changed:
             failures.append(f"published files that the issue log does not list: {', '.join(changed)}")
     for issuer in issue_log.issuers(live_dir):
-        problems = issue_log.verify(live_dir, issuer, day - timedelta(days=CHAIN_DAYS))["problems"]
+        problems = issue_log.verify(live_dir, issuer, day - timedelta(days=CHAIN_DAYS), day)["problems"]
         if problems:
             failures.append(f"the issue log of {issuer} is not intact: {problems[0]}" + (f" (and {len(problems) - 1} more)" if len(problems) > 1 else ""))
+    sync = _read(live_dir / SYNC_FILE)
+    if sync and not sync["ok"]:
+        (failures if sync["rewritten"] else late).append(f"copying from the cloud run failed: {sync['reason']}")
+    record = _read(live_dir / RECORD_FILE)
+    if record and record["today"] < day.isoformat():
+        late.append(f"the record of what was issued was last written for {record['today']}")
     gaps = [d.isoformat() for k in range(GAP_DAYS, 0, -1)
             if not (live_dir / (d := day - timedelta(days=k)).isoformat() / "run.json").is_file()]
     return {"date": day.isoformat(), "late": late, "failures": failures, "gaps": gaps}
+
+
+def _read(path: Path) -> dict | None:
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
 
 
 def main(live_dir: Path, day: date, deadline: str = "00:00", now: datetime | None = None) -> int:

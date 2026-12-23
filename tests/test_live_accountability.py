@@ -205,7 +205,7 @@ def test_a_missing_forecast_is_carried_from_the_newest_run_that_made_one(tmp_pat
 def warnings_of(level, day="2026-08-13", lead=1, carried=False):
     districts = [] if level < 2 else [{"district_id": "WG1", "district": "Wayanad", "state": "Kerala", "country": "India", "level": level,
                                        "cells": 9, "scored": 9, "watch": 1, "warning": 2, "emergency": 3}]
-    return {"attribution": "ODbL 1.0", "days": [{"date": day, "lead": lead, "carried": carried, "available": True, "districts": districts}]}
+    return {"attribution": "ODbL 1.0", "days": [{"date": day, "lead": lead, "carried": carried, "available": True, "unassessed": [], "districts": districts}]}
 
 
 def say(level, entries, hour, **options):
@@ -294,3 +294,90 @@ def test_a_missing_day_and_a_file_changed_after_issue_are_found(cfg):
     path = live(cfg) / DAY.isoformat() / "alerts.parquet"
     pd.read_parquet(path).assign(level=np.int8(0)).to_parquet(path, index=False)
     assert "alerts.parquet" in health.check(live(cfg), DAY)["failures"][0]
+
+
+# ------------------------------------------------------------------------------------- findings of the review, 2026-12-23
+
+def blind(day=DAY):
+    return {**H.healthy_sources(day), **H.imerg_sources(late_missing=True, early_missing=True)}
+
+
+def test_a_day_without_rain_data_withdraws_no_warning(tmp_path, cfg):
+    write_district_files(tmp_path, cfg)
+    before = DAY - timedelta(days=1)
+    assert run(cfg, H.healthy_sources(before), day=before, now=NOON - timedelta(days=1))["cap"]["messages"]
+    summary = run(cfg, blind())
+    assert summary["leads"]["0"]["published"] and not summary["leads"]["0"]["n_scored"]
+    assert summary["cap"] == {"status": "ok", "reason": None, "messages": []}
+    days = summary["district_warnings"]["days"]
+    assert [(d["available"], d["carried"]) for d in days] == [(True, True), (True, True), (True, True), (False, False)]
+    assert days[3]["reason"] == "No cell has the rain data a score needs."
+    assert "no cell has a score for D" in health.check(live(cfg), DAY)["late"][-1] and summary["retry_recommended"]
+
+
+def test_a_district_without_a_scored_cell_keeps_its_message(tmp_path):
+    entries = []
+    say(3, entries, 0)
+    quiet = warnings_of(0)
+    quiet["days"][0]["unassessed"] = ["WG1"]
+    assert cap.messages(quiet, entries, NOON, "aetherguard-research", "Draft", "local") == []
+
+
+def test_a_rerun_killed_yesterday_is_put_back_by_the_next_run(cfg):
+    before = DAY - timedelta(days=1)
+    run(cfg, no_forecast(before), day=before, now=NOON - timedelta(days=1))
+    folder = live(cfg) / before.isoformat()
+    good = (folder / "alerts.parquet").read_bytes()
+    republish.set_aside(folder, live_run.project_path(cfg["report_dir"]) / "audit" / f"{before}.json")
+    (folder / "alerts.parquet").write_bytes(b"half a file")
+    run(cfg)
+    assert (folder / "alerts.parquet").read_bytes() == good and not list((live(cfg) / republish.KEPT_DIR).iterdir())
+
+
+def test_a_run_stopped_after_its_last_file_is_kept(cfg, monkeypatch):
+    run(cfg, no_forecast())
+    with monkeypatch.context() as patch:
+        patch.setattr(republish, "discard", lambda run_dir: None)
+        run(cfg, now=NOON + timedelta(hours=1))
+    assert "skipped" in run(cfg) and (live(cfg) / DAY.isoformat() / "risk_D1.parquet").is_file()
+
+
+def test_a_run_stopped_while_it_wrote_the_log_does_not_block_the_next_one(cfg):
+    run(cfg)
+    folder = issue_log.log_dir(live(cfg), "local")
+    orphan = folder / "levels" / DAY.isoformat() / "000002.parquet"
+    orphan.write_bytes(b"left behind")
+    with (folder / issue_log.LOG_FILE).open("ab") as handle:
+        handle.write(b'{"seq": 2, "prev')
+    assert run(cfg, now=NOON + timedelta(hours=1), force=True)["issue"]["seq"] == 2
+    assert issue_log.verify(live(cfg), "local")["problems"] == []
+    assert orphan.with_name("000002.parquet.orphan").read_bytes() == b"left behind"
+    assert (folder / "log.jsonl.fragments").read_bytes() == b'{"seq": 2, "prev\n'
+
+
+def test_a_second_run_does_not_start_while_one_is_writing(cfg):
+    with live_run.lock.writing(live(cfg)), pytest.raises(live_run.lock.Locked):
+        run(cfg)
+
+
+@pytest.mark.parametrize("name, content, kind, text", [
+    ("cloud_sync.json", {"ok": False, "reason": "HTTP 401", "rewritten": False}, "late", "HTTP 401"),
+    ("cloud_sync.json", {"ok": False, "reason": "does not continue", "rewritten": True}, "failures", "does not continue"),
+    ("accountability.json", {"today": "2026-08-11"}, "late", "last written for 2026-08-11")])
+def test_health_sees_a_failed_copy_and_a_stale_record(cfg, name, content, kind, text):
+    run(cfg)
+    (live(cfg) / name).write_text(json.dumps(content), encoding="utf-8")
+    assert text in health.check(live(cfg), DAY)[kind][0]
+
+
+def test_a_district_says_how_many_raised_cells_had_mostly_snow(tmp_path, cfg):
+    rule = write_district_files(tmp_path, cfg)
+    folder = live(cfg) / DAY.isoformat()
+    folder.mkdir(parents=True)
+    cell_table([3, 0, 3, 2]).to_parquet(folder / "alerts.parquet", index=False)
+    pd.DataFrame({"cell_id": CELLS["cell_id"], "liquid_share_7": [0.9, 0.1, 0.2, np.nan]}).to_parquet(folder / "precip_phase.parquet", index=False)
+    missing = {"published": False, "reason": "no forecast"}
+    summary = {"leads": {"0": {"published": True, "n_scored": 4}, "1": missing, "2": missing, "3": missing},
+               "precip_phase": {"status": "ok", "mostly_snow_liquid_share_below": 0.5}}
+    rows = {d["district_id"]: d["mostly_snow"] for d in DW.build(DAY, summary, live(cfg), rule, NOON)["days"][0]["districts"]}
+    assert rows == {"WG1": 0, "HI1": 1}

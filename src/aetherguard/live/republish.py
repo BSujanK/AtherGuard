@@ -1,7 +1,7 @@
 """A second run of a published day replaces it only when it is at least as complete (spec 2026-12-23, part B).
 
-The files of the published day are set aside before the run and put back when the run fails, is killed (the next start puts
-them back) or comes out less complete."""
+The files of the published day are set aside before the run and put back when the run fails, is killed (the next start of any
+day puts them back) or comes out less complete."""
 from __future__ import annotations
 
 import json
@@ -20,10 +20,17 @@ class LessComplete(Exception):
         self.summary = summary
 
 
-def completeness(summary: dict) -> tuple[bool, bool, int, bool]:
-    """Ordered by what matters most: the rain of the day assembled, a clean audit, published leads, lead 0 by its own model."""
-    return (summary["imd_day_inputs"]["D"]["product"] != "missing", not (summary.get("audit") or {}).get("total_violations"),
-            sum(bool(v["published"]) for v in summary["leads"].values()), not (summary.get("intensity") or {}).get("fallback"))
+def scored(lead: dict) -> bool:
+    """A lead is published with its held levels even when no cell has the rain a score needs; it then says nothing new."""
+    return bool(lead["published"] and lead["n_scored"])
+
+
+def completeness(summary: dict) -> tuple[bool, bool, bool, int, bool]:
+    """Ordered by what matters most: the rain of the day assembled, scores for the day, a clean audit, leads with scores, lead 0
+    by its own model."""
+    return (summary["imd_day_inputs"]["D"]["product"] != "missing", scored(summary["leads"]["0"]),
+            not (summary.get("audit") or {}).get("total_violations"),
+            sum(scored(v) for v in summary["leads"].values()), not (summary.get("intensity") or {}).get("fallback"))
 
 
 def retry_reasons(summary: dict) -> list[str]:
@@ -33,6 +40,9 @@ def retry_reasons(summary: dict) -> list[str]:
     if inputs["product"] == "missing":
         detail = ", ".join(f"{k}: {v}" for k, v in inputs.items() if k != "product")
         reasons.append(f"the rain of IMD day D could not be assembled ({detail})")
+    blind = [f"D+{k}" if k != "0" else "D" for k, v in sorted(summary["leads"].items()) if v["published"] and not v["n_scored"]]
+    if blind and inputs["product"] != "missing":
+        reasons.append(f"no cell has a score for {', '.join(blind)}")
     absent = [f"D+{k}" for k, v in sorted(summary["leads"].items()) if not v["published"]]
     if absent:
         reasons.append(f"no forecast for {', '.join(absent)}")
@@ -61,9 +71,13 @@ def set_aside(run_dir: Path, audit_file: Path) -> None:
 
 
 def put_back(run_dir: Path, audit_file: Path) -> bool:
-    """Restore the files set aside (run.json last); False when there are none."""
+    """Restore the files set aside (run.json last); False when there are none, or when the new run got as far as its own
+    run.json, which is written last."""
     source = _kept(run_dir)
     if not (source / "run.json").is_file():
+        return False
+    if (run_dir / "run.json").is_file() and (run_dir / "run.json").read_bytes() != (source / "run.json").read_bytes():
+        discard(run_dir)
         return False
     names = {p.name for p in source.iterdir()}
     for path in run_dir.iterdir():
@@ -75,6 +89,12 @@ def put_back(run_dir: Path, audit_file: Path) -> bool:
         shutil.copy2(source / name, target)
     discard(run_dir)
     return True
+
+
+def restore_all(live_dir: Path, audit_dir: Path) -> list[str]:
+    """Put back every day whose rerun was stopped half-way, whatever day it was."""
+    days = sorted(p.name for p in (Path(live_dir) / KEPT_DIR).glob("????-??-??"))
+    return [d for d in days if put_back(Path(live_dir) / d, Path(audit_dir) / f"{d}.json")]
 
 
 def discard(run_dir: Path) -> None:

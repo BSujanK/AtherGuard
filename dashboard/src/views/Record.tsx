@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import EmptyState from '../components/EmptyState'
 import {
   type AccountRecord,
@@ -18,10 +18,13 @@ import styles from './Record.module.css'
 /** What a day of the service strip stands for, in the words of verify/accountability.py. */
 const DAY_STATE: Record<string, { label: string; tone: string }> = {
   complete: { label: 'Today and all three forecasts issued in time', tone: 'complete' },
-  'without forecasts': { label: 'Issued without every forecast', tone: 'partial' },
+  incomplete: { label: 'Issued with a day missing or without scores', tone: 'partial' },
   'computed after the day': { label: 'Computed after the day: no warning', tone: 'late' },
   'no run': { label: 'No run', tone: 'none' },
 }
+
+/** Rows shown before the button: about one screen. */
+const FIRST_ROWS = 12
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
@@ -33,7 +36,8 @@ function Section({ id, title, children }: { id: string; title: string; children:
 }
 
 const cellsText = (row: DistrictRow): string =>
-  row.emergency > 0 ? `${row.emergency} of ${row.cells} cells at Emergency` : `${row.warning} of ${row.cells} cells at Warning`
+  (row.emergency > 0 ? `${row.emergency} of ${row.cells} cells at Emergency` : `${row.warning} of ${row.cells} cells at Warning`) +
+  (row.mostly_snow ? `; ${row.mostly_snow} of ${row.warning + row.emergency} raised cells had mostly snow` : '')
 
 function columnNote(day: WarningDay): string {
   if (!day.available) return 'No forecast'
@@ -41,9 +45,11 @@ function columnNote(day: WarningDay): string {
 }
 
 function DistrictTable({ days }: { days: WarningDay[] }) {
+  const [all, setAll] = useState(false)
   const rows = districtRows(days)
   const known = days.filter((d) => d.available)
   const unknown = days.filter((d) => !d.available)
+  const unassessed = known.filter((d) => d.unassessed.length > 0)
   return (
     <>
       {rows.length === 0 ? (
@@ -65,7 +71,7 @@ function DistrictTable({ days }: { days: WarningDay[] }) {
               </tr>
             </thead>
             <tbody>
-              {rows.map(({ row, byDay }) => (
+              {(all ? rows : rows.slice(0, FIRST_ROWS)).map(({ row, byDay }) => (
                 <tr key={row.district_id}>
                   <th scope="row">
                     {row.district}
@@ -73,9 +79,16 @@ function DistrictTable({ days }: { days: WarningDay[] }) {
                   </th>
                   {days.map((day) => {
                     const said = byDay.get(day.date)
-                    if (!said) return <td key={day.date} className={styles.quiet}>{day.available ? 'Below Warning' : 'Not known'}</td>
+                    const known = day.available && !day.unassessed.includes(row.district_id)
+                    if (!said) {
+                      return (
+                        <td key={day.date} className={styles.quiet} data-label={formatDayMonth(day.date)} data-known={known}>
+                          {known ? 'Below Warning' : 'Not known'}
+                        </td>
+                      )
+                    }
                     return (
-                      <td key={day.date}>
+                      <td key={day.date} data-label={formatDayMonth(day.date)}>
                         <span className={styles.level} data-level={said.level_name}>
                           {said.level_name}
                         </span>
@@ -89,13 +102,23 @@ function DistrictTable({ days }: { days: WarningDay[] }) {
           </table>
         </div>
       )}
+      {rows.length > FIRST_ROWS && !all && (
+        <button type="button" className={styles.more} onClick={() => setAll(true)}>
+          Show all {rows.length} districts
+        </button>
+      )}
       {unknown.length > 0 && (
         <p className={styles.problem}>
           No forecast for {unknown.map((d) => formatDayMonth(d.date)).join(', ')}. That is not an all-clear.
         </p>
       )}
+      {unassessed.length > 0 && (
+        <p className={styles.problem}>
+          Districts without rain data, so not assessed: {unassessed.map((d) => `${d.unassessed.length} on ${formatDayMonth(d.date)}`).join(', ')}.
+        </p>
+      )}
       <p className={styles.fine}>
-        A district is raised by the share of its cells at a level. The rule was checked on past landslides for the day of the run only, not for the
+        The levels count snow as rain, so in winter a raised district may only have had snow. A district is raised by the share of its cells at a level. The rule was checked on past landslides for the day of the run only, not for the
         forecast days. These are research results: official warnings come from the authorities.
       </p>
     </>

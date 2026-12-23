@@ -16,6 +16,8 @@ export interface DistrictRow {
   watch: number
   warning: number
   emergency: number
+  /** Raised cells with mostly snow in the last 7 days; only known for the day of the run. */
+  mostly_snow?: number
 }
 
 export interface WarningDay {
@@ -27,6 +29,8 @@ export interface WarningDay {
   issued_utc: string
   reason?: string | null
   districts: DistrictRow[]
+  /** Districts without a scored cell that day: nothing is known about them. */
+  unassessed: string[]
 }
 
 export type Unavailable = { available: false; reason: string }

@@ -25,10 +25,13 @@ import os
 import shutil
 import sys
 import tempfile
-from datetime import date, timedelta
+import threading
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from huggingface_hub import CommitOperationAdd, HfApi, snapshot_download
+
+from aetherguard.live import lock
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 REPO_TYPE = "dataset"
@@ -187,63 +190,90 @@ def squash() -> int:
     return 0
 
 
-def sync_issue_log(source: Path, target: Path) -> int:
-    """Copy the cloud run's issue log into the local one and return the number of new lines. A log is only ever extended: one that does not start
-    with the lines already held here has been rewritten, and nothing is copied."""
-    if not (source / "log.jsonl").is_file():
-        return 0
-    new, held = (source / "log.jsonl").read_bytes(), b""
-    if (target / "log.jsonl").is_file():
-        held = (target / "log.jsonl").read_bytes()
-    if not new.startswith(held):
-        raise RewrittenLog("the issue log in the dataset does not continue the local copy; nothing was copied from it")
-    for path in sorted(p for p in source.rglob("*") if p.is_file() and p.name != "log.jsonl"):
-        copy = target / path.relative_to(source)
-        if not copy.is_file():
-            copy.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(path, copy)
-    target.mkdir(parents=True, exist_ok=True)
-    (target / "log.jsonl.part").write_bytes(new)
-    (target / "log.jsonl.part").replace(target / "log.jsonl")
-    return new.count(b"\n") - held.count(b"\n")
-
-
 class RewrittenLog(RuntimeError):
     """The issue log in the dataset is not a continuation of the one held here."""
+
+
+def new_log_files(log: bytes, target: Path) -> list[str]:
+    """The files the lines of the cloud's log name and `target` lacks. A log is only ever extended: one that does not start with the
+    lines already held here has been rewritten, and nothing at all is copied."""
+    held = (target / "log.jsonl").read_bytes() if (target / "log.jsonl").is_file() else b""
+    if not log.startswith(held):
+        raise RewrittenLog("the issue log in the dataset does not continue the local copy; nothing was copied")
+    named = [item["file"] for line in log.decode("utf-8").splitlines() for entry in [json.loads(line)]
+             for item in (entry["snapshot"], *entry["messages"])]
+    return [name for name in named if not (target / name).is_file()]
+
+
+def record_sync(live_dir: Path, reason: str | None, rewritten: bool = False) -> None:
+    """What `live health` reads: whether the last copy from the dataset worked."""
+    live_dir.mkdir(parents=True, exist_ok=True)
+    (live_dir / "cloud_sync.json").write_text(json.dumps(
+        {"at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"), "ok": reason is None, "reason": reason,
+         "rewritten": rewritten}) + "\n", encoding="utf-8")
+
+
+def stop_after(seconds: float, live_dir: Path) -> threading.Timer:
+    """End the process when the copy takes longer than `seconds`: it must not hold up the run. A half-copied day is never visible."""
+    def stop():
+        record_sync(live_dir, f"stopped after {seconds:.0f} s")
+        print(f"cloud_state pull-live stopped after {seconds:.0f} s", file=sys.stderr, flush=True)
+        os._exit(1)
+    timer = threading.Timer(seconds, stop)
+    timer.daemon = True
+    timer.start()
+    return timer
 
 
 def pull_live(live_dir: Path, since: date | None, missing: bool = False, before: date | None = None) -> int:
     """Copy finished days (those with a run.json) of the dataset's `data/live` into `live_dir`: the ones newer than `since`, or with `missing`
     every one `live_dir` has no finished run of; `before` leaves out that day and later ones. A day is copied whole under a temporary name and
-    renamed, so a reader never sees half a day. The cloud run's issue log comes with them."""
+    renamed, so a reader never sees half a day. New lines of the cloud run's issue log come with them."""
     token, repo = settings()
-    listing = HfApi().list_repo_tree(repo, path_in_repo=LIVE_DIR, repo_type=REPO_TYPE, token=token)
     days = []
-    for entry in listing:
+    for entry in HfApi().list_repo_tree(repo, path_in_repo=LIVE_DIR, repo_type=REPO_TYPE, token=token):
         try:
             days.append(date.fromisoformat(Path(entry.path).name))
         except ValueError:
             continue
-    days = sorted(d for d in days if (since is None or d > since) and (before is None or d < before)
-                  and not (missing and (live_dir / d.isoformat() / "run.json").is_file()))
-    copied = []
+
+    def wanted(d: date) -> bool:
+        return not (missing and (live_dir / d.isoformat() / "run.json").is_file())
+    days = sorted(d for d in days if (since is None or d > since) and (before is None or d < before) and wanted(d))
+    held, copied, lines = live_dir / "issued" / "cloud", [], 0
     with tempfile.TemporaryDirectory() as scratch:
-        snapshot_download(repo, repo_type=REPO_TYPE, local_dir=scratch, token=token,
-                          allow_patterns=[f"{ISSUE_LOG_DIR}/*", *(f"{LIVE_DIR}/{d.isoformat()}/*" for d in days)])
-        for d in days:
-            source = Path(scratch) / LIVE_DIR / d.isoformat()
-            if not (source / "run.json").is_file():
-                continue
-            target = live_dir / d.isoformat()
-            staged = target.with_name(target.name + ".part")
-            shutil.rmtree(staged, ignore_errors=True)
-            shutil.copytree(source, staged)
-            shutil.rmtree(target, ignore_errors=True)
-            staged.rename(target)
-            copied.append(d)
-        lines = sync_issue_log(Path(scratch) / ISSUE_LOG_DIR, live_dir / "issued" / "cloud")
+        def fetch(patterns: list[str]) -> None:
+            if patterns:
+                snapshot_download(repo, repo_type=REPO_TYPE, local_dir=scratch, token=token, allow_patterns=patterns)
+        issued = Path(scratch) / ISSUE_LOG_DIR
+        fetch([f"{ISSUE_LOG_DIR}/log.jsonl"])
+        log = (issued / "log.jsonl").read_bytes() if (issued / "log.jsonl").is_file() else b""
+        files = new_log_files(log, held) if log else []
+        fetch([f"{ISSUE_LOG_DIR}/{name}" for name in files] + [f"{LIVE_DIR}/{d.isoformat()}/*" for d in days])
+        with lock.writing(live_dir):
+            for d in days:
+                source, target = Path(scratch) / LIVE_DIR / d.isoformat(), live_dir / d.isoformat()
+                if not (source / "run.json").is_file() or not wanted(d):     # a local run may have finished meanwhile
+                    continue
+                staged = target.with_name(target.name + ".part")
+                shutil.rmtree(staged, ignore_errors=True)
+                shutil.copytree(source, staged)
+                shutil.rmtree(target, ignore_errors=True)
+                staged.rename(target)
+                copied.append(d)
+            for name in files:
+                if (issued / name).is_file():
+                    (held / name).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(issued / name, held / name)
+            if log:
+                before_bytes = (held / "log.jsonl").read_bytes() if (held / "log.jsonl").is_file() else b""
+                held.mkdir(parents=True, exist_ok=True)
+                (held / "log.jsonl.part").write_bytes(log)
+                (held / "log.jsonl.part").replace(held / "log.jsonl")
+                lines = log.count(b"\n") - before_bytes.count(b"\n")
     print((f"pulled {len(copied)} days: {', '.join(d.isoformat() for d in copied)}" if copied else "no new days in the dataset")
           + (f"; {lines} new lines of the cloud issue log" if lines else ""))
+    record_sync(live_dir, None)
     return 0
 
 
@@ -263,6 +293,7 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     which.add_argument("--missing", action="store_true", help="every day the live directory has no finished run of")
     live.add_argument("--before", type=date.fromisoformat, default=None, help="only days before this one, YYYY-MM-DD")
     live.add_argument("--live-dir", type=Path, default=REPO_ROOT / LIVE_DIR)
+    live.add_argument("--time-limit", type=float, default=None, help="give up after this many seconds")
     return parser.parse_args(argv)
 
 
@@ -272,18 +303,26 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "squash":
             return squash()
         if args.command == "pull-live":
-            return pull_live(args.live_dir, args.since, args.missing, args.before)
+            timer = stop_after(args.time_limit, args.live_dir) if args.time_limit else None
+            try:
+                return pull_live(args.live_dir, args.since, args.missing, args.before)
+            finally:
+                if timer:
+                    timer.cancel()
         if args.command == "push":
             return push(args.root, args.date, args.scratch)
         return {"pull": pull, "seed": seed}[args.command](args.root, args.date)
-    except RewrittenLog as exc:
+    except (RewrittenLog, lock.Locked) as exc:
+        record_sync(args.live_dir, str(exc), isinstance(exc, RewrittenLog))
         print(f"cloud_state {args.command} failed: {exc}", file=sys.stderr)
         return 1
     except Exception as exc:
         # The text of a Hub error names the repository: the log of a public repository must not.
         status = getattr(getattr(exc, "response", None), "status_code", None)
-        print(f"cloud_state {args.command} failed: {type(exc).__name__}" + (f" (HTTP {status})" if status else ""),
-              file=sys.stderr)
+        text = type(exc).__name__ + (f" (HTTP {status})" if status else "")
+        if args.command == "pull-live":
+            record_sync(args.live_dir, text)
+        print(f"cloud_state {args.command} failed: {text}", file=sys.stderr)
         return 1
 
 

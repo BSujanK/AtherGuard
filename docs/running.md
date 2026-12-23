@@ -68,9 +68,40 @@ A run that publishes with `retry_recommended` ends green with a warning annotati
 The first day of each month, after the push, the workflow squashes the dataset history so the rewritten year files do
 not pile up.
 
-To show the cloud's days in the local dashboard, run `powershell -File scripts/pull_live.ps1`. It copies the finished
-days newer than the newest local one into `data/live`; `HF_TOKEN` and `AETHERGUARD_STATE_REPO` must be set in the user
+To show the cloud's days in the local dashboard, run `powershell -File scripts/pull_live.ps1`. It copies every finished
+day the local `data/live` lacks and continues the local copy of the cloud's issue log; it stops if that log was rewritten. `HF_TOKEN` and `AETHERGUARD_STATE_REPO` must be set in the user
 environment.
+
+## What was issued, and when
+
+Every publication adds one line to an append-only log, `data/live/issued/<local|cloud>/log.jsonl`. A line holds the run
+day, the time of issue, the leads, the SHA-256 of the published files and the hash of the line before it, so a later change
+to a line or a file shows. The levels as issued are kept beside it, as are the district warnings as CAP 1.2 files (status
+Draft; nothing is sent, and the code refuses `Actual`).
+
+```bash
+.venv/Scripts/python -m aetherguard.live log verify                 # recompute the chain and the files' hashes
+.venv/Scripts/python -m aetherguard.live log import                 # once: the days from before the log existed
+.venv/Scripts/python -m aetherguard.live health --deadline 18:00    # what is wrong today; exit 1 when something is
+.venv/Scripts/python -m aetherguard.verify accountability           # reports/accountability.{json,md}
+```
+
+A rerun of a published day replaces it only when it is at least as complete. A day that lacks a forecast, its rain or a
+clean audit is tried again by the next start. `verify accountability` counts the first publication of each day, and only
+what was said before the day (D+1 to D+3) or on it (D); a day without a run is a miss for every landslide on it. Reported
+landslides come from `data/raw/manual/live_events/*.csv`, with the header given under Verification. To add one, put the
+report in `live_events/raw/<year>.csv` and run
+`python -m aetherguard.verify inventory --dir data/raw/manual/live_events`.
+
+On a machine that already holds published days, run `live log import` once before the first run with the log: it refuses a log
+that has lines. A new state dataset needs the two files of the `district_warnings` block of `configs/live_run.yaml`
+(`cloud_state.py seed` uploads them with the rest). A run that was killed is undone by the next start, or at once with
+`python -m aetherguard.live restore`.
+
+The laptop task first copies the days it missed from the cloud run, and takes over the cloud's run of the day when its own
+fails; it needs `HF_TOKEN` and `AETHERGUARD_STATE_REPO` in the user environment for that. The cloud workflow prints the hash of
+its newest log line in the public job summary and fails after 18:00 IST when a run or lead is missing, so GitHub
+notifies the owner.
 
 ## The run kit
 

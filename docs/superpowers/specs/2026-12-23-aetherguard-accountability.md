@@ -93,6 +93,9 @@ keep the cloud's own issue log.
 - Chance: for each event, the share of the days on record on which its 10 km surroundings were at L or above (`local`), and the share over all
   surroundings and days of its region (`regional`). Expected hits are the sum of those shares. Gain is hits over expected hits. The p-value is the
   Poisson-binomial probability of at least that many hits. `local` tests timing only; `regional` tests place and timing together.
+- A slide in a scored region with no assessed cell within 10 km is a miss and stays in the count.
+- Added 2026-12-23 after the review, with one slide on file and no effect on it: a warning in advance is one that still stood in the
+  newest forecast before the day. A Warning that a later forecast took back is reported as a miss that was once forecast.
 - With fewer than 10 slides the report gives the numbers and says they decide nothing.
 - Precision is a lower bound, because most landslides are never reported.
 

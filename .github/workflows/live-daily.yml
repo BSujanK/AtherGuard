@@ -146,9 +146,15 @@ jobs:
             exit "$code"
           fi
 
+      # A rerun that was killed (memory, time limit) leaves a mixed day; put the published one back before it is uploaded.
+      - name: Restore a day whose rerun was stopped
+        id: restore
+        if: always() && steps.pull.outcome == 'success'
+        run: python -m aetherguard.live restore
+
       - name: Push the state
         id: push
-        if: always() && steps.pull.outcome == 'success'
+        if: always() && steps.restore.outcome == 'success'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           AETHERGUARD_STATE_REPO: ${{ vars.AETHERGUARD_STATE_REPO }}

@@ -45,7 +45,8 @@ def in_force(entries: list[dict]) -> dict[tuple[str, str], dict]:
 
 
 def plan(warnings: dict, active: dict[tuple[str, str], dict]) -> list[dict]:
-    """What has to be said now, as {type, district_id, date, level, district, previous}. A carried day says nothing new."""
+    """What has to be said now, as {type, district_id, date, level, district, previous}. A carried day says nothing new, and a
+    district without a scored cell keeps the message it has."""
     out = []
     for day in warnings["days"]:
         if not day["available"] or day["carried"]:
@@ -54,6 +55,8 @@ def plan(warnings: dict, active: dict[tuple[str, str], dict]) -> list[dict]:
         before = {key[0]: m for key, m in active.items() if key[1] == day["date"]}
         for district_id in sorted(now.keys() | before.keys()):
             district, previous = now.get(district_id), before.get(district_id)
+            if district_id in day["unassessed"]:
+                continue
             if district and previous and district["level"] == previous["level"]:
                 continue
             out.append({"type": CANCEL if district is None else UPDATE if previous else ALERT, "district_id": district_id,
@@ -120,6 +123,8 @@ def message(item: dict, sent: datetime, sender: str, status: str, issuer: str, s
         text = (f"{d['emergency']} of {d['cells']} assessed 5 km cells are at Emergency and {d['warning']} at Warning for {when}. "
                 "The level says that conditions are among those in which past landslides happened; most cells at this level "
                 "see none.")
+        if d.get("mostly_snow"):
+            text += f" {d['mostly_snow']} of the cells at Warning or Emergency had mostly snow in the last 7 days; the level counts snow as rain."
         if item["lead"]:
             text += f" This is a forecast {item['lead']} day{'s' if item['lead'] > 1 else ''} ahead; the district rule was tested for the current day only."
     _add(info, "description", text)

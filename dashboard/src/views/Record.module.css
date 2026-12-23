@@ -54,7 +54,12 @@
 .scroll {
   max-inline-size: 100%;
   overflow-x: auto;
+  container-type: inline-size;
   border-block: 1px solid var(--border);
+}
+
+.more {
+  justify-self: start;
 }
 
 .table {
@@ -126,6 +131,53 @@
 
 .level[data-level='Emergency']::before {
   background: var(--level-emergency);
+}
+
+/* Narrow: one block per district with a line per day; the days below Warning are left out, the unknown ones are not. */
+@container (width < 40rem) {
+  .table,
+  .table tbody,
+  .table tr,
+  .table tbody th,
+  .table tbody td {
+    display: block;
+    min-width: 0;
+  }
+
+  .table thead,
+  .table .quiet[data-known='true'] {
+    display: none;
+  }
+
+  .table tr {
+    padding-block: var(--sp-3);
+    border-top: 1px solid var(--hairline);
+  }
+
+  .table tr > th:first-child {
+    position: static;
+    padding: 0;
+    background: none;
+  }
+
+  .table tbody th,
+  .table tbody td {
+    border-top: 0;
+  }
+
+  .table tbody td {
+    display: grid;
+    grid-template-columns: 4rem auto minmax(0, 1fr);
+    gap: var(--sp-2);
+    align-items: baseline;
+    padding: var(--sp-1) 0 0;
+  }
+
+  .table tbody td::before {
+    content: attr(data-label);
+    color: var(--text-3);
+    font-size: var(--fs-sm);
+  }
 }
 
 /* ---- the service strip: one bar per day, as tall as what was said that day ---- */

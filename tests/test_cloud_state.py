@@ -163,12 +163,13 @@ def test_pull_live_copies_the_finished_days_newer_than_since(hub, tmp_path):
     hub["files"]["data/live/logs/2026-12-05.log"] = b"x"
     live = tmp_path / "live"
     assert cloud_state.main(["pull-live", "--since", "2026-12-03", "--live-dir", str(live)]) == 0
-    assert sorted(p.name for p in live.iterdir()) == ["2026-12-04"]
+    assert sorted(p.name for p in live.iterdir() if p.is_dir()) == ["2026-12-04"]
     assert (live / "2026-12-04" / "run.json").is_file()
 
 
-def cloud_day(hub, day, line, previous=b""):
+def cloud_day(hub, day, previous=b"", mark=""):
     """The dataset after a cloud run of `day`: the day, and its issue log with one more line."""
+    line = json.dumps({"run_date": day, "mark": mark, "snapshot": {"file": f"levels/{day}/000001.parquet"}, "messages": []}).encode() + b"\n"
     hub["files"].update({f"data/live/{day}/{name}": b"x" for name in ("alerts.parquet", "run.json")})
     hub["files"]["data/live/issued/cloud/log.jsonl"] = previous + line
     hub["files"][f"data/live/issued/cloud/levels/{day}/000001.parquet"] = line
@@ -177,27 +178,49 @@ def cloud_day(hub, day, line, previous=b""):
 
 def test_pull_live_missing_fills_the_gaps_and_leaves_the_days_that_are_there(hub, tmp_path):
     for d in ("2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"):
-        cloud_day(hub, d, b"1\n")
+        cloud_day(hub, d)
     live = tmp_path / "live"
     write(live, "2026-12-03/run.json", b"local")
     write(live, "2026-12-04/alerts.parquet", b"a run that was stopped")
     assert cloud_state.main(["pull-live", "--missing", "--before", "2026-12-05", "--live-dir", str(live)]) == 0
-    assert sorted(p.name for p in live.iterdir()) == ["2026-12-02", "2026-12-03", "2026-12-04", "issued"]
+    assert sorted(p.name for p in live.iterdir() if p.is_dir()) == ["2026-12-02", "2026-12-03", "2026-12-04", "issued"]
     assert (live / "2026-12-03" / "run.json").read_bytes() == b"local" and (live / "2026-12-04" / "run.json").is_file()
 
 
 def test_the_cloud_issue_log_is_only_ever_extended_here(hub, tmp_path, capsys):
     live = tmp_path / "live"
-    first = cloud_day(hub, "2026-12-04", b"1\n")
+    first = cloud_day(hub, "2026-12-04")
     assert cloud_state.main(["pull-live", "--missing", "--live-dir", str(live)]) == 0
-    both = cloud_day(hub, "2026-12-05", b"2\n", first)
+    both = cloud_day(hub, "2026-12-05", first)
     assert cloud_state.main(["pull-live", "--missing", "--live-dir", str(live)]) == 0
     log = live / "issued" / "cloud" / "log.jsonl"
     assert log.read_bytes() == both and "1 new lines of the cloud issue log" in capsys.readouterr().out
     assert (live / "issued" / "cloud" / "levels" / "2026-12-05" / "000001.parquet").is_file()
-    cloud_day(hub, "2026-12-06", b"9\n", b"rewritten\n")
+    assert json.loads((live / "cloud_sync.json").read_text())["ok"]
+    cloud_day(hub, "2026-12-06", cloud_day(hub, "2026-12-04", mark="rewritten"))
     assert cloud_state.main(["pull-live", "--missing", "--live-dir", str(live)]) == 1
     assert log.read_bytes() == both and "does not continue the local copy" in capsys.readouterr().err
+    assert not (live / "2026-12-06").exists() and json.loads((live / "cloud_sync.json").read_text())["rewritten"]
+
+
+def test_a_local_run_that_finishes_during_the_download_is_not_replaced(hub, tmp_path, monkeypatch):
+    live, download = tmp_path / "live", cloud_state.snapshot_download
+    cloud_day(hub, "2026-12-05")
+
+    def slow(*args, **kwargs):
+        download(*args, **kwargs)
+        write(live, "2026-12-05/run.json", b"local")
+    monkeypatch.setattr(cloud_state, "snapshot_download", slow)
+    assert cloud_state.main(["pull-live", "--missing", "--live-dir", str(live)]) == 0
+    assert (live / "2026-12-05" / "run.json").read_bytes() == b"local"
+
+
+def test_nothing_is_copied_into_the_live_directory_while_a_run_writes_to_it(hub, tmp_path, capsys):
+    live = tmp_path / "live"
+    cloud_day(hub, "2026-12-05")
+    with cloud_state.lock.writing(live):
+        assert cloud_state.main(["pull-live", "--missing", "--live-dir", str(live)]) == 1
+    assert "another run is writing" in capsys.readouterr().err and not (live / "2026-12-05").exists()
 
 
 def test_the_state_of_a_run_holds_the_whole_issue_log_and_the_files_of_the_last_days():

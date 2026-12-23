@@ -94,7 +94,8 @@ powershell -File scripts/start_dashboard.ps1                        # build if n
 .venv/Scripts/python -m aetherguard.serve.api --port 8790           # the API alone, on http://127.0.0.1:8790
 ```
 
-The dashboard shows a 3D map, an alert feed with explanations, and sensor and source health. The API is read-only and
+The dashboard shows a 3D map, an alert feed with explanations, district warnings with the record of earlier ones, and
+sensor and source health. The API is read-only and
 binds to `127.0.0.1`; its routes are listed at `/docs`.
 
 ![Alert detail for Coonoor on 29 Nov 2026](docs/images/alert-detail.png)
@@ -114,7 +115,11 @@ Frozen outputs (splits, samples, feature stores, models) are checksummed and rep
 ```bash
 .venv/Scripts/python -m aetherguard.verify baseline                 # reports/phase7_verification_baseline.{json,md}
 .venv/Scripts/python -m aetherguard.verify ledger                   # reports/live_verification.{json,md}
+.venv/Scripts/python -m aetherguard.verify accountability           # reports/accountability.{json,md}
 ```
+
+Every publication goes into an append-only, hash-chained log. `accountability` judges the live service by what that log shows
+was said in time, and counts a day without a run as a miss. See [docs/running.md](docs/running.md#what-was-issued-and-when).
 
 ## How it works
 

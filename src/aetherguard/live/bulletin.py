@@ -236,11 +236,14 @@ def district_section(summary: dict) -> list[str]:
         lines += [f"**{day['date']}** ({source}): {levels}; not assessed {day['not_assessed']}."
                   + ("" if day["rule_confirmed"] else " The district rule was confirmed for the current day only."), ""]
         if day["districts"]:
-            lines += ["| district | level | cells at Emergency | at Warning | at Watch | cells |", "|---|---|---|---|---|---|"]
+            snow = "mostly_snow" in day["districts"][0]
+            lines += ["| district | level | cells at Emergency | at Warning | at Watch | cells |" + (" raised cells with mostly snow |" if snow else ""),
+                      "|---|---|---|---|---|---|" + ("---|" if snow else "")]
             for d in day["districts"]:
                 name = ", ".join(str(p) for p in (d["district"], d["state"], d["country"]) if p)
                 lines.append(f"| {name} | {d['level_name']}{'' if d['listed_for'] == 'rule' else ' (listed for its Emergency cells)'} | "
-                             f"{d['emergency']} | {d['warning']} | {d['watch']} | {d['cells']} |")
+                             f"{d['emergency']} | {d['warning']} | {d['watch']} | {d['cells']} |"
+                             + (f" {d['mostly_snow']} |" if snow else ""))
             lines.append("")
     return [*lines, f"District boundaries: {record['attribution']}.", ""]
 

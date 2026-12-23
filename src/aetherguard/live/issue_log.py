@@ -115,14 +115,33 @@ def snapshot_table(run_dir: Path, summary: dict) -> pd.DataFrame:
 
 
 def _write_new(path: Path, write) -> str:
-    """Write a file that must not exist yet and return its checksum."""
-    if path.exists():
-        raise IssueLogError(f"{path.name} exists already; an issued file is never overwritten")
+    """Write a file of a new line and return its checksum. One that exists already was left by a run stopped before its line was
+    written; it is kept under another name."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        os.replace(path, path.with_name(path.name + ".orphan"))
     part = path.with_name(path.name + ".part")
     write(part)
     os.replace(part, path)
     return sha256_file(path)
+
+
+def _finish_last_line(path: Path) -> None:
+    """A run stopped while it wrote its line leaves a line without an end: complete it if it can be read, else move it out."""
+    raw = path.read_bytes() if path.is_file() else b""
+    if not raw or raw.endswith(b"\n"):
+        return
+    kept, _, fragment = raw.rpartition(b"\n")
+    kept += b"\n" if kept else b""
+    try:
+        json.loads(fragment)
+        kept = raw + b"\n"
+    except ValueError:
+        with path.with_name(path.name + ".fragments").open("ab") as handle:
+            handle.write(fragment + b"\n")
+    part = path.with_name(path.name + ".part")
+    part.write_bytes(kept)
+    os.replace(part, path)
 
 
 def append(live_dir: Path, issuer: str, summary: dict, issued: datetime, kind: str = LIVE, messages: list[dict] = (),
@@ -130,6 +149,7 @@ def append(live_dir: Path, issuer: str, summary: dict, issued: datetime, kind: s
     """Record the publication `summary` (its files are in `<live_dir>/<date>`) and return the new line. `messages` are the
     CAP messages of the publication ({..., "xml": bytes}); each is written beside the log and listed without its text."""
     folder, run_dir = log_dir(live_dir, issuer), Path(live_dir) / summary["date"]
+    _finish_last_line(folder / LOG_FILE)
     previous = entries(live_dir, issuer)
     seq = len(previous) + 1
     levels = f"levels/{summary['date']}/{seq:06d}.parquet"
@@ -178,9 +198,9 @@ def import_days(live_dir: Path, issuer: str = "local", say=print) -> int:
 
 # -------------------------------------------------------------------------------------------------- verification
 
-def verify(live_dir: Path, issuer: str, files_since: date | None = None) -> dict:
-    """Recompute the chain and the checksums: {entries, head, problems}. The files of run days before `files_since` are not
-    looked at (the cloud run holds only the last days)."""
+def verify(live_dir: Path, issuer: str, files_since: date | None = None, files_until: date | None = None) -> dict:
+    """Recompute the chain and the checksums: {entries, head, problems}. The files of run days before `files_since` or after
+    `files_until` are not looked at (the cloud run holds only the days before the one it computes)."""
     problems, previous, last_issue = [], GENESIS, ""
     try:
         lines = entries(live_dir, issuer)
@@ -198,7 +218,8 @@ def verify(live_dir: Path, issuer: str, files_since: date | None = None) -> dict
         if entry["issued_utc"] < last_issue:
             problems.append(f"{label}: issued before the line before it")
         previous, last_issue = entry.get("hash"), entry["issued_utc"]
-        if files_since is not None and entry["run_date"] < files_since.isoformat():
+        if ((files_since is not None and entry["run_date"] < files_since.isoformat())
+                or (files_until is not None and entry["run_date"] > files_until.isoformat())):
             continue
         for item in (entry["snapshot"], *entry["messages"]):
             path = folder / item["file"]
