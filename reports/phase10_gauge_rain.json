@@ -1,0 +1,102 @@
+{
+  "spec": "docs/superpowers/specs/2026-12-23-aetherguard-accountability.md",
+  "candidate": "v6r",
+  "reference": "v4",
+  "seeds": 20,
+  "pr_auc": {
+    "reference": 0.011554464745323973,
+    "candidate": 0.01688737070777249,
+    "difference": 0.005332905962448516,
+    "lo": -0.0023612139192381995,
+    "hi": 0.011521510650149953,
+    "n_boot": 1000,
+    "event_days": 470,
+    "positives": 789
+  },
+  "checks": [
+    {
+      "criterion": 1,
+      "what": "pooled PR-AUC higher, 95% interval above 0",
+      "reference": 0.011554464745323973,
+      "candidate": 0.01688737070777249,
+      "passed": false
+    },
+    {
+      "criterion": 2,
+      "what": "hits per 100,000 alert cell-days, himalaya, warning",
+      "reference": 7.395190809336668,
+      "candidate": 7.345939229619448,
+      "seed_sd": 0.8399192136059013,
+      "passed": true
+    },
+    {
+      "criterion": 2,
+      "what": "hits per 100,000 alert cell-days, himalaya, emergency",
+      "reference": 17.461226320980284,
+      "candidate": 17.2351401094625,
+      "seed_sd": 2.199408116226167,
+      "passed": true
+    },
+    {
+      "criterion": 2,
+      "what": "hits per 100,000 alert cell-days, western_ghats, warning",
+      "reference": 6.715677736120891,
+      "candidate": 6.9366778578985775,
+      "seed_sd": 1.3684482791558898,
+      "passed": true
+    },
+    {
+      "criterion": 2,
+      "what": "hits per 100,000 alert cell-days, western_ghats, emergency",
+      "reference": 19.929129936569346,
+      "candidate": 22.06809797754513,
+      "seed_sd": 3.501052133004958,
+      "passed": true
+    },
+    {
+      "criterion": 3,
+      "what": "slides detected, himalaya, warning",
+      "reference": 462.05,
+      "candidate": 460.0,
+      "positives": 559,
+      "passed": false
+    },
+    {
+      "criterion": 3,
+      "what": "slides detected, himalaya, emergency",
+      "reference": 330.85,
+      "candidate": 327.35,
+      "positives": 559,
+      "passed": false
+    },
+    {
+      "criterion": 3,
+      "what": "slides detected, western_ghats, warning",
+      "reference": 59.95,
+      "candidate": 61.9,
+      "positives": 88,
+      "passed": true
+    },
+    {
+      "criterion": 3,
+      "what": "slides detected, western_ghats, emergency",
+      "reference": 33.95,
+      "candidate": 37.35,
+      "positives": 88,
+      "passed": true
+    }
+  ],
+  "passed": false,
+  "held_out_used": false,
+  "gauge_rain_available": {
+    "positives": 0.7667934093789607,
+    "universe": 0.9031487306898556
+  },
+  "gain_share": {
+    "imd_acc_1": 0.021282203667389126,
+    "imd_acc_3": 0.006009198527316953,
+    "imd_acc_7": 0.006242675716205301,
+    "imd_acc_30": 0.00868908596010511,
+    "imd_vs_irain_30": 0.020969190970715066
+  }
+}
