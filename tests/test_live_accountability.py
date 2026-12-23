@@ -342,7 +342,47 @@ def test_a_run_stopped_after_its_last_file_is_kept(cfg, monkeypatch):
     assert "skipped" in run(cfg) and (live(cfg) / DAY.isoformat() / "risk_D1.parquet").is_file()
 
 
-def test_a_run_stopped_while_it_wrote_the_log_does_not_block_the_next_one(cfg):
+def test_a_day_that_cannot_be_restored_now_does_not_stop_todays_alerts(cfg, monkeypatch):
+    before = DAY - timedelta(days=1)
+    run(cfg, no_forecast(before), day=before, now=NOON - timedelta(days=1))
+    republish.set_aside(live(cfg) / before.isoformat(), live_run.project_path(cfg["report_dir"]) / "audit" / f"{before}.json")
+
+    def locked(run_dir, audit_file):
+        raise PermissionError("in use")
+    with monkeypatch.context() as patch:
+        patch.setattr(republish, "put_back", locked)
+        assert run(cfg)["issue"]["status"] == "ok"
+    assert any(str(before) in text and "not restored" in text for text in health.check(live(cfg), DAY)["late"])
+
+
+def test_a_stop_inside_restore_or_discard_loses_no_published_file(cfg, monkeypatch):
+    run(cfg, no_forecast())
+    folder, audit_file = live(cfg) / DAY.isoformat(), live_run.project_path(cfg["report_dir"]) / "audit" / f"{DAY}.json"
+    published = {p.name: p.read_bytes() for p in folder.iterdir() if p.is_file()}
+    copy = republish.shutil.copy2
+
+    def stop_at_run_json(source, target):
+        copy(source, target)
+        if "run.json" in str(target):
+            target.write_bytes(b"{half")
+            raise KeyboardInterrupt
+    republish.set_aside(folder, audit_file)
+    (folder / "alerts.parquet").write_bytes(b"half a file")
+    with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
+        patch.setattr(republish.shutil, "copy2", stop_at_run_json)
+        republish.put_back(folder, audit_file)
+    assert republish.put_back(folder, audit_file)
+    assert {n: (folder / n).read_bytes() for n in published} == published
+
+    republish.set_aside(folder, audit_file)
+    with monkeypatch.context() as patch:
+        patch.setattr(republish.shutil, "rmtree", lambda *a, **k: None)          # stopped after the first step of discard
+        republish.discard(folder)
+    assert not republish.put_back(folder, audit_file) and {n: (folder / n).read_bytes() for n in published} == published
+
+
+def test_a_run_stopped_while_it_wrote_the_log_does_not_block_the_next_one(tmp_path, cfg):
+    write_district_files(tmp_path, cfg)
     run(cfg)
     folder = issue_log.log_dir(live(cfg), "local")
     orphan = folder / "levels" / DAY.isoformat() / "000002.parquet"
@@ -363,11 +403,17 @@ def test_a_second_run_does_not_start_while_one_is_writing(cfg):
 @pytest.mark.parametrize("name, content, kind, text", [
     ("cloud_sync.json", {"ok": False, "reason": "HTTP 401", "rewritten": False}, "late", "HTTP 401"),
     ("cloud_sync.json", {"ok": False, "reason": "does not continue", "rewritten": True}, "failures", "does not continue"),
+    ("cloud_sync.json", {"ok": True, "at_utc": "2026-08-09T06:00:00+00:00"}, "late", "since 2026-08-09"),
     ("accountability.json", {"today": "2026-08-11"}, "late", "last written for 2026-08-11")])
 def test_health_sees_a_failed_copy_and_a_stale_record(cfg, name, content, kind, text):
     run(cfg)
     (live(cfg) / name).write_text(json.dumps(content), encoding="utf-8")
-    assert text in health.check(live(cfg), DAY)[kind][0]
+    assert text in health.check(live(cfg), DAY, NOON)[kind][0]
+
+
+def test_the_laptop_also_expects_the_copy_and_the_record(cfg):
+    run(cfg)
+    assert health.check(live(cfg), DAY, NOON)["late"] == [] and len(health.check(live(cfg), DAY, NOON, laptop=True)["late"]) == 2
 
 
 def test_a_district_says_how_many_raised_cells_had_mostly_snow(tmp_path, cfg):

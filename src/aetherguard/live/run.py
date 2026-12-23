@@ -1061,7 +1061,10 @@ def _guarded_run(day: date, cfg: dict, force: bool, backtest: bool, deps: LiveDe
         published = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
         if not force and not republish.retry_reasons(published):
             return {**published, "skipped": True}
-        republish.set_aside(run_dir, audit_file)
+        try:
+            republish.set_aside(run_dir, audit_file)
+        except OSError as exc:          # no copy to fall back on is no reason to withhold a better run
+            log.warning("%s: the published files could not be set aside (%s)", day, type(exc).__name__)
     try:
         summary = _run_day(day, cfg, force, backtest, deps, None if force else published)
     except republish.LessComplete as worse:
@@ -1334,6 +1337,7 @@ def record_issue(day: date, cfg: dict, summary: dict, live_dir: Path, issued: da
     issuer = issue_log.current_issuer()
     try:
         messages, drafts = [], cfg.get("cap")
+        issue_log.finish_last_line(live_dir, issuer)
         if drafts and built:
             today = issued.astimezone(issue_log.IST).date()
             why = ("the audit of the run found violations" if summary["audit"]["total_violations"] else
@@ -1405,6 +1409,7 @@ def main(argv=None) -> int:
     check = sub.add_parser("health", help="what is wrong with the service on a day; exit 1 when something is")
     check.add_argument("--date", default="today")
     check.add_argument("--deadline", default="00:00", help="HH:MM IST; before it a missing run or lead is only a warning")
+    check.add_argument("--laptop", action="store_true", help="also expect the copy from the cloud run and the written record")
     check.add_argument("--config", type=Path, default=None)
     restore = sub.add_parser("restore", help="put back the published files of days whose rerun was stopped half-way")
     restore.add_argument("--config", type=Path, default=None)
@@ -1418,7 +1423,7 @@ def main(argv=None) -> int:
         return issue_log_command(args)
     if args.command == "health":
         cfg = load_run_config(args.config)
-        return health.main(live_root(cfg), resolve_day(args.date, cfg), args.deadline)
+        return health.main(live_root(cfg), resolve_day(args.date, cfg), args.deadline, laptop=args.laptop)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     try:
         cfg = load_run_config(args.config)

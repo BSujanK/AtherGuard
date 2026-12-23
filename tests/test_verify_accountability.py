@@ -15,14 +15,14 @@ CELLS = pd.DataFrame({"cell_id": [NEAR, FAR], "region": "western_ghats"})
 HEADER = "date,latitude,longitude,location_text,source_url,accuracy_km\n"
 
 
-def publish(live, day, levels, hour_utc=6, on=None, leads=(0, 1, 2, 3)):
+def publish(live, day, levels, hour_utc=6, on=None, leads=(0, 1, 2, 3), n_scored=2):
     """Log one run of `day`: `levels` {lead: level of the NEAR cell} (0 elsewhere), issued at `hour_utc` of `on` (the day)."""
     folder = live / day.isoformat()
     folder.mkdir(parents=True, exist_ok=True)
     info = {}
     for lead in range(4):
         published = lead in leads
-        info[str(lead)] = {"date": (day + timedelta(days=lead)).isoformat(), "published": published, "levels": {}, "n_scored": 2,
+        info[str(lead)] = {"date": (day + timedelta(days=lead)).isoformat(), "published": published, "levels": {}, "n_scored": n_scored,
                            "reason": None if published else "GFS unavailable"}
         if published:
             pd.DataFrame({"cell_id": [NEAR, FAR], "level": np.array([levels.get(lead, 0), 0], dtype=np.int8), "risk": [0.25, 0.25],
@@ -128,6 +128,15 @@ def test_a_forecast_warning_taken_back_before_the_day_is_a_miss(live, tmp_path):
     publish(live, day(2), {0: 0})
     slide = judge(live, tmp_path, [(day(2), 11.55, 76.15, "a", 1)], day(2))["slides"][0]
     assert slide["finding"] == "missed: an earlier forecast of Warning was taken back before the day" and slide["leads"]["2"]["level"] == 2
+
+
+def test_levels_held_without_rain_data_say_nothing_and_take_nothing_back(live, tmp_path):
+    publish(live, day(0), {2: 2})
+    publish(live, day(1), {1: 0}, n_scored=0)
+    publish(live, day(2), {0: 0})
+    result = judge(live, tmp_path, [(day(2), 11.55, 76.15, "a", 1)], day(2))
+    assert result["slides"][0]["finding"] == "warned in advance (Warning)" and result["slides"][0]["leads"]["1"]["why_nothing"] == A.BLIND
+    assert result["service"]["counts"][A.INCOMPLETE] == 1
 
 
 def test_a_landslide_far_from_every_assessed_cell_stays_in_the_count(live, tmp_path):

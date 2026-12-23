@@ -5,9 +5,12 @@ day puts them back) or comes out less complete."""
 from __future__ import annotations
 
 import json
+import logging
+import os
 import shutil
 from pathlib import Path
 
+log = logging.getLogger(__name__)
 KEPT_DIR = ".kept"
 AUDIT_FILE = "audit.json"
 
@@ -58,6 +61,8 @@ def _kept(run_dir: Path) -> Path:
 
 def set_aside(run_dir: Path, audit_file: Path) -> None:
     target = _kept(run_dir)
+    if (target / "run.json").is_file():      # a restore that could not be finished: what is kept is the published day
+        return
     part = target.with_name(target.name + ".part")
     shutil.rmtree(part, ignore_errors=True)
     part.mkdir(parents=True)
@@ -80,24 +85,44 @@ def put_back(run_dir: Path, audit_file: Path) -> bool:
         discard(run_dir)
         return False
     names = {p.name for p in source.iterdir()}
+    run_dir.mkdir(parents=True, exist_ok=True)
     for path in run_dir.iterdir():
         if path.is_file() and path.name not in names:
             path.unlink()
     for name in sorted(names, key=lambda n: n == "run.json"):
         target = audit_file if name == f"{KEPT_DIR}.{AUDIT_FILE}" else run_dir / name
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source / name, target)
+        part = target.with_name(target.name + ".part")
+        shutil.copy2(source / name, part)
+        os.replace(part, target)
     discard(run_dir)
     return True
 
 
 def restore_all(live_dir: Path, audit_dir: Path) -> list[str]:
-    """Put back every day whose rerun was stopped half-way, whatever day it was."""
-    days = sorted(p.name for p in (Path(live_dir) / KEPT_DIR).glob("????-??-??"))
-    return [d for d in days if put_back(Path(live_dir) / d, Path(audit_dir) / f"{d}.json")]
+    """Put back every day whose rerun was stopped half-way, whatever day it was. A day that cannot be restored now (a file is open
+    elsewhere) is left for the next start: it must not stop today's run."""
+    restored = []
+    for day in unrestored(live_dir):
+        try:
+            if put_back(Path(live_dir) / day, Path(audit_dir) / f"{day}.json"):
+                restored.append(day)
+        except OSError as exc:
+            log.warning("%s: the published files could not be restored now (%s)", day, type(exc).__name__)
+    return restored
+
+
+def unrestored(live_dir: Path) -> list[str]:
+    return sorted(p.parent.name for p in (Path(live_dir) / KEPT_DIR).glob("????-??-??/run.json"))
 
 
 def discard(run_dir: Path) -> None:
+    """Without its run.json a kept day is no longer one, so that goes first: a stop half-way leaves nothing to restore from."""
+    try:
+        (_kept(run_dir) / "run.json").unlink(missing_ok=True)
+    except OSError as exc:
+        log.warning("%s: the kept files stay for now (%s)", run_dir.name, type(exc).__name__)
+        return
     shutil.rmtree(_kept(run_dir), ignore_errors=True)
 
 

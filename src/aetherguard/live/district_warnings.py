@@ -15,6 +15,7 @@ the last 7 days (`mostly_snow`, from live.precip_phase); for the forecast days t
 from __future__ import annotations
 
 import json
+import logging
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -27,6 +28,7 @@ from . import issue_log, precip_phase
 from .republish import scored
 from .sources import project_path
 
+log = logging.getLogger(__name__)
 WARNING, EMERGENCY = 2, 3
 FILE = "district_warnings.json"
 TABLE_COLUMNS = ("cell_id", "level", "risk")
@@ -111,6 +113,17 @@ def standing_forecast(logged: list[dict], target: date, issued_before: datetime)
     return max(found, key=lambda pair: (pair[0]["issued_utc"], -int(pair[1])), default=None)
 
 
+def _add_snow(assessed: pd.DataFrame, table: pd.DataFrame, rule: DistrictRule, run_dir: Path, below: float) -> None:
+    try:
+        phase = pd.read_parquet(run_dir / precip_phase.FILE, columns=["cell_id", "liquid_share_7"])
+    except (OSError, ValueError) as exc:
+        log.warning("no snow count for the districts: %s", type(exc).__name__)
+        return
+    snow = phase.loc[phase["liquid_share_7"] < below, "cell_id"]
+    raised = table.loc[table["level"] >= WARNING, "cell_id"]
+    assessed["mostly_snow"] = rule.count(raised[raised.isin(snow)].to_numpy()).reindex(assessed["district_id"]).to_numpy()
+
+
 def build(day: date, summary: dict, live_dir: Path, rule: DistrictRule, issued: datetime) -> dict:
     """The district levels of D to D+3: from today's run, else from the forecast that still stands, else none."""
     run_dir, logged, days = Path(live_dir) / day.isoformat(), None, []
@@ -135,10 +148,7 @@ def build(day: date, summary: dict, live_dir: Path, rule: DistrictRule, issued: 
         assessed = rule.assess(table, target)
         have_score = assessed[assessed["scored"] > 0]
         if entry["lead"] == 0 and (summary.get("precip_phase") or {}).get("status") == "ok":
-            phase = pd.read_parquet(run_dir / precip_phase.FILE, columns=["cell_id", "liquid_share_7"])
-            snow = phase.loc[phase["liquid_share_7"] < summary["precip_phase"]["mostly_snow_liquid_share_below"], "cell_id"]
-            raised = table.loc[table["level"] >= WARNING, "cell_id"]
-            assessed["mostly_snow"] = rule.count(raised[raised.isin(snow)].to_numpy()).reindex(assessed["district_id"]).to_numpy()
+            _add_snow(assessed, table, rule, run_dir, summary["precip_phase"]["mostly_snow_liquid_share_below"])
         days.append({**entry, "available": True, "districts": listed(assessed),
                      "unassessed": assessed.loc[assessed["scored"] == 0, "district_id"].tolist(),
                      "levels": {LEVEL_NAMES[k]: int((have_score["level"] == k).sum()) for k in range(4)},

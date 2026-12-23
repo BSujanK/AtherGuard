@@ -55,7 +55,9 @@ The days before the log existed are imported once, marked `imported`, with `fini
 
 **B. Retry and never go backwards** (F4, F6). `retry_recommended` is also set when a forecast lead is missing or the run's
 audit found a violation. A retry that comes out less complete than what is already published is discarded, and the earlier
-publication stays. Completeness, in order: lead 0 rain assembled, no violation, number of leads, lead 0 scored by its own model.
+publication stays. Completeness, in order: lead 0 rain assembled, scores for lead 0, no violation, number of leads with scores, lead 0 scored by
+its own model. A run that is killed is undone by the next start of any day (`live restore` does it at once), and one process at a
+time writes to a live directory (`live/lock.py`).
 
 **C. Thresholds of the day** (F5). The hysteresis judges every history day with the thresholds of the model that scored it.
 
@@ -63,7 +65,9 @@ publication stays. Completeness, in order: lead 0 rain assembled, no violation, 
 level per target day. The cell levels do not change. The rule loses events that a single cell would catch, so a warning
 always states how many cells are at each level, and a district below Warning that holds an Emergency cell is listed too. The
 rule was confirmed for lead 0 only; the forecast days are marked so. When a run cannot make a lead, the newest forecast issued earlier for
-that target day stands, marked `carried` with its time of issue.
+that target day stands, marked `carried` with its time of issue. A lead or district without a scored cell is no forecast: it
+withdraws nothing. For the day of the run a district says how many of its raised cells had mostly snow in the last 7 days,
+because the levels count snow as rain.
 
 **E. CAP 1.2 drafts** (`live/cap.py`). One message per district and target day at Warning or above, with Update and Cancel that
 reference the earlier message. The status can be Draft, Test or Exercise. `Actual` is refused in code: warning the public is
@@ -77,7 +81,9 @@ the authority's decision. A run with an audit violation writes no message. Nothi
 4. expected against reported number of landslides.
 
 **G. Health** (`python -m aetherguard.live health`). Exit 1 when today is missing, a lead is missing, the audit failed or the
-chain is broken. The daily workflow ends with it, so a failure reaches the owner.
+chain is broken. The daily workflow ends with it, so a failure reaches the owner. On the laptop (`--laptop`) it
+also expects a recent copy from the cloud run and a record written that day. The dashboard view "Warnings & record" shows the
+district warnings, the service day by day and the finding for every landslide (`/api/warnings`, `/api/record`).
 
 **H. Gaps filled from the cloud** (F8). `cloud_state.py pull-live --missing` copies finished cloud days the laptop lacks. They
 keep the cloud's own issue log.
@@ -93,9 +99,12 @@ keep the cloud's own issue log.
 - Chance: for each event, the share of the days on record on which its 10 km surroundings were at L or above (`local`), and the share over all
   surroundings and days of its region (`regional`). Expected hits are the sum of those shares. Gain is hits over expected hits. The p-value is the
   Poisson-binomial probability of at least that many hits. `local` tests timing only; `regional` tests place and timing together.
-- A slide in a scored region with no assessed cell within 10 km is a miss and stays in the count.
-- Added 2026-12-23 after the review, with one slide on file and no effect on it: a warning in advance is one that still stood in the
-  newest forecast before the day. A Warning that a later forecast took back is reported as a miss that was once forecast.
+- Added on 2026-12-23 after the review, when one slide (Burliar, 24 October) was on file. All three make the count stricter, and none
+  changes that slide's finding, which rests on no statement having been made in time:
+  - A slide in a scored region with no assessed cell within 10 km is a miss and stays in the count.
+  - A warning in advance is one that still stood in the newest forecast before the day. A Warning that a later forecast took back is
+    reported as a miss that was once forecast.
+  - A lead without a single scored cell (no rain data) says nothing. Its held levels are not a statement.
 - With fewer than 10 slides the report gives the numbers and says they decide nothing.
 - Precision is a lower bound, because most landslides are never reported.
 

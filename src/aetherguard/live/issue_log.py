@@ -126,8 +126,9 @@ def _write_new(path: Path, write) -> str:
     return sha256_file(path)
 
 
-def _finish_last_line(path: Path) -> None:
+def finish_last_line(live_dir: Path, issuer: str) -> None:
     """A run stopped while it wrote its line leaves a line without an end: complete it if it can be read, else move it out."""
+    path = log_dir(live_dir, issuer) / LOG_FILE
     raw = path.read_bytes() if path.is_file() else b""
     if not raw or raw.endswith(b"\n"):
         return
@@ -149,7 +150,7 @@ def append(live_dir: Path, issuer: str, summary: dict, issued: datetime, kind: s
     """Record the publication `summary` (its files are in `<live_dir>/<date>`) and return the new line. `messages` are the
     CAP messages of the publication ({..., "xml": bytes}); each is written beside the log and listed without its text."""
     folder, run_dir = log_dir(live_dir, issuer), Path(live_dir) / summary["date"]
-    _finish_last_line(folder / LOG_FILE)
+    finish_last_line(live_dir, issuer)
     previous = entries(live_dir, issuer)
     seq = len(previous) + 1
     levels = f"levels/{summary['date']}/{seq:06d}.parquet"

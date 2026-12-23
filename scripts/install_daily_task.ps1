@@ -66,7 +66,7 @@ if ($Execute) {
         cmd.exe /c "`"$Python`" $PullArguments >> `"$log`" 2>&1"
     }
     cmd.exe /c "`"$Python`" -m aetherguard.verify accountability --out data\live >> `"$log`" 2>&1"
-    cmd.exe /c "`"$Python`" -m aetherguard.live health --deadline 18:00 >> `"$log`" 2>&1"
+    cmd.exe /c "`"$Python`" -m aetherguard.live health --laptop --deadline 18:00 >> `"$log`" 2>&1"
     exit $result
 }
 
@@ -80,7 +80,7 @@ if ($DryRun) {
     Write-Output "Action:           powershell.exe $ActionArguments"
     Write-Output "Runs:             `"$Python`" $RunArguments"
     Write-Output "Before it:        `"$Python`" $PullArguments (days before today; today too when the run fails)"
-    Write-Output "After it:         -m aetherguard.verify accountability --out data\live, then -m aetherguard.live health --deadline 18:00"
+    Write-Output "After it:         -m aetherguard.verify accountability --out data\live, then -m aetherguard.live health --laptop --deadline 18:00"
     Write-Output "Network wait:     up to $NetworkWaitMinutes minutes for $NetworkHost to resolve before the run"
     Write-Output "Working dir:      $Project"
     Write-Output "Log file:         $LogDir\<yyyy-MM-dd>.log"

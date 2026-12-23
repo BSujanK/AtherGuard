@@ -48,6 +48,8 @@ LIVE_FULL_DAYS = 3                     # the IMD real-time grids are looked up i
 LIVE_HISTORY_DAYS = 30                 # hysteresis_history_days of configs/live_run.yaml; live/audit.py reads 30 as well
 LIVE_HISTORY_FILES = ("alerts.parquet", "run.json", "features_D0.parquet")
 
+SCRATCH_PREFIX = "aetherguard-sync-"
+LOG_FILES_AT_ONCE = 200
 ISSUE_LOG_DIR = f"{LIVE_DIR}/issued/cloud"         # live/issue_log.py: the lines and files the cloud run issued
 
 STATIC_PATTERNS = (
@@ -205,6 +207,14 @@ def new_log_files(log: bytes, target: Path) -> list[str]:
     return [name for name in named if not (target / name).is_file()]
 
 
+def install(source: Path, target: Path) -> None:
+    """Copy a file so that `target` is either absent or whole."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    part = target.with_name(target.name + ".part")
+    shutil.copyfile(source, part)
+    part.replace(target)
+
+
 def record_sync(live_dir: Path, reason: str | None, rewritten: bool = False) -> None:
     """What `live health` reads: whether the last copy from the dataset worked."""
     live_dir.mkdir(parents=True, exist_ok=True)
@@ -218,6 +228,8 @@ def stop_after(seconds: float, live_dir: Path) -> threading.Timer:
     def stop():
         record_sync(live_dir, f"stopped after {seconds:.0f} s")
         print(f"cloud_state pull-live stopped after {seconds:.0f} s", file=sys.stderr, flush=True)
+        for folder in Path(tempfile.gettempdir()).glob(f"{SCRATCH_PREFIX}*"):
+            shutil.rmtree(folder, ignore_errors=True)
         os._exit(1)
     timer = threading.Timer(seconds, stop)
     timer.daemon = True
@@ -241,36 +253,35 @@ def pull_live(live_dir: Path, since: date | None, missing: bool = False, before:
         return not (missing and (live_dir / d.isoformat() / "run.json").is_file())
     days = sorted(d for d in days if (since is None or d > since) and (before is None or d < before) and wanted(d))
     held, copied, lines = live_dir / "issued" / "cloud", [], 0
-    with tempfile.TemporaryDirectory() as scratch:
-        def fetch(patterns: list[str]) -> None:
-            if patterns:
-                snapshot_download(repo, repo_type=REPO_TYPE, local_dir=scratch, token=token, allow_patterns=patterns)
+    with tempfile.TemporaryDirectory(prefix=SCRATCH_PREFIX) as scratch:
+        def fetch(*patterns: str) -> None:
+            snapshot_download(repo, repo_type=REPO_TYPE, local_dir=scratch, token=token, allow_patterns=list(patterns))
         issued = Path(scratch) / ISSUE_LOG_DIR
-        fetch([f"{ISSUE_LOG_DIR}/log.jsonl"])
+        fetch(f"{ISSUE_LOG_DIR}/log.jsonl")
         log = (issued / "log.jsonl").read_bytes() if (issued / "log.jsonl").is_file() else b""
         files = new_log_files(log, held) if log else []
-        fetch([f"{ISSUE_LOG_DIR}/{name}" for name in files] + [f"{LIVE_DIR}/{d.isoformat()}/*" for d in days])
-        with lock.writing(live_dir):
-            for d in days:
-                source, target = Path(scratch) / LIVE_DIR / d.isoformat(), live_dir / d.isoformat()
-                if not (source / "run.json").is_file() or not wanted(d):     # a local run may have finished meanwhile
+        for d in days:                                      # one at a time: a copy that is stopped keeps the days it has
+            fetch(f"{LIVE_DIR}/{d.isoformat()}/*")
+            source, target = Path(scratch) / LIVE_DIR / d.isoformat(), live_dir / d.isoformat()
+            with lock.writing(live_dir):
+                if not (source / "run.json").is_file() or not wanted(d):         # a local run may have finished meanwhile
                     continue
                 staged = target.with_name(target.name + ".part")
                 shutil.rmtree(staged, ignore_errors=True)
                 shutil.copytree(source, staged)
                 shutil.rmtree(target, ignore_errors=True)
                 staged.rename(target)
-                copied.append(d)
-            for name in files:
+            copied.append(d)
+        for start in range(0, len(files), LOG_FILES_AT_ONCE):
+            batch = files[start:start + LOG_FILES_AT_ONCE]
+            fetch(*(f"{ISSUE_LOG_DIR}/{name}" for name in batch))
+            for name in batch:
                 if (issued / name).is_file():
-                    (held / name).parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(issued / name, held / name)
-            if log:
-                before_bytes = (held / "log.jsonl").read_bytes() if (held / "log.jsonl").is_file() else b""
-                held.mkdir(parents=True, exist_ok=True)
-                (held / "log.jsonl.part").write_bytes(log)
-                (held / "log.jsonl.part").replace(held / "log.jsonl")
-                lines = log.count(b"\n") - before_bytes.count(b"\n")
+                    install(issued / name, held / name)
+        if log:
+            before_bytes = (held / "log.jsonl").read_bytes() if (held / "log.jsonl").is_file() else b""
+            install(issued / "log.jsonl", held / "log.jsonl")
+            lines = log.count(b"\n") - before_bytes.count(b"\n")
     print((f"pulled {len(copied)} days: {', '.join(d.isoformat() for d in copied)}" if copied else "no new days in the dataset")
           + (f"; {lines} new lines of the cloud issue log" if lines else ""))
     record_sync(live_dir, None)

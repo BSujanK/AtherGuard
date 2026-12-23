@@ -215,6 +215,21 @@ def test_a_local_run_that_finishes_during_the_download_is_not_replaced(hub, tmp_
     assert (live / "2026-12-05" / "run.json").read_bytes() == b"local"
 
 
+def test_a_copy_that_is_stopped_keeps_the_days_it_has(hub, tmp_path, monkeypatch):
+    live, download = tmp_path / "live", cloud_state.snapshot_download
+    for d in ("2026-12-04", "2026-12-05"):
+        cloud_day(hub, d)
+
+    def breaks(*args, allow_patterns, **kwargs):
+        if any("2026-12-05" in p for p in allow_patterns):
+            raise ConnectionError
+        download(*args, allow_patterns=allow_patterns, **kwargs)
+    monkeypatch.setattr(cloud_state, "snapshot_download", breaks)
+    assert cloud_state.main(["pull-live", "--missing", "--live-dir", str(live)]) == 1
+    assert (live / "2026-12-04" / "run.json").is_file() and not (live / "2026-12-05").exists()
+    assert json.loads((live / "cloud_sync.json").read_text())["reason"] == "ConnectionError"
+
+
 def test_nothing_is_copied_into_the_live_directory_while_a_run_writes_to_it(hub, tmp_path, capsys):
     live = tmp_path / "live"
     cloud_day(hub, "2026-12-05")

@@ -8,6 +8,7 @@ The rules were declared before the live landslides were collected (spec 2026-12-
   counts, and a day without a statement counts as "nothing said", so an outage at a landslide is a miss;
 * D+1 to D+3 count when issued before the target day began (IST). Lead 0 is issued on the day itself, so it is shown apart and
   never called a warning in advance;
+* a warning in advance is one the newest forecast before the day still held; levels held over without rain data say nothing;
 * a hit at a level: a cell within 10 km was at that level or above for the day of the landslide;
 * chance: the share of all days (`local`: around the same place, `regional`: around every assessed cell of the region) at which
   such an alarm stood. Gain is hits over the hits expected by chance; the p-value is the Poisson-binomial upper tail.
@@ -36,7 +37,7 @@ REPORT_STEM = "accountability"
 LEADS, LEVELS = (0, 1, 2, 3), (1, 2, 3)
 TOLERANCE_KM = Tolerance().km
 FEW_SLIDES = 10
-NO_RUN, TOO_LATE, NO_FORECAST = "no run", "computed after the day", "no forecast"
+NO_RUN, TOO_LATE, NO_FORECAST, BLIND = "no run", "computed after the day", "no forecast", "no rain data, so no score"
 COMPLETE, INCOMPLETE = "complete", "incomplete"
 
 
@@ -64,6 +65,8 @@ def statement(first: dict[date, dict], target: date, lead: int) -> tuple[dict | 
         return None, TOO_LATE
     if not entry["leads"][str(lead)]["published"]:
         return None, NO_FORECAST
+    if not scored(entry["leads"][str(lead)]):
+        return None, BLIND
     return entry, None
 
 
@@ -236,7 +239,7 @@ def markdown(r: dict) -> str:
     s, counts = r["service"], r["service"]["counts"]
     lines = ["# What the system said, and what happened", "",
              f"Written by `python -m aetherguard.verify accountability` on {r['today']} from the issue log. The rules were declared before "
-             "the landslides below were collected (`docs/superpowers/specs/2026-12-23-aetherguard-accountability.md`, section 4).", "",
+             "the landslides below were collected; those marked as added on 2026-12-23 came after the first one and make the count stricter (`docs/superpowers/specs/2026-12-23-aetherguard-accountability.md`, section 4).", "",
              "## Service", "",
              f"{s['n_days']} days from {s['first_day']} to {s['last_day']}: {counts[COMPLETE]} with all four days issued in time, "
              f"{counts[INCOMPLETE]} with a day missing or without scores, {counts[TOO_LATE]} whose stored files were computed after the day, "
