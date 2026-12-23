@@ -345,20 +345,14 @@ def _retention_cell(r: dict) -> str:
     return f"{r['numerator']}/{r['denominator']} = {_f(r['retention'], 3)}{_ci(r['retention_ci'])}"
 
 
-def render_markdown(report: dict) -> str:
-    cfg, cov = report["config"], report["coverage"]
-    types = cfg["fault_types"]
-    lines = ["# Phase 2a - sensor-integrity baselines", "",
-             f"Faults are injected into REAL clean station series (seeded); recall is at a {cfg['fpr']:.0%} false-flag "
-             "rate on clean days (scores) or reported as (recall, achieved false-flag rate) for rule flags. "
-             "Intervals are 95% bootstrap CIs over stations. The real NOAA flags are a separate sanity check.", ""]
-    lines += ["## Data coverage", "",
-              f"- stations: {cov['n_stations']} ({cov['by_country']}); window {cov['window'][0]}..{cov['window'][1]}; "
-              f"valid share of station-days {_f(cov['valid_share_of_station_days'], 3)}",
-              f"- clean real days (valid, unflagged, station-year >= {inject.MIN_VALID_DAYS_PER_YEAR} valid days): {cov['clean_real_days']} at "
-              f"{cov['n_stations_with_clean_days']} stations; {cov['n_eligible_stations']} stations have >= "
-              f"{cov['eligible_min_clean_days']} clean days (eligible)", "",
-              "| min valid days per station-year | clean days | stations with >= 365 clean days |", "|---|---|---|"]
+def _coverage_section(cov: dict) -> list[str]:
+    lines = ["## Data coverage", "",
+             f"- stations: {cov['n_stations']} ({cov['by_country']}); window {cov['window'][0]}..{cov['window'][1]}; "
+             f"valid share of station-days {_f(cov['valid_share_of_station_days'], 3)}",
+             f"- clean real days (valid, unflagged, station-year >= {inject.MIN_VALID_DAYS_PER_YEAR} valid days): {cov['clean_real_days']} at "
+             f"{cov['n_stations_with_clean_days']} stations; {cov['n_eligible_stations']} stations have >= "
+             f"{cov['eligible_min_clean_days']} clean days (eligible)", "",
+             "| min valid days per station-year | clean days | stations with >= 365 clean days |", "|---|---|---|"]
     for minimum, row in cov["clean_days_by_min_valid_days_per_year"].items():
         lines.append(f"| {minimum} | {row['clean_days']} | {row['stations_with_365_clean_days']} |")
     lines += ["", "| neighbour setting | k | max km | stations with < 2 neighbours | no neighbour | "
@@ -367,18 +361,26 @@ def render_markdown(report: dict) -> str:
         lines.append(f"| {name} | {row['k']} | {row['max_km']:.0f} | {row['stations_with_fewer_than_2_neighbours']} | "
                      f"{row['stations_with_no_neighbour']} | {_f(row['clean_days_with_2plus_valid_neighbours'], 3)} | "
                      f"{_f(row['clean_days_with_3plus_valid_neighbours'], 3)} |")
-    lines += ["", "## Fault dataset (episodes / faulty days per type)", "",
-              "| split | stations (with episodes) | " + " | ".join(types) + " |", "|---|---|" + "---|" * len(types)]
+    return lines
+
+
+def _dataset_section(report: dict, types: list[str]) -> list[str]:
+    lines = ["", "## Fault dataset (episodes / faulty days per type)", "",
+             "| split | stations (with episodes) | " + " | ".join(types) + " |", "|---|---|" + "---|" * len(types)]
     for split, row in report["fault_dataset"]["report"]["splits"].items():
         cells = " | ".join(f"{row['by_type'][t]['episodes']} / {row['by_type'][t]['days']}" for t in types)
         lines.append(f"| {split} | {row['n_stations']} ({row['n_stations_with_episodes']}) | {cells} |")
     cal = report["fault_dataset"]["report"].get("calibration", {})
     lines += ["", "Calibration from the real flags: " + "; ".join(
         f"{k} lengths {v['min_len']}-{v['max_len']} ({v['basis']})" for k, v in cal.get("used", {}).items()), ""]
+    return lines
+
+
+def _l1_section(report: dict) -> list[str]:
     l1 = report["l1_real_false_flag_rates"]
-    lines += ["## L1 and rule false-flag rates on the real clean days", "",
-              f"{l1['clean_days']} real clean days; thresholds {l1['thresholds']}.", "",
-              "| rule | flagged | rate |", "|---|---|---|"]
+    lines = ["## L1 and rule false-flag rates on the real clean days", "",
+             f"{l1['clean_days']} real clean days; thresholds {l1['thresholds']}.", "",
+             "| rule | flagged | rate |", "|---|---|---|"]
     for name, row in l1["rules"].items():
         lines.append(f"| {name} | {row['flagged']} | {_f(row['rate'], 5)} |")
     for setting, rules in l1["noaa_style"].items():
@@ -391,49 +393,69 @@ def render_markdown(report: dict) -> str:
         f"stuck run >= {k}: {_f(v['rate'], 5)}" for k, v in l1["sensitivity"]["stuck_min_run"].items()) + "; " + "; ".join(
         f"duplicate block min positive days {k}: {_f(v['rate'], 5)}"
         for k, v in l1["sensitivity"]["duplicate_min_positive"].items()), ""]
-    for split in EVAL_SPLITS:
-        block = report["evaluation"][split]
-        lines += [f"## {split.upper()} stations ({block['n_stations']})", "",
-                  "### Recall per fault type (95% CI over stations)", "",
-                  "| method | " + " | ".join(types) + " | macro |", "|---|" + "---|" * (len(types) + 1)]
-        for name, result in block["methods"].items():
-            cells = " | ".join(_recall_cell(result, t) for t in types)
-            lines.append(f"| {name} | {cells} | {_f(result['macro_recall'], 2)} |")
-        lines += ["", "### Detection: episodes detected / total, median delay in days", "",
-                  "| method | " + " | ".join(types) + " |", "|---|" + "---|" * len(types)]
-        for name, result in block["methods"].items():
-            cells = " | ".join(f"{result['delay'][t]['detected']}/{result['delay'][t]['episodes']}, "
-                               f"{_f(result['delay'][t]['median_delay_days'], 1)}" for t in types)
-            lines.append(f"| {name} | {cells} |")
-        lines += ["", "### PR-AUC per fault type (score methods)", "",
-                  "| method | " + " | ".join(types) + " |", "|---|" + "---|" * len(types)]
-        for name, result in block["methods"].items():
-            if not result["binary"]:
-                lines.append(f"| {name} | " + " | ".join(_f(result["per_type"][t]["pr_auc"], 3) for t in types) + " |")
-        variants = cfg["genuine_extreme"]["variants"]
-        lines += ["", "### Genuine-extreme retention: all variants (retained / extremes); no single number is the safety result", "",
-                  "Extremes: clean unflagged readings >= the station's 99.5th wet-day percentile. "
-                  "`design-strict` and `wide` need >= 2 neighbours reading >= 30% of the value (150 km / 300 km "
-                  "neighbour settings); `wide_1neighbour` needs 1 (300 km); `uncorroborated` has no neighbour "
-                  "condition: a proxy that includes unverified readings.", "",
-                  "| method | clean-day false-flag rate | " + " | ".join(_VARIANT_LABELS[v] for v in variants) + " |",
-                  "|---|---|" + "---|" * len(variants)]
-        for name, result in block["methods"].items():
-            cells = " | ".join(_retention_cell(result["retention"][v]) for v in variants)
-            lines.append(f"| {name} | {_f(result['achieved_fpr'], 4)} | {cells} |")
-        lines.append("")
-    sanity = report["real_flag_sanity"]
-    lines += ["## Real NOAA flags (sanity check, whole history)", "",
-              f"{sanity['total_flagged_values']} flagged values ({sanity['by_flag']}); "
-              f"{sanity['flagged_values_2007_2024']} in {sanity['years'][0]}-{sanity['years'][1]}. Score methods use "
-              "the validation-split 1% false-flag thresholds.", "",
-              "| method | real flags flagged | of which 2007-2024 | by NOAA flag | false-flag rate on unflagged days |",
-              "|---|---|---|---|---|"]
+    return lines
+
+
+def _split_section(split: str, block: dict, types: list[str], variants) -> list[str]:
+    lines = [f"## {split.upper()} stations ({block['n_stations']})", "",
+             "### Recall per fault type (95% CI over stations)", "",
+             "| method | " + " | ".join(types) + " | macro |", "|---|" + "---|" * (len(types) + 1)]
+    for name, result in block["methods"].items():
+        cells = " | ".join(_recall_cell(result, t) for t in types)
+        lines.append(f"| {name} | {cells} | {_f(result['macro_recall'], 2)} |")
+    lines += ["", "### Detection: episodes detected / total, median delay in days", "",
+              "| method | " + " | ".join(types) + " |", "|---|" + "---|" * len(types)]
+    for name, result in block["methods"].items():
+        cells = " | ".join(f"{result['delay'][t]['detected']}/{result['delay'][t]['episodes']}, "
+                           f"{_f(result['delay'][t]['median_delay_days'], 1)}" for t in types)
+        lines.append(f"| {name} | {cells} |")
+    lines += ["", "### PR-AUC per fault type (score methods)", "",
+              "| method | " + " | ".join(types) + " |", "|---|" + "---|" * len(types)]
+    for name, result in block["methods"].items():
+        if not result["binary"]:
+            lines.append(f"| {name} | " + " | ".join(_f(result["per_type"][t]["pr_auc"], 3) for t in types) + " |")
+    lines += ["", "### Genuine-extreme retention: all variants (retained / extremes); no single number is the safety result", "",
+              "Extremes: clean unflagged readings >= the station's 99.5th wet-day percentile. "
+              "`design-strict` and `wide` need >= 2 neighbours reading >= 30% of the value (150 km / 300 km "
+              "neighbour settings); `wide_1neighbour` needs 1 (300 km); `uncorroborated` has no neighbour "
+              "condition: a proxy that includes unverified readings.", "",
+              "| method | clean-day false-flag rate | " + " | ".join(_VARIANT_LABELS[v] for v in variants) + " |",
+              "|---|---|" + "---|" * len(variants)]
+    for name, result in block["methods"].items():
+        cells = " | ".join(_retention_cell(result["retention"][v]) for v in variants)
+        lines.append(f"| {name} | {_f(result['achieved_fpr'], 4)} | {cells} |")
+    lines.append("")
+    return lines
+
+
+def _sanity_section(sanity: dict) -> list[str]:
+    lines = ["## Real NOAA flags (sanity check, whole history)", "",
+             f"{sanity['total_flagged_values']} flagged values ({sanity['by_flag']}); "
+             f"{sanity['flagged_values_2007_2024']} in {sanity['years'][0]}-{sanity['years'][1]}. Score methods use "
+             "the validation-split 1% false-flag thresholds.", "",
+             "| method | real flags flagged | of which 2007-2024 | by NOAA flag | false-flag rate on unflagged days |",
+             "|---|---|---|---|---|"]
     for name, row in sanity["methods"].items():
         lines.append(f"| {name} | {row['flagged_real']} / {sanity['total_flagged_values']} | "
                      f"{row['flagged_real_2007_2024']} / {sanity['flagged_values_2007_2024']} | {row['by_flag']} | "
                      f"{_f(row['false_flag_rate_on_unflagged_valid_days'], 4)} |")
     lines.append("")
+    return lines
+
+
+def render_markdown(report: dict) -> str:
+    cfg, cov = report["config"], report["coverage"]
+    types = cfg["fault_types"]
+    lines = ["# Phase 2a - sensor-integrity baselines", "",
+             f"Faults are injected into REAL clean station series (seeded); recall is at a {cfg['fpr']:.0%} false-flag "
+             "rate on clean days (scores) or reported as (recall, achieved false-flag rate) for rule flags. "
+             "Intervals are 95% bootstrap CIs over stations. The real NOAA flags are a separate sanity check.", ""]
+    lines += _coverage_section(cov)
+    lines += _dataset_section(report, types)
+    lines += _l1_section(report)
+    for split in EVAL_SPLITS:
+        lines += _split_section(split, report["evaluation"][split], types, cfg["genuine_extreme"]["variants"])
+    lines += _sanity_section(report["real_flag_sanity"])
     return "\n".join(lines)
 
 
