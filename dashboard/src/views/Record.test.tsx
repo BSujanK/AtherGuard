@@ -56,7 +56,7 @@ it('puts the most severe district first and never shows an unknown day as quiet'
   const rows = within(await screen.findByRole('table')).getAllByRole('row').slice(1)
   expect(rows.map((r) => within(r).getByRole('rowheader').textContent)).toEqual(['District bKerala', 'District aKerala'])
   expect(within(rows[0]!).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Not known', 'Emergency9 of 40 cells at Emergency', 'Not known'])
-  expect(within(rows[1]!).getAllByRole('cell')[0]).toHaveTextContent('Warning5 of 40 cells at Warning; 4 of 5 raised cells had mostly snow')
+  expect(within(rows[1]!).getAllByRole('cell')[0]).toHaveTextContent('Warning5 of 40 cells at WarningMostly snow in 4 of 5 raised cells')
   expect(screen.getByText('Districts without rain data, so not assessed: 1 on 1 Jul.')).toBeInTheDocument()
   expect(screen.getByText(/No forecast for 3 Jul. That is not an all-clear./)).toBeInTheDocument()
 })

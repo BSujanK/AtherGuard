@@ -36,8 +36,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
 }
 
 const cellsText = (row: DistrictRow): string =>
-  (row.emergency > 0 ? `${row.emergency} of ${row.cells} cells at Emergency` : `${row.warning} of ${row.cells} cells at Warning`) +
-  (row.mostly_snow ? `; ${row.mostly_snow} of ${row.warning + row.emergency} raised cells had mostly snow` : '')
+  row.emergency > 0 ? `${row.emergency} of ${row.cells} cells at Emergency` : `${row.warning} of ${row.cells} cells at Warning`
 
 function columnNote(day: WarningDay): string {
   if (!day.available) return 'No forecast'
@@ -92,7 +91,14 @@ function DistrictTable({ days }: { days: WarningDay[] }) {
                         <span className={styles.level} data-level={said.level_name}>
                           {said.level_name}
                         </span>
-                        <small className="num">{cellsText(said)}</small>
+                        <div>
+                          <small className="num">{cellsText(said)}</small>
+                          {said.mostly_snow ? (
+                            <small className="num">
+                              Mostly snow in {said.mostly_snow} of {said.warning + said.emergency} raised cells
+                            </small>
+                          ) : null}
+                        </div>
                       </td>
                     )
                   })}
