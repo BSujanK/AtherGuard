@@ -44,13 +44,6 @@ def test_coverage_reads_the_event_day_and_one_day_either_side():
     assert same.tolist() == [True, False] and near.tolist() == [True, False]
 
 
-def test_leave_one_year_out_thresholds_never_see_their_own_year():
-    years = {2010: np.full(100, 0.9), 2011: np.zeros(100), 2012: np.zeros(100)}
-    out = C.loyo_thresholds(years, 0.1)
-    assert out[2010] == C.MIN_SHARE                                        # the other years never alert
-    assert out[2011] > 0.9                                                  # 2010's 0.9s exceed a 10% cap
-
-
 def test_the_criterion_holds_the_rule_to_the_burden_and_the_coverage_loss_declared():
     declared = {"burden": {"himalaya|monsoon|3": 0.02}, "burden_factor": 1.5,
                 "loss": {"within_1_day|3": {"share": 0.1, "margin_slides": 5.0}}}

@@ -93,15 +93,6 @@ def share_threshold(values: np.ndarray, cap: float) -> float:
     return max(FL.cap_threshold(values, cap), MIN_SHARE)
 
 
-def loyo_thresholds(by_year: dict[int, np.ndarray], cap: float) -> dict[int, float]:
-    """Per year the `share_threshold` of the values of every OTHER year."""
-    out = {}
-    for year in by_year:
-        others = [v.ravel() for y, v in by_year.items() if y != year]
-        out[year] = share_threshold(np.concatenate(others) if others else np.zeros(0), cap)
-    return out
-
-
 def district_level(f: np.ndarray, s: np.ndarray) -> np.ndarray:
     """(districts, days) level: the highest L with f_L >= s_L (NaN never reaches)."""
     reached = np.asarray(f) >= np.asarray(s)
