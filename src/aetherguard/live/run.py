@@ -989,14 +989,13 @@ def _forecast_leads(day: date, cfg: dict, deps: LiveDeps, model, thresholds, ale
         features = forecast_features.lead_features(cells, day, lead, view, field.days, clim)
         frame = pd.concat([cells, features, *extra], axis=1)
         scorable = lead_scorable(frame, model.columns, base_scorable)
-        scorer, expected_info = model, None
+        scorer, scene_frames, expected_info = model, None, None
         if expected and field.scenarios is not None:
             scene_frames = {name: pd.concat([cells, forecast_features.lead_features(cells, day, lead, view, rain, clim), *extra],
                                             axis=1) for name, rain in field.scenarios.items()}
             for scene in scene_frames.values():
                 scorable &= lead_scorable(scene, model.columns, base_scorable)
             scorer = ExpectedModel(model, {name: (EXPECTED_WEIGHTS[name], f) for name, f in scene_frames.items()})
-            expected_info = _write_scenarios(scenarios_path, scene_frames, target, model.columns)
         scores, level, uncertain = lead_scores(scorer, frame, scorable, thresholds, alert_config, rules, factor)
         state = [base_confidence.get(int(cell), CONFIDENCE[2]) for cell in frame["cell_id"].to_numpy()]
         confidence, causes = pr.lead_confidence(state, scorable, lead_factors is not None)
@@ -1012,6 +1011,8 @@ def _forecast_leads(day: date, cfg: dict, deps: LiveDeps, model, thresholds, ale
                   .assign(**gfs_rain_columns(frame["cell_id"].to_numpy(), field.days, lead)))
         write_parquet_atomic(table, path, compression="zstd")
         write_parquet_atomic(detail, features_path)
+        if scene_frames is not None:
+            expected_info = _write_scenarios(scenarios_path, scene_frames, target, model.columns)
 
         def contributions(top: pd.DataFrame, frame=frame) -> list[list[dict]]:
             return [_reason_texts(c) for c in model.contributions(frame.loc[top.index])]
@@ -1167,11 +1168,11 @@ def _check_gauges(cfg: dict, deps: LiveDeps, gauges: GhcnData | None, view, imd_
     try:
         outputs = adapter.station_outputs_with_causal_flags(runner(gauges, view, imd_grids))
         columns = adapter.integ_columns(outputs, gauges, features, features["irain_acc_1"])
+        observed = int(gauges.values.iloc[-1:].notna().any().sum())
     except Exception as exc:
         reason = f"{type(exc).__name__}: {str(exc)[:200]}"
         log.warning("integrity engine did not run: %s", reason)
         return {**record, "reason": reason}, None, None
-    observed = int(gauges.values.iloc[-1:].notna().any().sum())
     return {**record, "ran": True, "n_stations_observed": observed, "note": INTEGRITY_NOTE}, outputs, columns
 
 
@@ -1297,9 +1298,10 @@ def _fetch_inputs(day: date, cfg: dict, deps: LiveDeps, now: datetime, backtest:
                    for name in ("imerg_late", "imerg_early"))
     view = LiveRainView(day, late, early, ctx, gfs.first_hours if gfs else None, gfs.first_hours_product if gfs else PERSIST)
     basis = view.imd_day_inputs()
-    write_json_atomic(run_dir / "freshness.json", freshness_record(day, cfg, statuses, now, backtest, basis))
-    return RainInputs(statuses, ctx, gfs, payload("ecmwf", None), payload("imd_rt", {}), payload("ghcn", None), view, basis,
+    rain = RainInputs(statuses, ctx, gfs, payload("ecmwf", None), payload("imd_rt", {}), payload("ghcn", None), view, basis,
                       sources["imerg_late"].store if isinstance(sources.get("imerg_late"), ImergSource) else None)
+    write_json_atomic(run_dir / "freshness.json", freshness_record(day, cfg, statuses, now, backtest, basis))
+    return rain
 
 
 def _run_day(day: date, cfg: dict, force: bool, backtest: bool, deps: LiveDeps, published: dict | None) -> dict:
