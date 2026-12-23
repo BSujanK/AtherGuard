@@ -68,7 +68,6 @@ WARMUP_DAYS = 7                      # days scored before a window so the hyster
 LOOKBACK_DAYS = 7
 GFS_CYCLE_HOUR = 0
 ARCHIVE_TAIL_FILE = "f003_apcp0h.grib2"      # the cumulative 0-3 h APCP of the 00Z cycle = 00-03 UTC of the same date
-DEFAULT_MODEL_CONFIG = "configs/hazard_v3.yaml"
 BOOTSTRAP = {"n": 2000, "seed": 31337, "level": 0.95}
 
 

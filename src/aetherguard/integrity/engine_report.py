@@ -32,7 +32,6 @@ FPR = 0.01
 N_BOOT = 1000
 EVAL_SPLITS = ("val", "test")
 BASELINE_ROWS = ("range_check", "l1", "noaa_style_qa", "noaa_style_qa_wide", "robust_zscore", "isolation_forest")
-ENGINE_ROWS = ("engine_score", "engine", "engine_no_arbiter", "engine_arbiter_no_imd")
 ABLATIONS = {"own_only": {"groups": ("own_",)},
              "no_grid": {"groups": ("own_", "nbr_", "wet_")},
              "no_nbr": {"groups": ("own_", "grid_", "wet_")},
@@ -322,7 +321,6 @@ def false_flag_diagnosis(engine: IntegrityEngine, data: Data, scores: dict, eval
     out["test_fpr_excluding_nepal"] = float(rest["false_flags"].sum() / rest["clean_days"].sum())
     # does missing reference data explain it? VAL model false-flag rate with a group of columns removed
     val = model.assemble_rows(data.feats, data.table, data.splits["val"])
-    base_scores = engine.bundle.calibrate(engine.bundle.p_any_raw(engine.bundle.proba(val.X)))
     checks_ = {"none": lambda c: False, "imd columns": lambda c: c.startswith("grid_") and "imd" in c,
                "all grid_ columns": lambda c: c.startswith("grid_"), "nbr_ columns": lambda c: c.startswith("nbr_")}
     tau_m = engine.bundle.tau_model["0.01"]
@@ -426,8 +424,9 @@ def build_report(data: Data, n_boot: int, retrain_note: str = "") -> tuple[dict,
         name: evaluate_method(matrix, mats, ex_nepal, extremes, FPR, n_boot) for name, matrix in scores.items()
         if name != "engine_oracle_matched_noaa_wide"}}
     diagnosis = false_flag_diagnosis(engine, data, scores, evaluation)
-    for name, p in pred.items():
-        p["_nbr"] = reference_arrays(feats, data.refs)["neighbours"]
+    neighbours = reference_arrays(feats, data.refs)["neighbours"]
+    for p in pred.values():
+        p["_nbr"] = neighbours
     repair = {split: repair_evaluation(pred["engine"], data, split) for split in EVAL_SPLITS}
     timings["evaluate_s"] = round(time.monotonic() - t0 - timings["train_main_s"] - timings["train_ablations_s"], 1)
     stability = seed_stability(engine, data)

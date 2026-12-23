@@ -174,7 +174,7 @@ def place_phrases(title: str) -> list[str]:
     out = []
     for run in runs:
         for size in (3, 2, 1):
-            for i in range(0, len(run) - size + 1):
+            for i in range(len(run) - size + 1):
                 phrase = " ".join(run[i:i + size])
                 if len(phrase) >= 3 and phrase not in out:
                     out.append(phrase)

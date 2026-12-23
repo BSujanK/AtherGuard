@@ -256,7 +256,7 @@ def rain_skill(store, rain_dir: Path, issue_days: list[date], groups: dict[str, 
     flags invalid, and every pixel the observed store lacks, is skipped (never read as zero).
     """
     accumulators = {k: {name: SkillAccumulator() for name in groups} for k in LEADS}
-    days_used = {k: 0 for k in LEADS}
+    days_used = dict.fromkeys(LEADS, 0)
     missing_files = 0
     all_pixels = np.arange(imerg.ROWS * imerg.COLS)
     rows, cols = all_pixels // imerg.COLS, all_pixels % imerg.COLS
@@ -350,7 +350,7 @@ def level_agreement(observed_level, forecast_level) -> dict:
 
 def candidate_cells(cells: pd.DataFrame, label_cells, n_sample: int, seed: int) -> pd.DataFrame:
     """Every labelled cell plus a seeded random sample of `n_sample` of the others, in cell-id order."""
-    labelled = cells["cell_id"].isin(set(int(c) for c in label_cells))
+    labelled = cells["cell_id"].isin({int(c) for c in label_cells})
     rest = cells[~labelled]
     picked = rest.sample(n=min(n_sample, len(rest)), random_state=seed) if len(rest) else rest
     return pd.concat([cells[labelled], picked]).sort_values("cell_id").reset_index(drop=True)
@@ -371,7 +371,7 @@ class Labels:
         return sorted({int(c) for frame in (self.day_exact, self.windows, self.case) for c in frame["cell_id"]})
 
     def restrict_to(self, cell_ids) -> "Labels":
-        keep = set(int(c) for c in cell_ids)
+        keep = {int(c) for c in cell_ids}
         return Labels(*(frame[frame["cell_id"].isin(keep)].reset_index(drop=True)
                         for frame in (self.day_exact, self.windows, self.case)))
 
@@ -494,7 +494,7 @@ def hazard_skill(model: hm.HazardModel, thresholds: lv.Thresholds, cells: pd.Dat
     Returns {"widening": the widening payload (lo / hi per lead), "report": the hazard section of the skill report}.
     `cells` are the scored cells (`cell_id`, `region`, `stat_*`, `lat`, `lon`).
     """
-    scored = set(int(c) for c in cells["cell_id"])
+    scored = {int(c) for c in cells["cell_id"]}
     not_scored = {key: n - m for key, n, m in zip(LABEL_COUNT_KEYS, labels.counts().values(),
                                                   labels.restrict_to(scored).counts().values())}
     labels = labels.restrict_to(scored)
@@ -504,8 +504,8 @@ def hazard_skill(model: hm.HazardModel, thresholds: lv.Thresholds, cells: pd.Dat
     region_names = sorted({str(r) for r in sample["region"]})
     region_code = sample["region"].map({r: i for i, r in enumerate(region_names)}).to_numpy()
     kept = {k: {"ratio": [], "region": [], "obs_level": [], "fcst_level": []} for k in LEADS}
-    n_unscorable = {k: 0 for k in LEADS}
-    days_used = {k: 0 for k in LEADS}
+    n_unscorable = dict.fromkeys(LEADS, 0)
+    days_used = dict.fromkeys(LEADS, 0)
     label_rows: list[pd.DataFrame] = []
     missing_files = 0
     for i, day in enumerate(sorted(issue_days)):

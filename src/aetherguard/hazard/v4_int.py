@@ -311,7 +311,7 @@ def load_development(study: dict, features_dir: Path | None, lag_days: int) -> h
     root, table = Path(features_dir or hd.features_dir()), sw.static_table()
     samples = pd.concat([hd.load_table(hd.SAMPLE_NAMES[s], root, extras, use) for s in hd.DEVELOPMENT_SPLITS], ignore_index=True)
     universe = pd.concat([hd.load_table(hd.UNIVERSE_NAMES[s], root, extras, use) for s in hd.DEVELOPMENT_SPLITS], ignore_index=True)
-    column_map = {**hd.load_column_map(root, extras, use, meta), **{c: sw.GROUP for c in sw.STATIC_COLUMNS}}
+    column_map = {**hd.load_column_map(root, extras, use, meta), **dict.fromkeys(sw.STATIC_COLUMNS, sw.GROUP)}
     return hd.build_development(sw.join_static(samples, table), sw.join_static(universe, table), column_map)
 
 

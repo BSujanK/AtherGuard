@@ -173,7 +173,7 @@ def phase_development(dev: hd.Development, tables: dict[str, pd.DataFrame], wind
     clash = sorted(set(liquid_names + solid_names) & set(dev.samples.columns))
     if clash:
         raise ValueError(f"the development rows already hold {clash}")
-    column_map = {**dev.column_map, **{c: "lrain" for c in liquid_names}, **{c: "isol" for c in solid_names}}
+    column_map = {**dev.column_map, **dict.fromkeys(liquid_names, "lrain"), **dict.fromkeys(solid_names, "isol")}
     return dataclasses.replace(dev, samples=pd.concat([dev.samples, tables["samples"]], axis=1),
                                universe=pd.concat([dev.universe, tables["universe"]], axis=1), column_map=column_map)
 
@@ -554,7 +554,6 @@ def _by_seed(records: list[dict], pick) -> list:
 
 def summarise(study: dict, say=print) -> dict:
     started = time.perf_counter()
-    windows = study["solid_windows"]
     dev = v4_int.load_development(study["v4"], None, v4_int.declared_lag())
     layout = cv.make_layout(dev, study["v4"]["base"]["cv"]["folds"])
     del dev
@@ -665,8 +664,8 @@ def markdown(study: dict, result: dict, checks: dict, mapping: list[dict]) -> st
         else:
             lines.append(f"| E/O at Watch+ | {REGION_TEXT[c['region']]} | {SEASON_TEXT[c['season']]} | {_f(c['reference_eo'])} | "
                          f"{_f(c['candidate_eo'])} | {'PASS' if c['passed'] else 'FAIL'} |")
-    lines += ["", f"Both models carry the per-season leave-one-year-out calibration, so the comparison isolates the inputs. Beside it, "
-              f"E/O of v4 as published (one isotonic map per region over all months, in-sample): "
+    lines += ["", "Both models carry the per-season leave-one-year-out calibration, so the comparison isolates the inputs. Beside it, "
+              "E/O of v4 as published (one isotonic map per region over all months, in-sample): "
               + ", ".join(f"{REGION_TEXT[c['region']]} {SEASON_TEXT[c['season']]} {_f(c['published_eo'])}"
                           f"{' (v5 closer)' if c['closer_than_published'] else ' (v5 not closer)'}"
                           for c in result["criteria"] if c["criterion"] == "out_of_season_eo") + ".", ""]
@@ -750,7 +749,7 @@ def markdown(study: dict, result: dict, checks: dict, mapping: list[dict]) -> st
         lines.append(f"| {name} | {_f(100 * g['gain_share']['mean'], 2)}% ({_f(100 * g['gain_share']['sd'], 2)}) | {_f(g['rank']['mean'], 1)} |")
     fallbacks = result["calibration_fallbacks"]
     lines += ["", "## Notes", "",
-              f"- Positives per region and season (development): " + "; ".join(
+              "- Positives per region and season (development): " + "; ".join(
                   f"{REGION_TEXT[k.split('|')[0]]} {SEASON_TEXT[k.split('|')[1]]} {v}" for k, v in result["positives_by_region_season"].items()) + ".",
               "- Calibration fallbacks (a region-season whose other years hold no positive, calibrated by the region's all-season map without "
               f"that year): v4 {len(fallbacks[reference])}, v5 {len(fallbacks[candidate])}."

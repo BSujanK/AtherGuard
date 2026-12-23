@@ -111,8 +111,8 @@ class Findings:
 
     def __init__(self, rows: int) -> None:
         self.rows = rows
-        self.counts = {name: 0 for name in CHECKS}
-        self.checked = {name: False for name in CHECKS}
+        self.counts = dict.fromkeys(CHECKS, 0)
+        self.checked = dict.fromkeys(CHECKS, False)
         self.notes: list[str] = []
         self.note_counts: dict[str, int] = {}
         self.examples: dict[str, list[dict]] = {name: [] for name in CHECKS}

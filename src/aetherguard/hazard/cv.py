@@ -299,7 +299,7 @@ def select_groups(dev: hd.Development, layout: Layout, cfg: dict, hp: dict, neg_
 def presence_comparison(layout: Layout, oofs: dict[str, Oof], column: str, cfg: dict) -> dict:
     """Pooled OOF metrics of each scoring separately on rows WITH and WITHOUT `column` > 0 (station presence), so a
     gain that only comes from the presence of a nearby station is visible. FA@90 uses the subset's own threshold."""
-    key, ops, boot = f"fa_at_recall_{HEADLINE_RECALL}", cfg["operating_points"], cfg["bootstrap"]
+    key, boot = f"fa_at_recall_{HEADLINE_RECALL}", cfg["bootstrap"]
     present_pos = (layout.positives[column].to_numpy() > 0)
     present_neg = (layout.negatives[column].to_numpy() > 0)
     out = {"column": column}

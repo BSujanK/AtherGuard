@@ -32,7 +32,6 @@ import numpy as np
 import pandas as pd
 
 from ..ingest import imerg as imerg_mod
-from ..ingest.align import IMD_SHARE_OF_CURRENT_UTC_DAY, IMD_SHARE_OF_PREVIOUS_UTC_DAY
 from ..manifest import sha256_file
 from . import imerg_build as B
 from . import imerg_features as F
@@ -211,7 +210,7 @@ def build_iclim_tables(inputs: B.ImergInputs, out_dir, store, force: bool = Fals
         rows[name] = len(out)
         per_file[B.base_name(stem)] = {"rows": len(frame), "rows_outside_grid": outside,
                                        "nan_share": B._nan_share(features), "seconds": round(time.perf_counter() - tick, 1)}
-    B._write_json(out_dir / B.columns_name(GROUP), {c: GROUP for c in feature_names()})
+    B._write_json(out_dir / B.columns_name(GROUP), dict.fromkeys(feature_names(), GROUP))
     total = round(time.perf_counter() - started, 1)
     B._write_json(out_dir / REPORT_NAME, {
         "files": per_file,
@@ -269,7 +268,7 @@ def verify_iclim_tables(out_dir, inputs: B.ImergInputs | None = None, cfg: dict 
     except (OSError, ValueError) as exc:
         return {"ok": False, "problems": [f"cannot read {B.columns_name(GROUP)}: {exc}"]}
     expected = feature_names()
-    if columns != {c: GROUP for c in expected}:
+    if columns != dict.fromkeys(expected, GROUP):
         problems.append(f"{B.columns_name(GROUP)} does not map exactly the iclim columns to `{GROUP}`")
     for base in manifest["sample_files"]:
         name = B.table_name(B.base_stem(base).removesuffix("_features"), GROUP)

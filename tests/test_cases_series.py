@@ -4,7 +4,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from aetherguard.cases import openmeteo as om
 from aetherguard.cases import series
 from aetherguard.grid import cell_center, latlon_to_cell
 from aetherguard.integrity import hazard_features as hf

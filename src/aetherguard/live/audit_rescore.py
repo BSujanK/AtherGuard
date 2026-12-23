@@ -21,7 +21,6 @@ same model reproduces them:
 """
 from __future__ import annotations
 
-import time
 from dataclasses import dataclass
 
 import numpy as np
@@ -156,9 +155,3 @@ def check_contributions(model, table: pd.DataFrame, features: pd.DataFrame, scor
             listed_wrong[row] = True
     problems["shap_json is not the model's five largest contributions"] = listed_wrong
     flag(found, "shap", table, problems)
-
-
-def timed(function, *args, **kwargs):
-    start = time.monotonic()
-    result = function(*args, **kwargs)
-    return result, time.monotonic() - start

@@ -48,7 +48,7 @@ import requests
 
 from ..config import PROJECT_ROOT, data_root, load_config
 from ..hazard.jsonio import jsonable
-from ..http import DownloadError, fetch_json
+from ..http import fetch_json
 from ..urlredact import redact_text
 from .early_map import EarlyLateMap, IdentityMap
 
@@ -327,9 +327,6 @@ class ForecastDays:
     day_valid: np.ndarray       # (3,) bool
     cycle: datetime
     missing_hours: list[int]
-
-    def lead_array(self, lead: int) -> np.ndarray:
-        return self.days[lead - 1]
 
 
 @dataclass(frozen=True)

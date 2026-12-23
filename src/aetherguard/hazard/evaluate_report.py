@@ -36,7 +36,6 @@ from . import cv
 from . import data as hd
 from . import evaluate as ev
 from . import freeze
-from . import metrics as mt
 from . import model as hm
 from .jsonio import dump_json, jsonable
 from .report import render_markdown

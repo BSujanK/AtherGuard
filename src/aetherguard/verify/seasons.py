@@ -15,10 +15,8 @@ import time
 from datetime import date
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
-from ..config import data_root
 from ..hazard import model as hm
 from ..hazard.jsonio import dump_json
 from ..live import backtest as bt

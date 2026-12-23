@@ -45,7 +45,6 @@ from ..alerts.config import load_config_file as load_alert_config
 from ..config import PROJECT_ROOT, data_root
 from ..features import imerg_intensity as ii
 from ..features import static_w5 as sw
-from ..hazard import model as hm
 from ..hazard.jsonio import dump_json
 from . import backtest as bt
 from . import burden

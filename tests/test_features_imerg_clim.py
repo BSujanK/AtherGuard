@@ -14,7 +14,6 @@ import pandas as pd
 import pytest
 
 from aetherguard.config import PROJECT_ROOT
-from aetherguard.features import imerg_build as B
 from aetherguard.features import imerg_clim as C
 from aetherguard.features import imerg_features as F
 from aetherguard.grid import latlon_to_cell

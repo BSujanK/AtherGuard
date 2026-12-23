@@ -55,7 +55,6 @@ MANIFEST_PATH = gfs.MANIFEST_PATH
 STREAM_TYPES = {"oper": "fc", "scda": "fc", "enfo": "ef"}
 KINDS = ("hres", "ens")
 HRES_STREAMS = {0: "oper", 12: "oper", 6: "scda", 18: "scda"}   # the 06Z / 18Z runs of the deterministic model are `scda`
-ENSEMBLE_MEMBERS = 51
 MIN_ENSEMBLE_MEMBERS = 40         # fewer complete members than this and the ensemble day is not published
 PERCENTILES = (10, 50, 90)
 STORED_DTYPE = np.float16           # rain totals are kept to 3 significant digits: the archive stays under 2 MB per issue day
@@ -169,7 +168,6 @@ class Http:
         self._interval = 1.0 / requests_per_s if requests_per_s > 0 else 0.0
         self._pace = threading.Lock()
         self._next_slot = 0.0
-        self.throttled = 0              # HTTP 429 / 5xx answers seen (each is retried after a backoff)
 
     def _wait_for_slot(self) -> None:
         """Spaces the requests of all threads at least `1 / requests_per_s` seconds apart (the bucket answers HTTP 503
@@ -200,7 +198,6 @@ class Http:
                 if code in (403, 404):
                     raise gfs.NotPublishedError(f"HTTP {code} from {redact_url(url)}", status=code)
                 if code == 429 or code >= 500:
-                    self.throttled += 1
                     raise DownloadError(f"HTTP {code} from {redact_url(url)}", retriable=True, status=code)
                 if code >= 400:
                     raise DownloadError(f"HTTP {code} from {redact_url(url)}", status=code)

@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
-import json
 import sys
 import time
 from pathlib import Path
@@ -108,7 +107,7 @@ def gauge_tables(dev: hd.Development, say=print) -> dict[str, pd.DataFrame]:
 def with_gauge(dev: hd.Development, tables: dict[str, pd.DataFrame]) -> hd.Development:
     return dataclasses.replace(dev, samples=pd.concat([dev.samples, tables["samples"]], axis=1),
                                universe=pd.concat([dev.universe, tables["universe"]], axis=1),
-                               column_map={**dev.column_map, **{c: "imd" for c in COLUMNS}})
+                               column_map={**dev.column_map, **dict.fromkeys(COLUMNS, "imd")})
 
 
 def candidate_of(reference: vc.Candidate) -> vc.Candidate:

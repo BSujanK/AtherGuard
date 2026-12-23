@@ -1,7 +1,7 @@
 """Issue log, retry guard, district warnings, CAP drafts and health check (spec 2026-12-23, parts A, B, D, E, G)."""
 import json
 import xml.etree.ElementTree as ET
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pandas as pd

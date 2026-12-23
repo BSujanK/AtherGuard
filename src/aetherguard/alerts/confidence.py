@@ -42,7 +42,6 @@ from .config import AlertConfig
 
 HIGH, DEGRADED, INSUFFICIENT = "High", "Degraded", "Insufficient"
 SOURCE_CAUSES = ("no_valid_source", "imd_missing", "chirps_missing", "sources_disagree")
-SENSOR_CAUSES = ("stations_flagged_nearby", "station_out_of_distribution", "all_nearby_stations_untrusted")
 BLIND_SOURCES = "sources_disagree_heavy_rain"
 BLIND_SENSORS = "sensors_untrusted_heavy_rain"
 REQUIRED = ["src_imd_acc_1", "src_chi_acc_1", "src_dis_ratio_3", "rain_acc_1"]

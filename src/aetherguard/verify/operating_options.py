@@ -161,7 +161,7 @@ def streamed_cap_thresholds_multi(load, shares_by_key: dict) -> dict:
     """{key: [cap threshold of each share]} over every value `load()` yields for the key (a fresh pass per call; `load()`
     yields {key: values}). Exactly `frequency_levels.cap_threshold` of the pooled values, in two passes: a histogram of
     log10 risk finds the bin of each cut, the second pass keeps only the values of those bins."""
-    n = {k: 0 for k in shares_by_key}
+    n = dict.fromkeys(shares_by_key, 0)
     hist = {k: np.zeros(len(HIST_EDGES) + 1, dtype=np.int64) for k in shares_by_key}
     for part in load():
         for key, values in part.items():
@@ -452,8 +452,8 @@ def tradeoff(window: str, say=print, years=burden.DEV_YEARS) -> dict:
 # floored at the card's thresholds. None: today's card thresholds (detection-first).
 OPTIONS: dict[str, dict | None] = {
     "A_detection_first": None,
-    "B_balanced": {s: (0.20, 0.06, 0.02) for s in FL.SEASON_NAMES},
-    "C_rare_emergency": {s: (0.10, 0.03, 0.01) for s in FL.SEASON_NAMES},
+    "B_balanced": dict.fromkeys(FL.SEASON_NAMES, (0.2, 0.06, 0.02)),
+    "C_rare_emergency": dict.fromkeys(FL.SEASON_NAMES, (0.1, 0.03, 0.01)),
 }
 
 
@@ -661,7 +661,7 @@ def document_path(name: str) -> Path:
 def write_document(name: str, window: str, thresholds: dict, measured: dict) -> dict:
     """The option's level document (card format per season): the seasons of `window` replace those already written by
     the other window."""
-    caps = OPTIONS[name] or {s: (1.0, 1.0, 1.0) for s in FL.SEASON_NAMES}
+    caps = OPTIONS[name] or dict.fromkeys(FL.SEASON_NAMES, (1.0, 1.0, 1.0))
     shares = {(r, s): tuple(measured[f"{r}|{s}"][LEVEL_NAMES[L]]["point_share"] for L in LEVELS) for (r, s) in thresholds}
     pooled = {s: tuple(np.max([thresholds[(r, s2)] for (r, s2) in thresholds if s2 == s], axis=0))
               for s in WINDOW_SEASONS[window]}

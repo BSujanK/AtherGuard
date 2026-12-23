@@ -1,7 +1,7 @@
 """The season-of-validity flag (reports/phase8_season_validity.md): every lead dated outside the months the alert chain was
 developed and tested on is flagged in run.json and the bulletin, never suppressed."""
 import json
-from datetime import date, timedelta
+from datetime import date
 
 import pytest
 

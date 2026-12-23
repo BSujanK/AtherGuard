@@ -23,7 +23,7 @@ import argparse
 import json
 import sys
 import time
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -53,7 +53,6 @@ TERRAIN_VARIABLES = ("stat_slope_p90", "stat_slope_mean", "stat_relief")     # t
 FLOOR_PERCENTILE = 5.0
 RAIN_WINDOWS = H.RAIN_WINDOWS
 LEVELS = D.LEVELS
-CONDITIONS = ("baseline", "T", "R", "T+R")
 CAP_DEFAULT = (lv.NORMAL, lv.NORMAL, lv.WATCH, lv.WATCH)
 FLAT_SLOPE_DEG, LOW_ELEVATION_M, LOW_RAIN_MM = 5.0, 100.0, 20.0     # the descriptive classes of the diagnosis and the replay
 REPLAY_FIRST, REPLAY_REPORT_FROM = date(2026, 10, 9), date(2026, 10, 16)
@@ -98,10 +97,6 @@ class Candidate:
     @property
     def has_terrain(self) -> bool:
         return self.terrain_variable is not None
-
-    @property
-    def has_rain(self) -> bool:
-        return self.warning is not None or self.emergency is not None
 
     def to_dict(self) -> dict:
         floors = lambda rule: None if rule is None else {str(w): m for w, m in sorted(rule.minimum_mm.items())}
@@ -777,7 +772,7 @@ def run_replay(cfg: dict, directory: Path, say=print) -> dict:
               "baseline_check": check, "conditions": {n: c.to_dict() for n, c in candidates.items()},
               "baseline": replay_counts(base, base), "published_levels": replay_counts(published, published)["levels"],
               "effect": effect,
-              "named_cells": named_cells(last, data["rain"], {n: lev for n, lev in levels.items()}, published),
+              "named_cells": named_cells(last, data["rain"], dict(levels), published),
               "seconds": time.perf_counter() - started}
     write_json(Path(directory) / REPLAY_FILE, result)
     say(f"wrote {hm.display_path(Path(directory) / REPLAY_FILE)}")

@@ -139,7 +139,7 @@ def compare_lead(base: str, day: str, day_dir: Path, lead: int, places: pd.DataF
             found.check("place", cell, lead, detail.get("place"), expected, detail.get("place") == expected)
         reasons = json.loads(row["reasons_json"]) if "reasons_json" in table.columns else None
         if lead == 0 and reasons is not None:
-            sources = {k: v for k, v in reasons.get("sources", {}).items()}
+            sources = dict(reasons.get("sources", {}))
             found.check("rain", cell, lead, detail.get("sources"), sources, detail.get("sources") == sources)
         elif lead > 0 and features is not None and cell in features.index:
             forecast = [{"date": (date.fromisoformat(day) + pd.Timedelta(days=k)).isoformat(), "lead": k,

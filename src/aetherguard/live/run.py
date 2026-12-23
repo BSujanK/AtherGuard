@@ -202,10 +202,6 @@ def lead0_key(cfg: dict) -> str:
     return LEAD0_KEY if cfg.get(LEAD0_KEY) else "model_config"
 
 
-def split_configured(cfg: dict) -> bool:
-    return lead0_key(cfg) == LEAD0_KEY and cfg[LEAD0_KEY] != cfg["model_config"]
-
-
 def lead_model_key(cfg: dict) -> str:
     """The configuration key naming the forecast-lead model: `lead_model_config` when set, else `model_config`."""
     return LEAD_KEY if cfg.get(LEAD_KEY) else "model_config"
@@ -603,7 +599,7 @@ def finalize_alerts(alerts: pd.DataFrame, level: np.ndarray, unscorable: np.ndar
         detail = json.loads(reasons[i])
         detail["level"], detail["codes"] = lv.level_name(level[i]), _split(codes[i])
         if unscorable[i]:
-            detail["risk"] = {key: None for key in detail["risk"]}
+            detail["risk"] = dict.fromkeys(detail["risk"])
             detail["confidence"] = {"state": CONFIDENCE[2], "causes": _split(causes[i])}
         reasons[i] = json.dumps(detail, allow_nan=False)
     out["reason_codes"], out["confidence_causes"], out["reasons_json"] = codes, causes, reasons
@@ -828,7 +824,7 @@ def forecast_reasons(table: pd.DataFrame, contributions: list[list[dict]], codes
     target day (no IMD grid, gauges or satellite for a future day) and no stations, so those fields are empty.
     `codes` are the lead's `forecast_codes`; `annotations` ({median, agreement, ok, capped} per row) add the `ensemble`
     and `rain_rule` entries."""
-    evidence = {name: np.nan for name in EVIDENCE}
+    evidence = dict.fromkeys(EVIDENCE, np.nan)
     out = table.assign(raw_level=table["level"], reason_codes=codes, rain_source="gfs", n_stations=0, n_trusted=0,
                        n_flagged_7d=0, n_ood_stations=0, flagged_types="", **evidence)
     texts = reasons_json(out, contributions)

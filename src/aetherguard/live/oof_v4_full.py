@@ -37,7 +37,6 @@ import time
 from datetime import date, timedelta
 from pathlib import Path
 
-import numpy as np
 
 from ..config import PROJECT_ROOT, data_root
 from ..features import imerg_intensity as ii

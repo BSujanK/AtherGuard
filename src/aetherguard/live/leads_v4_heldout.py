@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -36,8 +35,7 @@ import numpy as np
 import pandas as pd
 
 from ..alerts import levels as lv
-from ..config import PROJECT_ROOT, data_root
-from ..features import imerg_intensity as ii
+from ..config import data_root
 from ..hazard.jsonio import dump_json
 from ..manifest import sha256_file
 from . import lead_intensity as li

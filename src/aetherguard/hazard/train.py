@@ -35,8 +35,6 @@ from . import model as hm
 from .cv_report import render_cv_markdown
 from .jsonio import dump_json
 
-BASELINE_NAMES = ("intensity_duration", "lhasa_style", "logistic")
-
 
 def extra_groups_used(cfg: dict) -> list[str]:
     return [g for g in cv.all_groups(cfg) if g in cfg["extra_groups"]]

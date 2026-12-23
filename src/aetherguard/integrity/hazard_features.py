@@ -51,7 +51,6 @@ MIN_DISTANCE_KM = 1.0
 MIN_TRUST = 1e-3
 STUCK_CONFIRM_DAYS = 3
 DUPLICATE_CONFIRM_DAYS = 7
-PREFIX = "integ_"
 COLUMNS = ["integ_n_st_100km", "integ_frac_trusted_100km", "integ_trw_rain_1", "integ_trw_rain_3",
            "integ_st_minus_grid_1", "integ_max_st_rain_1_100km", "integ_n_flagged_100km_7d", "integ_dist_nearest_km"]
 MANIFEST_NAME = "integ_manifest.json"
@@ -290,7 +289,7 @@ def build_integ(features_dir, out_dir, oof_path=None, force: bool = False, stati
         result.to_parquet(out_dir / integ_name(name), index=False)
         reports[integ_name(name)] = {**_file_report(table, features), "seconds": round(time.perf_counter() - tick, 1)}
         rows[integ_name(name)] = len(result)
-    (out_dir / COLUMNS_NAME).write_text(json.dumps({c: "integ" for c in COLUMNS}, indent=2) + "\n", encoding="utf-8")
+    (out_dir / COLUMNS_NAME).write_text(json.dumps(dict.fromkeys(COLUMNS, "integ"), indent=2) + "\n", encoding="utf-8")
     changed = int((oof["flagged"] & ~causal_flags(oof)).sum())
     report = {"files": reports, "causal_flag_adjustment": {"flagged_days": int(oof["flagged"].sum()),
                                                            "days_unflagged_by_causality_rule": changed},

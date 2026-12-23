@@ -98,7 +98,7 @@ def build_setup(cfg: dict, maps_path: Path, n_cells: int, seed: int) -> Setup:
     store = imerg.ImergStore(rain_dir, "late")
     clim = live_run.load_climatology(cfg, store, F.cell_pixels(cells["cell_id"].to_numpy()))
     labels = FS.load_labels(cells, date(2021, 6, 1), date(2024, 9, 30) + timedelta(days=max(LEADS)))
-    scored = set(int(c) for c in cells["cell_id"])
+    scored = {int(c) for c in cells["cell_id"]}
     sample = FS.candidate_cells(cells, labels.restrict_to(scored).cell_ids(), n_cells, seed)
     thresholds = live_run.card_thresholds(model, sample["region"])
     pooled = live_run.pooled_thresholds(thresholds)
@@ -129,7 +129,7 @@ def forecast_side(setup: Setup, day: date, lead: int, rain: np.ndarray):
 
 def candidate_rain(setup: Setup, products: dict, config: fc.Config, lead: int) -> fc.LeadField | None:
     """The rain of `config` for D+1..D+lead (bias-corrected when the config says so); None when the source lacks a day."""
-    choice = fc.ForecastChoice({k: config for k in LEADS}, fallback=config, maps_file="maps" if config.mapped else None)
+    choice = fc.ForecastChoice(dict.fromkeys(LEADS, config), fallback=config, maps_file="maps" if config.mapped else None)
     return fc.resolve_lead(products, choice, setup.maps, lead)
 
 

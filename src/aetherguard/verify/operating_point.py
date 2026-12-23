@@ -162,7 +162,7 @@ def allocate(curves: dict[Stratum, dict], target_hits: int) -> Allocation:
     reachable = sum(int(h.max()) for _, h, _ in active.values())
     if reachable < target:
         raise ValueError(f"target of {target} hits is out of reach: the lowest thresholds give {reachable}")
-    thresholds_out: dict[Stratum, float | None] = {s: None for s in curves}
+    thresholds_out: dict[Stratum, float | None] = dict.fromkeys(curves)
     if not active:
         return Allocation(thresholds_out, 0, 0)
 

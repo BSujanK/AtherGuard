@@ -394,7 +394,7 @@ def render_markdown(report: dict) -> str:
     for split in EVAL_SPLITS:
         block = report["evaluation"][split]
         lines += [f"## {split.upper()} stations ({block['n_stations']})", "",
-                  f"### Recall per fault type (95% CI over stations)", "",
+                  "### Recall per fault type (95% CI over stations)", "",
                   "| method | " + " | ".join(types) + " | macro |", "|---|" + "---|" * (len(types) + 1)]
         for name, result in block["methods"].items():
             cells = " | ".join(_recall_cell(result, t) for t in types)

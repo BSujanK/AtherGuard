@@ -1,7 +1,7 @@
 """W7 held-out look of the forecast leads: the per-lead target-day pools, burden matching, the decision rule and the guards."""
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date
 
 import numpy as np
 import pandas as pd

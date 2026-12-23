@@ -357,7 +357,7 @@ def build_iint_tables(inputs: B.ImergInputs, out_dir, root, panels_dir, years=HE
                   axis=1).to_parquet(out_dir / name, index=False)
         rows[name] = len(frame)
         per_file[source] = _table_report(frame, features, loader, time.perf_counter() - tick)
-    B._write_json(out_dir / B.columns_name(group), {c: GROUP for c in feature_names()})
+    B._write_json(out_dir / B.columns_name(group), dict.fromkeys(feature_names(), GROUP))
     total = round(time.perf_counter() - started, 1)
     B._write_json(out_dir / report_name(lag_days), {"files": per_file, "seconds": {"total": total}})
     files = {n: {"sha256": sha256_file(out_dir / n), "size_bytes": (out_dir / n).stat().st_size, "n_rows": None}
@@ -428,7 +428,7 @@ def _content_problems(out_dir: Path, manifest: dict, inputs, panels_dir, lag_day
         columns = json.loads((out_dir / B.columns_name(group)).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         return [f"cannot read {B.columns_name(group)}: {exc}"]
-    if columns != {c: GROUP for c in expected}:
+    if columns != dict.fromkeys(expected, GROUP):
         problems.append(f"{B.columns_name(group)} does not map exactly the iint columns to `{GROUP}`")
     tables = [(B.table_name(B.base_stem(base).removesuffix("_features"), group), base) for base in manifest["sample_files"]]
     tables += [(name, None) for name in manifest["season_files"]]

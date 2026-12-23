@@ -1,5 +1,4 @@
 """The operating-point options study (verify.operating_options) on tiny synthetic inputs."""
-from datetime import date, timedelta
 
 import numpy as np
 import pandas as pd

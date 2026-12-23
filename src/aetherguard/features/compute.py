@@ -213,7 +213,6 @@ class FeatureContext:
 
 
 def _chunk_features(cells: np.ndarray, days: np.ndarray, terrain_cells: np.ndarray, ctx: FeatureContext) -> tuple:
-    n = len(cells)
     imd_pix, chi_pix = ctx.imd.pixels(cells), ctx.chirps.pixels(cells)
     imd = ctx.imd.gather(imd_pix, days - (LOOKBACK - 1), LOOKBACK).astype(np.float64)
     chi = aligned_chirps(ctx.chirps.gather(chi_pix, days - LOOKBACK, LOOKBACK + 1))

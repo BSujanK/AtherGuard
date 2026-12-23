@@ -52,7 +52,6 @@ BIPAD = "bipad_nepal"
 BIPAD_API = "https://bipadportal.gov.np/api/v1"
 BIPAD_LANDSLIDE = 17
 BIPAD_PAGE = 500
-BIPAD_FIRST_YEAR = 2011
 BIPAD_LICENCE = ("No licence stated on the portal or in the API (checked 2026-11-13); public API without key or account; "
                  "Government of Nepal, NDRRMA. Used locally only, never redistributed or committed.")
 

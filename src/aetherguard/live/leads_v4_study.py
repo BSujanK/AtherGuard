@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -331,7 +330,6 @@ def climatology(cfg: dict, store, cell_ids):
 class E1Setup:
     def __init__(self, n_cells: int = E1_CELLS, seed: int = E1_SEED) -> None:
         from ..alerts.config import load_config_file as load_alert_config
-        from ..features import imerg_features as F
         from ..features import static_w5
         from ..ingest import imerg
         from . import forecast_choice as fc

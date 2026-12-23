@@ -21,7 +21,7 @@ from ..grid import cell_center, latlon_to_cell
 from ..integrity import hazard_features as hf
 from ..integrity.common import display_path, dumps_strict, integrity_dir, reports_dir
 from ..integrity.neighbours import haversine_km
-from ..integrity.stations import StationSet, load_station_set
+from ..integrity.stations import load_station_set
 from . import openmeteo as om
 
 CASES = {

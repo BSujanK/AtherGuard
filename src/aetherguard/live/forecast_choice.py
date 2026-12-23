@@ -96,7 +96,7 @@ class ForecastChoice:
                    maps_file=payload.get("maps_file"), report=payload.get("report"))
 
 
-GFS_EVERYWHERE = ForecastChoice(leads={k: GFS_RAW for k in LEADS})
+GFS_EVERYWHERE = ForecastChoice(leads=dict.fromkeys(LEADS, GFS_RAW))
 
 
 def save_choice(path: Path, choice: ForecastChoice, derivation: dict | None = None) -> None:

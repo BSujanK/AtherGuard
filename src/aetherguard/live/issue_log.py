@@ -237,4 +237,4 @@ def unlogged_files(live_dir: Path, day: date) -> list[str]:
     logged = [e["files"] for e in all_entries(live_dir) if e["run_date"] == day.isoformat()]
     run_dir = Path(live_dir) / day.isoformat()
     return [n for n in PUBLISHED_FILES if (run_dir / n).is_file()
-            and (digest := sha256_file(run_dir / n)) not in {files.get(n) for files in logged}]
+            and sha256_file(run_dir / n) not in {files.get(n) for files in logged}]

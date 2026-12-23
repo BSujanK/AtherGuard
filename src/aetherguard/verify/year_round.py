@@ -109,7 +109,7 @@ def candidate_scales(name: str) -> tuple[dict[str, float], bool]:
     """({season: scale} of the out-of-season months, uncertain_high out of season) of a grid candidate (the same scale
     in both out-of-season seasons; `summarise` combines the per-season choices)."""
     scale, unc = parse_key(name)
-    return {s: scale for s in OUT_SEASONS}, unc
+    return dict.fromkeys(OUT_SEASONS, scale), unc
 
 
 def panel_season(y: O.Year) -> np.ndarray:
@@ -440,7 +440,7 @@ def loyo(parts: list[dict], events: pd.DataFrame, season: str, years=burden.DEV_
     """Leave one development year out: the rule chooses on the other years and the choice is applied to the year left
     out; the burden and the detection summed over the left-out years estimate the rule's effect on unseen years."""
     chosen, burden_sum, base_sum = {}, np.zeros(4, np.int64), np.zeros(4, np.int64)
-    hits = {k: 0 for k in season_hits(events, season, TODAY_KEY, [])}
+    hits = dict.fromkeys(season_hits(events, season, TODAY_KEY, []), 0)
     base = dict(hits)
     for year in years:
         rest = [y for y in years if y != year]

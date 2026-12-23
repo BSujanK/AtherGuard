@@ -29,7 +29,6 @@ COOLR_EVENTS_ACCURACY_KM = 1.0
 
 COMMON_COLUMNS = ["source", "row", "event_id", "event_date_raw", "event_date", "latitude", "longitude",
                   "accuracy_raw", "accuracy_km", "trigger_raw", "country_code"]
-EVENTS_EXTRA_COLUMNS = ["sat_date_before", "sat_date_after", "date_window_start", "date_window_end"]
 
 _CSV_REQUIRED = ("event_id", "event_date", "landslide_trigger", "country_code", "latitude", "longitude")
 _KNOWN_WITHIN_RE = re.compile(r"known within (\d+(?:\.\d+)?)\s*km")

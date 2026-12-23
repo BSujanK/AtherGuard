@@ -1,5 +1,4 @@
 """Station trust states, the out-of-distribution guard and the station-to-cell join."""
-import numpy as np
 import pandas as pd
 import pytest
 

@@ -373,7 +373,6 @@ def fit_final(candidate: Candidate, dev: hd.Development, layout: cv.Layout, resu
                                 num_rounds=result.n_trees)
     members = hm.fit_ensemble(rows, candidate.columns, candidate.constraints, result.hp, result.n_trees,
                               base_cfg["ensemble"]["members"], base_cfg["ensemble"]["seed"], settings)
-    regions = sorted(layout.negatives["region"].unique())
     calibrator = cv.fit_calibrator(layout, result.oof)
     region_calibrator, thresholds = derive_levels(layout, result.oof, base_cfg)
     model = hm.HazardModel(candidate.columns, candidate.constraints, booster, result.n_trees, members, calibrator, {},

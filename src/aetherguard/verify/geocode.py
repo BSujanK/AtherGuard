@@ -118,12 +118,6 @@ def _district_key(district: str | None) -> str:
     return re.sub(r" district$", "", fold(district))
 
 
-def _given_districts(district: str | None) -> list[str]:
-    """The folded spellings of a district as a report gives it: as written, and without a bracketed part."""
-    keys = [_district_key(district), _district_key(re.sub(r"\(.*?\)", " ", district or ""))]
-    return [key for i, key in enumerate(keys) if key and key not in keys[:i]]
-
-
 def _edit_distance(a: str, b: str) -> int:
     previous = list(range(len(b) + 1))
     for i, ca in enumerate(a, 1):

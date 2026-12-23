@@ -1,6 +1,5 @@
 """The district frequency cap (verify.district_cap) on tiny synthetic inputs."""
 import numpy as np
-import pytest
 
 from aetherguard.alerts import frequency_levels as FL
 from aetherguard.verify import district_cap as C

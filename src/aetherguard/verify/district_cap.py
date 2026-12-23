@@ -507,7 +507,7 @@ def heldout_look(which: str, say=print) -> dict:
                 a = burden_acc.setdefault(f"{r}|{sname}|{L}", [0, 0])
                 a[0] += int(((arms["rule"][block] >= L) & valid[block]).sum())
                 a[1] += int(valid[block].sum())
-        per_year.append((y.days, y.cell_ids, {k: v for k, v in arms.items()}, valid))
+        per_year.append((y.days, y.cell_ids, dict(arms.items()), valid))
         all_days += y.days
         del panel, y, published
     kept, outside = heldout.events_on_days(events, all_days)
@@ -559,9 +559,6 @@ CAVEATS = [
     "January-May has no held-out panels, so its rows can only ever be development numbers.",
     f"District boundaries: {DI.ATTRIBUTION}. Nepal uses the 75 districts of 2006, Bhutan its 20 dzongkhags.",
 ]
-FAMILY_TEXT = {"R0": "any cell (today's natural rule)",
-               "F1_stratum": "share of cells, one share per region, season and level",
-               "F2_district": "share of cells, one share per district, season and level"}
 
 
 def _p(x, d: int = 1) -> str:
@@ -591,7 +588,7 @@ def _cap(x) -> str:
 def _rules(result: dict) -> list[tuple[str, dict, dict]]:
     """(label, caps, combined numbers) of R0, the declared rule and the alternative."""
     chosen = result["chosen"]
-    return [("R0 any cell", {n: None for n in ("Watch+", "Warning+", "Emergency")}, result["r0"]),
+    return [("R0 any cell", dict.fromkeys(("Watch+", "Warning+", "Emergency")), result["r0"]),
             (f"declared ({chosen})", result["choice"][chosen]["caps"], result["choice"][chosen]["combined"]),
             (f"alternative ({result['alternative']['family']})", result["alternative"]["caps"],
              result["alternative"]["combined"])]
@@ -675,7 +672,7 @@ def markdown(result: dict) -> str:
         cs = c["caps"]
         out.append(f"| {family} | {_cap(cs['Watch+'])} | {_cap(cs['Warning+'])} | {_cap(cs['Emergency'])} | "
                    f"{c['himalaya_monsoon_emergency_p90_days_per_week']:.2f} |")
-    out += [f"", f"Chosen: **{result['chosen']}**.", "",
+    out += ["", f"Chosen: **{result['chosen']}**.", "",
             "## The trade-off curve (each level alone, leave-one-year-out)", "",
             "Cost ratio: district-days saved per covered event lost against the row above (the first cap against R0); "
             "the step is worth taking when one uncovered recorded landslide is worth FEWER false-alarm district-days "

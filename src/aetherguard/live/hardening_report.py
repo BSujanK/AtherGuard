@@ -198,7 +198,6 @@ def render(report: dict) -> str:
     outside = interval["outside_old_interval"]
     chosen, post_rain, blind = rain["chosen"], rain["post_rain"], dev["blind_hold"]
     abl = report["aspect_ablation"]
-    audit = report["audit"]
     dry_watch, wet_watch = dev["terrain"]["Watch_dry"]["cell_days"], dev["terrain"]["Watch_wet"]["cell_days"]
     dev_dry = dry_watch / (dry_watch + wet_watch)
     live_dry = live["before"]["dry"]["Watch"]["dry"] / live["before"]["dry"]["Watch"]["all"]

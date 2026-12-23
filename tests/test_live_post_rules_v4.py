@@ -1,5 +1,4 @@
 """The v4 re-derivation of the section 11 rules (live.post_rules_v4): what it keeps from v3 and how it reports."""
-import pandas as pd
 
 from aetherguard.live import post_rules_v4 as P
 from aetherguard.live import postrules as pr
