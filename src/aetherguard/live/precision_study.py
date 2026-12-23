@@ -842,9 +842,9 @@ def build(directory: Path) -> dict:
             "candidate_rules": hm.display_path(PROJECT_ROOT / CANDIDATE_RULES)}
 
 
-def markdown(report: dict) -> str:
+def _summary_section(report: dict) -> list[str]:
     dev, held, replay = report["development"], report["heldout_2018"], report["live_replay"]
-    terrain, floors = dev["terrain"], dev["rain_floors"]
+    terrain = dev["terrain"]
     lines = ["# Precision rules: terrain plausibility and per-level rain floors", "",
              f"Generated {report['created_utc']}. Design, floors' definition and the adoption criterion: {report['spec']} "
              "(written before any 2018 number of this study). Analysis only: the frozen model, the live run, `postrules.py` and the "
@@ -868,12 +868,17 @@ def markdown(report: dict) -> str:
               + "; ".join(f"{n} {e['lowered'][-1]}" for n, e in last.items()) + ".",
               "* The criterion is a loss and significance test, not a precision gain: compare the 'events lost per 1,000 removed cell-days' "
               "column with the baseline 'events per 1,000 alert cell-days' to see how selective the removed cell-days are.", ""]
-    lines += ["## Floors chosen on the development years (2007-2017)", "",
-              f"Development positives (in-domain, train + validation samples): {dev['protocol']['development_positives']}. Baseline "
-              f"check (the study's section 11 levels equal `hardening_dev.season_levels` on every season): "
-              f"{'passed' if dev['baseline_check']['identical'] else 'FAILED'} ({dev['baseline_check']['identical_seasons']}/"
-              f"{dev['baseline_check']['seasons']} seasons).", "",
-              "### Rule T: which terrain variable", ""]
+    return lines
+
+
+def _floors_section(dev: dict) -> list[str]:
+    terrain, floors = dev["terrain"], dev["rain_floors"]
+    lines = ["## Floors chosen on the development years (2007-2017)", "",
+             f"Development positives (in-domain, train + validation samples): {dev['protocol']['development_positives']}. Baseline "
+             f"check (the study's section 11 levels equal `hardening_dev.season_levels` on every season): "
+             f"{'passed' if dev['baseline_check']['identical'] else 'FAILED'} ({dev['baseline_check']['identical_seasons']}/"
+             f"{dev['baseline_check']['seasons']} seasons).", "",
+             "### Rule T: which terrain variable", ""]
     rows = [[v, num(e["floor"], 3), f"{e['negative_alert_cell_days']:,}", f"{e['removed']:,}", pct(e["removed_share"]),
              f"{e['positive_removed']}/{e['positive_alert_cell_days']}"] for v, e in terrain["removal"].items()]
     lines += [_table(["variable", "5th-percentile floor", "negative Warning+ point cell-days", "below the floor", "share removed",
@@ -886,6 +891,11 @@ def markdown(report: dict) -> str:
              ", ".join(str(w) for w in e["windows_used"]) or "none (vacuous)", e["rule"] or "n/a"] for level, e in floors.items()]
     lines += [_table(["level", "positives", "1-day mm", "3-day mm", "7-day mm", "windows used", "rule"], rows), "",
               f"Conditions evaluated: {', '.join(dev['conditions'])}.", ""]
+    return lines
+
+
+def _panels_section(dev: dict, held: dict) -> list[str]:
+    lines = []
     for title, block, key in (("Development panels (out of fold; the floors were selected on them, so this is in-sample for the floors)",
                                dev["evaluation"], "development"), ("2018, the single look", held["evaluation"], "2018")):
         lines += [f"## {title}", ""]
@@ -903,10 +913,14 @@ def markdown(report: dict) -> str:
     lines += ["## Terrain variable sensitivity (development panels only; NOT evaluated on 2018)", "",
               "The two terrain variables that the pre-declared rule did not choose, at their own development floors. Descriptive: the "
               "choice above stands and 2018 was not looked at for these.", "", conditions_table(alt), "", change_table(alt), ""]
-    lines += ["## Live replay 2026-10-16..2026-10-24 (offline, nothing written to `data/live`)", "",
-              f"A continuous chain from {replay['protocol']['days'][0]} through the stored published raw level and point risk. Baseline chain "
-              f"equals the published levels except on {replay['baseline_check']['baseline_differs_from_published_from_report_start']} "
-              "cell-days from 2026-10-16.", ""]
+    return lines
+
+
+def _replay_section(replay: dict) -> list[str]:
+    lines = ["## Live replay 2026-10-16..2026-10-24 (offline, nothing written to `data/live`)", "",
+             f"A continuous chain from {replay['protocol']['days'][0]} through the stored published raw level and point risk. Baseline chain "
+             f"equals the published levels except on {replay['baseline_check']['baseline_differs_from_published_from_report_start']} "
+             "cell-days from 2026-10-16.", ""]
     rows = []
     for name, effect in replay["effect"].items():
         rows.append([name, str(effect["lowered"][-1]), json.dumps(effect["last_day_transitions"]),
@@ -922,8 +936,11 @@ def markdown(report: dict) -> str:
                      *[str(cell[f"{n}_levels"][-1]) for n in replay["effect"]]])
     lines += [_table(["cell", "position", "terrain", "IMERG 1/3/7 mm", "published", *replay["effect"]], rows), "",
               f"Jammu box (33.1N 74.7E +/- 0.25): {named['jammu_box']['watch_plus_cells']} Watch+ cells in the published table.", ""]
-    diag = dev["diagnosis"]
-    lines += ["## Diagnosis (not a rule): low-elevation positives and the model's dependence on elevation", ""]
+    return lines
+
+
+def _diagnosis_section(diag: dict) -> list[str]:
+    lines = ["## Diagnosis (not a rule): low-elevation positives and the model's dependence on elevation", ""]
     low = diag["positives_on_low_terrain"]
     rows = [[k, str(v["n"]), f"{v['flat']} ({pct(v['flat_share'])})", f"{v['low']} ({pct(v['low_share'])})",
              f"{v['flat_or_low']} ({pct(v['flat_or_low_share'])})"] for group in ("by_region", "by_source", "by_accuracy")
@@ -950,6 +967,16 @@ def markdown(report: dict) -> str:
     grid = diag["elevation_dependence"]["all"]
     lines += [_table(["elevation (m)", *[f"{g:g}" for g in grid["grid_m"]]],
                      [["PD log-odds, all rows", *[f"{v:.2f}" for v in grid["pd_logodds"]]]]), ""]
+    return lines
+
+
+def markdown(report: dict) -> str:
+    dev, held, replay = report["development"], report["heldout_2018"], report["live_replay"]
+    lines = _summary_section(report)
+    lines += _floors_section(dev)
+    lines += _panels_section(dev, held)
+    lines += _replay_section(replay)
+    lines += _diagnosis_section(dev["diagnosis"])
     lines += ["## Limits", "",
               "* The development evaluation is in-sample for the floors; only 2018 decides, and it is one season with 56 events.",
               "* The universe is limited to cells with a mean slope above the frozen floor, so the dev and 2018 counts of 'cells below "
@@ -957,7 +984,6 @@ def markdown(report: dict) -> str:
               "* Alert cell-days are a false-alarm proxy (events are rare), not a verified count of false alarms.",
               f"* Runtime of the runs: dev {dev['seconds']:.0f} s, 2018 {held['seconds']:.0f} s, replay {replay['seconds']:.0f} s.", ""]
     return "\n".join(lines)
-
 
 def write_report(directory: Path, out: Path, say=print) -> None:
     report = build(directory)

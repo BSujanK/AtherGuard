@@ -191,19 +191,10 @@ def _audit_lines(report: dict, hold_days: int) -> list[str]:
     return lines
 
 
-def render(report: dict) -> str:
-    dev, ev, rules = report["development"], report["evaluation"], report["rules"]
-    live, s18 = ev["live_day"], ev["season_2018"]
-    interval, rain, agreement = dev["interval"], dev["rain"], dev["agreement"]
-    outside = interval["outside_old_interval"]
-    chosen, post_rain, blind = rain["chosen"], rain["post_rain"], dev["blind_hold"]
-    abl = report["aspect_ablation"]
-    dry_watch, wet_watch = dev["terrain"]["Watch_dry"]["cell_days"], dev["terrain"]["Watch_wet"]["cell_days"]
-    dev_dry = dry_watch / (dry_watch + wet_watch)
-    live_dry = live["before"]["dry"]["Watch"]["dry"] / live["before"]["dry"]["Watch"]["all"]
-    lost_2018 = (s18["conditions"]["before"]["detected_at_least"]["Watch"]["hits"]
-                 - s18["conditions"]["after"]["detected_at_least"]["Watch"]["hits"])
-    lines = [
+def _intro_section(report: dict) -> list[str]:
+    live = report["evaluation"]["live_day"]
+    chosen = report["development"]["rain"]["chosen"]
+    return [
         "# Phase 6: alert accuracy hardening", "",
         f"Generated {report['created_utc']}. Every threshold and choice below was made on the development years "
         "(2007-2017, out of fold) before 2018 or any live day was evaluated; 2018 and 2026-10-23 were evaluated once, "
@@ -218,6 +209,12 @@ def render(report: dict) -> str:
         f"{chosen['minimum_mm']['7']:.1f} mm minimum; the cap takes Warning and Emergency to Watch). 23965166 is also "
         "Degraded: none of the 20 members reaches Warning (`ensemble_disagrees`). Regression tests: "
         "`tests/test_live_false_alarms.py`.", "",
+    ]
+
+
+def _interval_section(interval: dict) -> list[str]:
+    outside = interval["outside_old_interval"]
+    return [
         "## 1. Interval consistency", "",
         f"`risk_lo` / `risk_hi` were the 10th / 90th percentile of the calibrated members while `risk` is the point model. "
         f"On the development seasons the point lay outside that interval on {outside['outside_old']:,} of "
@@ -232,6 +229,13 @@ def render(report: dict) -> str:
         "The re-centred upper bound lies above the old one where the point is above the members, so `uncertain_high` "
         "raises more cell-days to Watch. The re-centring is the consistency fix and is the baseline below; whether "
         "`uncertain_high` should test a different bound is left open (not chosen here).", "",
+    ]
+
+
+def _agreement_and_rain_section(dev: dict, rules: dict) -> list[str]:
+    interval, rain, agreement = dev["interval"], dev["rain"], dev["agreement"]
+    chosen, post_rain = rain["chosen"], rain["post_rain"]
+    return [
         "## 2. Ensemble disagreement", "",
         _agreement_table(agreement["split"]), "",
         f"The disagreeing Warning+ alerts are less precise than the agreeing ones at every A, so the pre-declared default "
@@ -265,6 +269,11 @@ def render(report: dict) -> str:
         f"a post-rain case: {post_rain['all_below_minimum']}). On the June-September alert levels the gate loses "
         f"{interval['new_bound']['detected_at_least']['Watch']['hits'] - dev['after']['detected_at_least']['Watch']['hits']}"
         " Watch+ detections of the 636 in-season events.", "",
+    ]
+
+
+def _blind_hold_section(blind: dict) -> list[str]:
+    return [
         "## 4. Blind-hold limit", "",
         _table(["level", *(f"retained after {k} day(s)" for k in ("1", "2", "3"))],
                [[name, *(pct(blind["retention"][name][k]["share"], 1) for k in ("1", "2", "3"))] for name in LEVEL_NAMES]),
@@ -273,6 +282,11 @@ def render(report: dict) -> str:
         f"{blind['choice']['blind_hold_days']}** (Emergency retains {pct(blind['retention']['Emergency']['2']['share'], 1)} "
         "after 2 days). A level is held over at most H consecutive days without a score, then lowered one level per "
         "further day; the cell stays Insufficient with code `held_while_blind`; the blind-escalation rule still applies.", "",
+    ]
+
+
+def _leads_section(report: dict) -> list[str]:
+    return [
         "## 5. Forecast leads", "",
         f"`uncertain_high` on the forecast leads, on the forecast-skill pairs ({report['forecast_leads']['issue_days']} GFS "
         f"issue days of June-September 2021-2024, {report['forecast_leads']['cells']:,} cells, seed "
@@ -283,6 +297,11 @@ def render(report: dict) -> str:
         f"{report['forecast_leads']['choice']['option']}**. A forecast day has no observation, so a lead's confidence is "
         "never High: a scored lead is Degraded with causes `forecast_day`, `observed_through_d_<D0 state>` and "
         "`forecast_widened`; the audit flags a High forecast row.", "",
+    ]
+
+
+def _terrain_section(dev: dict, live: dict, abl: dict) -> list[str]:
+    return [
         "## 6. Terrain-only diagnostic", "",
         "Development (out of fold, levels of the re-centred baseline; dry = 3-day rain under 1 mm):", "",
         _terrain_table(dev["terrain"]), "",
@@ -293,6 +312,13 @@ def render(report: dict) -> str:
         f"{abl['paired_vs_v3']['point_difference']:+.4f} (SE {abl['paired_vs_v3']['se']:.4f}, 95% CI "
         f"[{abl['paired_vs_v3']['ci_lo']:+.4f}, {abl['paired_vs_v3']['ci_hi']:+.4f}]); not adopted by the harness rule. "
         f"Details: `{abl['report']}`.", "",
+    ]
+
+
+def _evaluation_section(report: dict) -> list[str]:
+    ev = report["evaluation"]
+    live, s18 = ev["live_day"], ev["season_2018"]
+    return [
         "## 7. Evaluation (once, after the choice)", "",
         f"### 2018 operational backtest ({s18['cells']:,} cells, {s18['days']} days, {s18['events']} test events)", "",
         _table(LEVEL_HEADER, _level_rows([(v["label"], v) for v in s18["conditions"].values()])), "",
@@ -309,6 +335,19 @@ def render(report: dict) -> str:
         f"{live['after']['no_recent_rain_capped']:,} cells capped by `no_recent_rain`, {live['after']['ensemble_disagrees']}"
         " marked `ensemble_disagrees`; the audit of the recomputed table finds "
         f"{sum(live['after']['audit']['violations'].values())} violations.", "",
+    ]
+
+
+def _audit_and_limits_section(report: dict) -> list[str]:
+    dev, ev = report["development"], report["evaluation"]
+    live, s18 = ev["live_day"], ev["season_2018"]
+    blind = dev["blind_hold"]
+    dry_watch, wet_watch = dev["terrain"]["Watch_dry"]["cell_days"], dev["terrain"]["Watch_wet"]["cell_days"]
+    dev_dry = dry_watch / (dry_watch + wet_watch)
+    live_dry = live["before"]["dry"]["Watch"]["dry"] / live["before"]["dry"]["Watch"]["all"]
+    lost_2018 = (s18["conditions"]["before"]["detected_at_least"]["Watch"]["hits"]
+                 - s18["conditions"]["after"]["detected_at_least"]["Watch"]["hits"])
+    return [
         "## 8. Audit of the published live days", "",
         *_audit_lines(report, blind['choice']['blind_hold_days']),
         "## Limits", "",
@@ -322,6 +361,21 @@ def render(report: dict) -> str:
         "on 24 Oct, not those of each day's 11:00 IST run.",
         "- The hold windows were refined after the first continuous re-run (from one 3-day window to per-level windows); "
         "the choice was made on development data only, and 2018 was evaluated again with the final rules."]
+
+
+def render(report: dict) -> str:
+    dev, rules = report["development"], report["rules"]
+    live = report["evaluation"]["live_day"]
+    lines = [
+        *_intro_section(report),
+        *_interval_section(dev["interval"]),
+        *_agreement_and_rain_section(dev, rules),
+        *_blind_hold_section(dev["blind_hold"]),
+        *_leads_section(report),
+        *_terrain_section(dev, live, report["aspect_ablation"]),
+        *_evaluation_section(report),
+        *_audit_and_limits_section(report),
+    ]
     return "\n".join(lines) + "\n"
 
 
