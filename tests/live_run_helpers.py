@@ -224,6 +224,8 @@ def make_cfg(tmp_path, **overrides) -> dict:
     cfg.pop(live_run.LEAD0_KEY, None)      # which model production runs lead 0 with is not what these tests are about
     cfg.pop("year_round", None)            # nor the per-season treatment (tests/test_live_run_year_round.py hands its own)
     cfg["precip_phase"]["enabled"] = False   # nor the snow share, which would fetch from NASA (tests/test_live_precip_phase.py hands fake stores)
+    cfg.pop("district_warnings", None)     # nor the district product (tests/test_live_accountability.py hands its own files)
+    cfg.pop("cap", None)
     cfg.update(live_dir=str(tmp_path / "live"), report_dir=str(tmp_path / "reports"), replay_dir=str(tmp_path / "replay"),
                forecast_widening=str(tmp_path / "forecast_widening.json"), forecast_selection=str(tmp_path / "forecast_selection.json"),
                places_table=str(tmp_path / "cell_places.parquet"),

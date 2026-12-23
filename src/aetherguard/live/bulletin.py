@@ -218,6 +218,48 @@ def post_rules_section(summary: dict) -> list[str]:
     return [*lines, ""]
 
 
+def district_section(summary: dict) -> list[str]:
+    """The districts a reader must see for D to D+3 (`live.district_warnings`); no section for a run without them."""
+    record = summary.get("district_warnings")
+    if not record:
+        return []
+    lines = ["## District warnings", ""]
+    if record["status"] != "ok":
+        return [*lines, f"Not available: {record['reason']}.", ""]
+    for day in record["days"]:
+        lead = "D" if day["lead"] == 0 and not day["carried"] else f"D+{day['lead']}"
+        if not day["available"]:
+            lines += [f"**{day['date']}**: no forecast. {day['reason']}", ""]
+            continue
+        source = f"carried from the run of {day['run_date']}, issued {_utc(day['issued_utc'])} UTC" if day["carried"] else lead
+        levels = ", ".join(f"{name} {n}" for name, n in day["levels"].items())
+        lines += [f"**{day['date']}** ({source}): {levels}; not assessed {day['not_assessed']}."
+                  + ("" if day["rule_confirmed"] else " The district rule was confirmed for the current day only."), ""]
+        if day["districts"]:
+            lines += ["| district | level | cells at Emergency | at Warning | at Watch | cells |", "|---|---|---|---|---|---|"]
+            for d in day["districts"]:
+                name = ", ".join(str(p) for p in (d["district"], d["state"], d["country"]) if p)
+                lines.append(f"| {name} | {d['level_name']}{'' if d['listed_for'] == 'rule' else ' (listed for its Emergency cells)'} | "
+                             f"{d['emergency']} | {d['warning']} | {d['watch']} | {d['cells']} |")
+            lines.append("")
+    return [*lines, f"District boundaries: {record['attribution']}.", ""]
+
+
+def record_section(summary: dict) -> list[str]:
+    """Where this publication stands in the issue log; the hash printed here is the copy the log is checked against."""
+    issue = summary.get("issue")
+    if not issue:
+        return []
+    text = {"ok": lambda: f"Line {issue['seq']} of the issue log `{issue['issuer']}`, issued {_utc(issue['issued_utc'])} UTC, "
+                          f"sha256 `{issue['hash']}`.",
+            "none": lambda: f"Not in the issue log: {issue['reason']}.",
+            "failed": lambda: f"**The issue log was not extended**: {issue['reason']}."}[issue["status"]]()
+    drafts = summary.get("cap")
+    if drafts:
+        text += (f" CAP drafts: {len(drafts['messages'])} new." if drafts["status"] == "ok" else f" CAP drafts withheld: {drafts['reason']}.")
+    return ["## Record", "", text, ""]
+
+
 def place_labels(path: Path | None, cell_ids) -> dict[int, str]:
     """{cell_id: "Mananthavady, Wayanad, Kerala"} of the `cell_ids` in the place table at `path`; {} when there is no
     table (the bulletin then leaves the place column out) or it cannot be read."""
@@ -288,7 +330,7 @@ def render(summary: dict, places: dict[int, str] | None = None) -> str:
         i = inputs[label]
         lines.append(f"| {label} | {i['utc_day_0.875']} | {i['utc_day_0.125']} | {i['product']} |")
     lines += ["", "## Failed / missing sources", "", *failed_section(summary), "",
-              "## Alerts by lead", "", *counts_table(summary), "", *forecast_rain_section(summary), *post_rules_section(summary),
+              *district_section(summary), "## Alerts by lead", "", *counts_table(summary), "", *forecast_rain_section(summary), *post_rules_section(summary),
               "## Top cells", *top_section(summary, places), ""]
     integrity = summary["integrity"]
     notes = list(summary["notes"])
@@ -297,5 +339,5 @@ def render(summary: dict, places: dict[int, str] | None = None) -> str:
     hysteresis = summary["hysteresis"]
     notes.append(f"Hysteresis continued from {hysteresis['previous_days_used']} previous live day(s)"
                  + ("." if hysteresis["first_previous"] is None else f" (from {hysteresis['first_previous']})."))
-    lines += ["## Notes", "", *[f"- {n}" for n in notes], ""]
+    lines += ["## Notes", "", *[f"- {n}" for n in notes], "", *record_section(summary)]
     return "\n".join(lines)

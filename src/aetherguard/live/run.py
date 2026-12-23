@@ -29,8 +29,13 @@ Rules the run follows (spec sections 5 and 10)
 * Forecast leads D+1..D+3 need the GFS forecast; without it the lead files are absent and the bulletin says why. Their
   interval is widened by the factors of the forecast-skill report when it exists; otherwise confidence is at most
   `Degraded` (cause `forecast_uncertainty_uncalibrated`) and no factor is invented.
-* Idempotent: a day whose run.json exists is skipped unless `--force`, except a day flagged `retry_recommended` (the
-  rain of IMD day D could not be assembled), which is recomputed so the scheduler's later attempts can fill the gap.
+* Idempotent: a day whose run.json exists is skipped unless `--force`, except a day flagged `retry_recommended` (its rain
+  could not be assembled, a forecast lead is missing, or its own audit found a violation), which is recomputed. A recomputed
+  day that comes out less complete, or a run that fails, leaves the published day as it was (`live.republish`).
+* Every publication is recorded in the append-only issue log (`live.issue_log`) with its district warnings
+  (`live.district_warnings`, `district_warnings.json`) and their CAP drafts (`live.cap`). These change no level or risk; a failure in
+  one is recorded in run.json and reported by `python -m aetherguard.live health`.
+* The hysteresis judges the risk of an earlier day by the thresholds of the model that scored that day.
 * `--backtest` admits only inputs issued before the data cut-off (11:00 IST of D).
 * Only the model's candidate cells are scored (`load_candidate_cells`); the other cells of the scored regions are not
   assessed and not written, and the bulletin states both counts. A cell is scored (at any lead) only when every rain
@@ -92,7 +97,8 @@ from ..hazard.freeze import FROZEN_NAME, FrozenMismatchError, default_external_f
 from ..ingest import imerg as imerg_grid
 from ..ingest import imerg_hh
 from ..manifest import sha256_file
-from . import adapter, audit, bulletin, forecast_choice, forecast_features, forecast_map, precip_phase, season
+from . import (adapter, audit, bulletin, cap, district_warnings, forecast_choice, forecast_features, forecast_map, health,
+               issue_log, precip_phase, republish, season)
 from . import lead_intensity as li
 from . import postrules as pr
 from .sources import (PERSIST, SOURCE_NAMES, GfsData, GhcnData, ImergSource, LiveRainView, SourceStatus, default_sources,
@@ -1033,17 +1039,39 @@ def model_record(cfg: dict, handed: bool, key: str, model: hm.HazardModel, thres
 
 
 def run_day(day: date, cfg: dict, force: bool = False, backtest: bool = False, deps: LiveDeps | None = None) -> dict:
-    """Run, publish and return the summary (also written as run.json). See the module doc."""
+    """Run, publish and return the summary (also written as run.json). See the module doc. A run of a published day that
+    fails, or without `force` comes out less complete, leaves the published day as it was (`live.republish`)."""
     deps = deps or LiveDeps()
+    run_dir = live_root(cfg) / day.isoformat()
+    audit_file = project_path(cfg["report_dir"]) / "audit" / f"{day.isoformat()}.json"
+    if republish.put_back(run_dir, audit_file):
+        log.warning("%s: an earlier run was stopped half-way; its published files are restored", day)
+    published = None
+    if (run_dir / "run.json").is_file():
+        published = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+        if not force and not published.get("retry_recommended"):
+            return {**published, "skipped": True}
+        republish.set_aside(run_dir, audit_file)
+    try:
+        summary = _run_day(day, cfg, force, backtest, deps, None if force else published)
+    except republish.LessComplete as worse:
+        republish.put_back(run_dir, audit_file)
+        log.warning("%s; the published one stays", worse)
+        return {**republish.note_discarded(run_dir, worse.summary, worse.summary["finished_utc"]), "discarded": True}
+    except BaseException:
+        republish.put_back(run_dir, audit_file)
+        raise
+    republish.discard(run_dir)
+    return summary
+
+
+def _run_day(day: date, cfg: dict, force: bool, backtest: bool, deps: LiveDeps, published: dict | None) -> dict:
+    """`run_day` for a day that has to be computed; `published` is the summary it must not fall short of."""
     started = time.monotonic()
     now = (deps.now() if deps.now else datetime.now(UTC)).astimezone(UTC)
     live_dir = live_root(cfg)
     run_dir = live_dir / day.isoformat()
     summary_path = run_dir / "run.json"
-    if summary_path.is_file() and not force:
-        previous = json.loads(summary_path.read_text(encoding="utf-8"))
-        if not previous.get("retry_recommended"):
-            return {**previous, "skipped": True}
     model = deps.model or load_live_model({**cfg, "model_config": cfg[lead0_key(cfg)]})
     forecast_model = load_forecast_model(cfg, deps, model)
     incumbent = load_incumbent(cfg, deps, forecast_model)
@@ -1222,15 +1250,12 @@ def run_day(day: date, cfg: dict, force: bool = False, backtest: bool = False, d
     # ---- summary, replay set, bulletin
     states = {name: source_state(status, day, cfg) for name, status in statuses.items()}
     gaps = [d.isoformat() for d in view.coverage_gaps()]
-    retry = inputs["D"]["product"] == "missing"
     finished = now + timedelta(seconds=time.monotonic() - started)
     summary = {
         "schema": SCHEMA, "date": day.isoformat(), "backtest": backtest, "forced": force, "status": "complete",
         "started_utc": now.isoformat(timespec="seconds"), "finished_utc": finished.isoformat(timespec="seconds"),
         "seconds": round(time.monotonic() - started, 1), "run_time_local": now.astimezone(local_tz(cfg)).isoformat(timespec="minutes"),
-        "retry_recommended": retry,
-        "retry_reason": ("the rain of IMD day D could not be assembled (" + ", ".join(
-            f"{k}: {v}" for k, v in inputs["D"].items() if k != "product") + ")") if retry else None,
+        "retry_recommended": False, "retry_reason": None,
         "model": model_record(cfg, lead0["handed"], lead0["key"], model, thresholds),
         **({"forecast_model": model_record(cfg, forecast_handed, forecast_key, forecast_model, forecast_thresholds)}
            if split else {}),
@@ -1252,6 +1277,13 @@ def run_day(day: date, cfg: dict, force: bool = False, backtest: bool = False, d
         "files": sorted(p.name for p in run_dir.iterdir() if p.is_file()) + ["run.json"],
         "notes": ["Alert-engine thresholds (source-disagreement range, heavy-rain amounts, station agreement) were derived "
                   "on the v2 development data (IMD final grid and CHIRPS), not on IMERG."]}
+    summary["year_round"] = year_round
+    summary["audit"] = audit_run(run_dir, rules, summary, project_path(cfg["report_dir"]) / "audit", cfg, model, alert_config,
+                                 forecast_model if split else None)
+    reasons = republish.retry_reasons(summary)
+    summary.update(retry_recommended=bool(reasons), retry_reason="; ".join(reasons) or None)
+    if published is not None and republish.completeness(summary) < republish.completeness(published):
+        raise republish.LessComplete(summary)
     sensors = adapter.day_sensor_table(station_outputs, gauges, alert_config, day) if station_outputs is not None else None
     entry = publish_replay_day(project_path(cfg["replay_dir"]), cfg["replay_set"], alerts,
                                {"source": "live runner", "thresholds": pooled_thresholds(thresholds).to_dict(),
@@ -1260,18 +1292,50 @@ def run_day(day: date, cfg: dict, force: bool = False, backtest: bool = False, d
                                sensors, None if sensors is not None else
                                f"No gauge table for {day.isoformat()}: {integrity['reason']}.")
     summary["replay"] = {"set": cfg["replay_set"], "dates": len(entry["dates"])}
-    summary["year_round"] = year_round
+    record_issue(day, cfg, summary, live_dir, now + timedelta(seconds=time.monotonic() - started))
+    summary["files"] = sorted(p.name for p in run_dir.iterdir() if p.is_file() and p.name != "run.json") + ["run.json"]
     report_path = project_path(cfg["report_dir"]) / f"{day.isoformat()}.md"
     report_path.parent.mkdir(parents=True, exist_ok=True)
     top_ids = [c["cell_id"] for info in summary["leads"].values() if info["published"] for c in info["top_cells"]]
     places_table = cfg.get("places_table")
     places = bulletin.place_labels(project_path(places_table) if places_table else None, top_ids)
-    summary["audit"] = audit_run(run_dir, rules, summary, project_path(cfg["report_dir"]) / "audit", cfg, model, alert_config,
-                                 forecast_model if split else None)
     summary["bulletin"] = report_path.name
     report_path.write_text(bulletin.render(summary, places), encoding="utf-8")
     write_json_atomic(summary_path, summary)
     return summary
+
+
+def record_issue(day: date, cfg: dict, summary: dict, live_dir: Path, issued: datetime) -> None:
+    """The district warnings, the CAP drafts and the line of the issue log of this publication. Each reports its own failure
+    in `summary` (`district_warnings`, `cap`, `issue`) and none stops the publication; `live.health` turns a failure into
+    an exit code. A backtest is no publication: it gets no message and no line."""
+    built = None
+    if cfg.get("district_warnings"):
+        try:
+            built = district_warnings.build(day, summary, live_dir, district_warnings.DistrictRule.load(cfg), issued)
+            write_json_atomic(live_dir / day.isoformat() / district_warnings.FILE, built)
+            summary["district_warnings"] = {"status": "ok", "file": district_warnings.FILE, **built}
+        except Exception as exc:
+            log.exception("district warnings failed")
+            summary["district_warnings"] = {"status": "failed", "reason": f"{type(exc).__name__}: {str(exc)[:200]}"}
+    if summary["backtest"]:
+        summary["issue"] = {"status": "none", "reason": "a backtest is not issued"}
+        return
+    issuer = issue_log.current_issuer()
+    try:
+        messages, drafts = [], cfg.get("cap")
+        if drafts and built:
+            today = issued.astimezone(issue_log.IST).date()
+            why = ("the audit of the run found violations" if summary["audit"]["total_violations"] else
+                   f"the run of {day} was made on {today}" if day != today else None)
+            if why is None:
+                messages = cap.messages(built, issue_log.entries(live_dir, issuer), issued, drafts["sender"], drafts["status"], issuer)
+            summary["cap"] = {"status": "withheld" if why else "ok", "reason": why, "messages": [m["identifier"] for m in messages]}
+        entry = issue_log.append(live_dir, issuer, summary, issued, messages=messages, commit=issue_log.code_commit())
+        summary["issue"] = {"status": "ok", **{k: entry[k] for k in ("issuer", "seq", "issued_utc", "hash", "previous")}}
+    except Exception as exc:
+        log.exception("the issue log was not extended")
+        summary["issue"] = {"status": "failed", "reason": f"{type(exc).__name__}: {str(exc)[:200]}"}
 
 
 def post_rule_counts(codes, causes) -> dict:
@@ -1301,6 +1365,22 @@ def audit_run(run_dir: Path, rules: pr.PostRules, summary: dict, out_dir: Path, 
 
 # --------------------------------------------------------------------------------------------------------- CLI
 
+def issue_log_command(args) -> int:
+    live_dir = live_root(load_run_config(args.config))
+    if args.action == "import":
+        try:
+            issue_log.import_days(live_dir)
+        except issue_log.IssueLogError as exc:
+            print(exc, file=sys.stderr)
+            return 1
+    results = [issue_log.verify(live_dir, issuer) for issuer in issue_log.issuers(live_dir)]
+    for r in results:
+        print(f"{r['issuer']}: {r['entries']} lines, head {r['head']}, " + ("intact" if not r["problems"] else f"{len(r['problems'])} problems"))
+        for problem in r["problems"]:
+            print(f"  {problem}")
+    return int(any(r["problems"] for r in results))
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m aetherguard.live", description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1309,7 +1389,19 @@ def main(argv=None) -> int:
     run.add_argument("--force", action="store_true", help="recompute a day that is already complete")
     run.add_argument("--backtest", action="store_true", help="use only inputs issued before the data cut-off of the date")
     run.add_argument("--config", type=Path, default=None, help="configs/live_run.yaml")
+    record = sub.add_parser("log", help="the issue log: verify the chain, or import the days from before it")
+    record.add_argument("action", choices=("verify", "import"))
+    record.add_argument("--config", type=Path, default=None)
+    check = sub.add_parser("health", help="what is wrong with the service on a day; exit 1 when something is")
+    check.add_argument("--date", default="today")
+    check.add_argument("--deadline", default="00:00", help="HH:MM IST; before it a missing run or lead is only a warning")
+    check.add_argument("--config", type=Path, default=None)
     args = parser.parse_args(argv)
+    if args.command == "log":
+        return issue_log_command(args)
+    if args.command == "health":
+        cfg = load_run_config(args.config)
+        return health.main(live_root(cfg), resolve_day(args.date, cfg), args.deadline)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     try:
         cfg = load_run_config(args.config)
@@ -1319,8 +1411,13 @@ def main(argv=None) -> int:
         print(str(exc) if isinstance(exc, LiveRunError) else f"{type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
     published = [k for k, v in summary["leads"].items() if v["published"]]
-    print(f"{summary['date']}: {'skipped (already complete)' if summary.get('skipped') else 'published'}; "
+    state = ("skipped (already complete)" if summary.get("skipped") else
+             "kept as published (the new run was less complete)" if summary.get("discarded") else "published")
+    print(f"{summary['date']}: {state}; "
           f"leads {','.join(published)}; failed sources: {', '.join(summary['failed_sources']) or 'none'}")
+    issue = summary.get("issue") or {}
+    if issue.get("status") == "ok":
+        print(f"issue log: {issue['issuer']} line {issue['seq']}, sha256 {issue['hash']}")
     return EXIT_RETRY if summary["retry_recommended"] and not summary.get("skipped") else 0
 
 
