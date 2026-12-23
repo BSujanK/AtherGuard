@@ -156,15 +156,9 @@ def synthetic_halfhours(seed=4):
     return (rng.gamma(0.3, 3.0, size=(48, ROWS, COLS)) * (rng.random((48, ROWS, COLS)) < 0.4)).astype(np.float32)
 
 
-def test_truncated_from_halfhours_is_reduce_day_of_the_prefix():
-    halfhours = synthetic_halfhours()
-    expected = imerg_hh.reduce_day(halfhours[:44], n_expected=44)
-    for given in (halfhours, halfhours[:44]):
-        maps = I.truncated_from_halfhours(given)
-        assert set(maps) == set(expected)
-        for name, values in expected.items():
-            np.testing.assert_array_equal(maps[name], values)
-    assert I.truncated_from_halfhours(halfhours, 40)["n_halfhours"].max() == 40
+def truncated_from_halfhours(fields, n_available=imerg_hh.LIVE_HALF_HOURS):
+    """Day maps over the first `n_available` half-hours of the IMD day (a live run before the day has closed)."""
+    return imerg_hh.reduce_day(fields[:n_available], n_available)
 
 
 def test_the_truncated_day_uses_the_same_function_as_the_complete_day(tmp_path):
@@ -174,7 +168,7 @@ def test_the_truncated_day_uses_the_same_function_as_the_complete_day(tmp_path):
     halfhours[44:] = 0.0                                                      # the missing tail holds no rain
     cells = np.array([WAYANAD, KATHMANDU, WAYANAD + 1], dtype=np.int64)
     pixels = F.cell_pixels(cells)
-    truncated = I.truncated_from_halfhours(halfhours)
+    truncated = truncated_from_halfhours(halfhours)
     full = imerg_hh.reduce_day(halfhours)
     history = [truncated, truncated, truncated]
     live = I.features_from_maps(history, pixels)
@@ -192,7 +186,7 @@ def test_the_truncated_window_never_sees_rain_after_its_end():
     halfhours = np.zeros((48, ROWS, COLS), dtype=np.float32)
     row, col = imerg_pixel(WAYANAD)
     halfhours[46, row, col] = 30.0                                            # 01:30 UTC on D: not available live
-    live = I.features_from_maps([None, None, I.truncated_from_halfhours(halfhours)], F.cell_pixels([WAYANAD]))
+    live = I.features_from_maps([None, None, truncated_from_halfhours(halfhours)], F.cell_pixels([WAYANAD]))
     assert live[0, 1] == 0.0 and live[0, 5] == 0.0
     complete = I.features_from_maps([None, None, imerg_hh.reduce_day(halfhours)], F.cell_pixels([WAYANAD]))
     assert complete[0, 1] == pytest.approx(15.0)

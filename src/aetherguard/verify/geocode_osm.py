@@ -27,7 +27,7 @@ on the whole text or its first segment keeps the accuracy of its kind; a match o
 Usage policy (https://operations.osmfoundation.org/policies/nominatim/): an identifying User-Agent, at most one request per
 second, every response cached on disk and a cached query never fetched again. This module is for the one-off set of reported
 places, not for bulk or systematic querying. Responses are cached as JSON under `<data>/raw/geocode_cache/nominatim/`, one file
-per query named by the SHA-1 of the query text; `record_cache` lists them in the data manifest (licence ODbL).
+per query named by the SHA-1 of the query text.
 
 Geocoding © OpenStreetMap contributors (ODbL), via Nominatim. https://www.openstreetmap.org/copyright
 """
@@ -39,14 +39,12 @@ import re
 import time
 from collections.abc import Callable
 from pathlib import Path
-from urllib.parse import urlencode
 
 import numpy as np
 import pandas as pd
 import requests
 
 from ..config import data_root
-from ..manifest import Manifest
 from ..serve.places import _write_atomic
 from . import geocode as gc
 from .geocode import GeocodeError
@@ -56,7 +54,6 @@ USER_AGENT = "AetherGuard-research/1.0 (+https://github.com/BSujanK/AtherGuard)"
 SEARCH_PARAMS = {"countrycodes": "in", "format": "jsonv2", "addressdetails": 1, "limit": 10}
 MIN_INTERVAL_S = 1.1                                   # the policy allows one request per second; a margin on top
 ATTEMPTS, BACKOFF_S, TIMEOUT_S = 3, 5.0, 60
-OSM_LICENCE = "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/); geocoding (c) OpenStreetMap contributors, via Nominatim"
 
 POINT_KM, WIDE_KM = 5.0, 10.0
 POINT_KINDS = frozenset({"village", "hamlet", "isolated_dwelling", "neighbourhood", "quarter", "suburb", "locality", "peak",
@@ -120,19 +117,6 @@ def _search(query: str, fetch: Callable[[str], list[dict]], cache_dir: Path) -> 
     _write_atomic(path, lambda partial: partial.write_text(json.dumps({"query": query, "response": response}, ensure_ascii=False),
                                                            encoding="utf-8"))
     return response
-
-
-def record_cache(manifest: Manifest, cache: Path | None = None) -> int:
-    """Record every cached response not yet current in the data manifest with the ODbL licence; returns how many were added."""
-    cache_dir = Path(cache) if cache is not None else data_root() / "raw" / "geocode_cache" / "nominatim"
-    added = 0
-    for path in sorted(cache_dir.glob("*.json")):
-        if not manifest.is_current(path):
-            query = json.loads(path.read_text(encoding="utf-8"))["query"]
-            manifest.add(path, "OpenStreetMap Nominatim search response", f"{SEARCH_URL}?{urlencode({'q': query, **SEARCH_PARAMS})}",
-                         OSM_LICENCE)
-            added += 1
-    return added
 
 
 # --- accepting a result -----------------------------------------------------------------------------------------

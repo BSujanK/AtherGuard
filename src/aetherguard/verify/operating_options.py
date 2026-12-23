@@ -202,10 +202,6 @@ def streamed_cap_thresholds_multi(load, shares_by_key: dict) -> dict:
     return out
 
 
-def streamed_cap_thresholds(load, shares) -> list[float]:
-    return streamed_cap_thresholds_multi(lambda: ({"x": v} for v in load()), {"x": tuple(shares)})["x"]
-
-
 def ladder_levels(risk: np.ndarray, thresholds: np.ndarray) -> np.ndarray:
     """How many of the ascending `thresholds` each risk reaches (0 for NaN)."""
     risk = np.asarray(risk, dtype=np.float64)
@@ -270,18 +266,6 @@ def cluster_bootstrap(hits: np.ndarray, clusters: np.ndarray, boot: dict = BOOT)
     return {"share": [float(x) for x in hits.mean(axis=0)], "ci": [[float(a), float(b)] for a, b in zip(lo, hi)]}
 
 
-def district_week(levels: np.ndarray) -> dict:
-    """Over districts (rows of `levels`, districts x days): days per week at each level or above."""
-    levels = np.asarray(levels)
-    days = levels.shape[1]
-    out = {}
-    for level in LEVELS:
-        per_week = (levels >= level).sum(axis=1) / days * 7.0 if days else np.zeros(len(levels))
-        out[LEVEL_NAMES[level]] = {"mean_per_week": float(per_week.mean()), "median_per_week": float(np.median(per_week)),
-                                   "p90_per_week": float(np.quantile(per_week, 0.9)), "max_per_week": float(per_week.max())}
-    return out
-
-
 def refuse_second_look(path: Path) -> None:
     if Path(path).exists():
         raise FileExistsError(f"{Path(path).name} exists: the held-out look has been taken and is not repeated")
@@ -343,17 +327,68 @@ def slide_labels(events: pd.DataFrame) -> np.ndarray:
 
 # ------------------------------------------------------------------------------------------- Task 1
 
-def tradeoff(window: str, say=print, years=burden.DEV_YEARS) -> dict:
-    """The point-level trade-off of `window` (module doc, step 1)."""
-    started = time.perf_counter()
-    events = development_events_all(years)
-    card = card_thresholds()
-    strata = [(r, s) for r in REGIONS for s in WINDOW_SEASONS[window]]
-    say("thresholds of the ladders (two passes over the panels)")
+def _ladder_thresholds(window: str, events: pd.DataFrame, years, strata: list) -> dict:
+    """{level: {(region, season): the threshold of every step of the level's ladder}}."""
     shares = sorted({x for ladder in LADDERS.values() for x in ladder}, reverse=True)
     caps = streamed_cap_thresholds_multi(stratum_risks(window, events, years), {k: tuple(shares) for k in strata})
-    ladder_thr = {level: {k: np.array([caps[k][shares.index(x)] for x in LADDERS[level]]) for k in strata}
-                  for level in LEVELS}
+    return {level: {k: np.array([caps[k][shares.index(x)] for x in LADDERS[level]]) for k in strata} for level in LEVELS}
+
+
+def _step_levels(y: Year, ladder_thr: dict, card: dict, strata: list) -> dict:
+    """The step each evaluation cell-day reaches: per level of its ladder, and "card" (the ladder of the card's three
+    thresholds)."""
+    risk = y.risk
+    arrays = {}
+    for level in LEVELS:
+        out = np.zeros(risk.shape, dtype=np.int8)
+        for (r, s) in strata:
+            rows, cols = y.stratum_mask(r, s)
+            out[np.ix_(rows, cols)] = ladder_levels(risk[np.ix_(rows, cols)], ladder_thr[level][(r, s)])
+        arrays[level] = out
+    card_levels = np.zeros(risk.shape, dtype=np.int8)
+    for r in REGIONS:
+        card_levels[y.region == r] = lv.level_from_risk(risk[y.region == r], card[r])
+    arrays["card"] = card_levels
+    return arrays
+
+
+def _count_steps(acc: dict, y: Year, arrays: dict, nbr: np.ndarray, strata: list) -> None:
+    """Add the year's alert cell-days, and those within tolerance of an alert, of every step to `acc`."""
+    scored = y.scored
+    for name, levels in arrays.items():
+        near = within_tolerance_max(levels, nbr, TOLERANCES["tolerant"].days)
+        for (r, s) in strata:
+            block = np.ix_(*y.stratum_mask(r, s))
+            lev, sc, nr = levels[block], scored[block], near[block]
+            a = acc[name][(r, s)]
+            a["cell_days"] += int(sc.sum())
+            for k in range(1, len(a["alerts"])):
+                a["alerts"][k] += int(((lev >= k) & sc).sum())
+                a["near"][k] += float(((nr >= k) & sc).sum())
+
+
+def _matched_levels(levels: np.ndarray, y: Year, tol: Tolerance) -> np.ndarray:
+    m = match(levels, y.cell_ids, y.days, y.events, tol)
+    if len(m.event_level) != len(y.events):
+        raise ValueError(f"{y.year}: {len(m.event_level)} matched events against {len(y.events)}")
+    return m.event_level
+
+
+def _event_rows(y: Year) -> np.ndarray:
+    return pd.Index(y.cell_ids).get_indexer(y.events["cell_id"].to_numpy(dtype=np.int64))
+
+
+def _tagged_events(y: Year, rows: np.ndarray) -> pd.DataFrame:
+    """The year's events with the region of their cell (`rows`) and the season of their date."""
+    e = y.events.copy()
+    e["region"] = y.region[rows]
+    e["season"] = [FL.season_of_month(d.month) for d in pd.to_datetime(e["date"])]
+    return e
+
+
+def _tradeoff_counts(window: str, say, years, events: pd.DataFrame, card: dict, ladder_thr: dict, strata: list
+                     ) -> tuple[dict, dict, pd.DataFrame]:
+    """(cell-day counts, matched levels per tolerance, events) of every step over the years."""
     nbr = None
     acc = {name: {k: {"alerts": np.zeros(len(LADDERS[1]) + 1, dtype=np.int64), "near": np.zeros(len(LADDERS[1]) + 1),
                       "cell_days": 0} for k in strata} for name in list(LEVELS) + ["card"]}
@@ -363,81 +398,72 @@ def tradeoff(window: str, say=print, years=burden.DEV_YEARS) -> dict:
         say(f"{window} {y.year}: {len(y.events)} events")
         if nbr is None:
             nbr = neighbour_index(y.cell_ids, TOLERANCES["tolerant"].km)
-        risk, scored = y.risk, y.scored
-        # step counts per ladder; the card is the ladder of its three thresholds
-        arrays = {}
-        for level in LEVELS:
-            out = np.zeros(risk.shape, dtype=np.int8)
-            for (r, s) in strata:
-                rows, cols = y.stratum_mask(r, s)
-                out[np.ix_(rows, cols)] = ladder_levels(risk[np.ix_(rows, cols)], ladder_thr[level][(r, s)])
-            arrays[level] = out
-        card_levels = np.zeros(risk.shape, dtype=np.int8)
-        for r in REGIONS:
-            card_levels[y.region == r] = lv.level_from_risk(risk[y.region == r], card[r])
-        arrays["card"] = card_levels
-        del risk
+        arrays = _step_levels(y, ladder_thr, card, strata)
+        _count_steps(acc, y, arrays, nbr, strata)
         for name, levels in arrays.items():
-            near = within_tolerance_max(levels, nbr, TOLERANCES["tolerant"].days)
-            for (r, s) in strata:
-                block = np.ix_(*y.stratum_mask(r, s))
-                lev, sc, nr = levels[block], scored[block], near[block]
-                a = acc[name][(r, s)]
-                a["cell_days"] += int(sc.sum())
-                for k in range(1, len(a["alerts"])):
-                    a["alerts"][k] += int(((lev >= k) & sc).sum())
-                    a["near"][k] += float(((nr >= k) & sc).sum())
-            del near
             for t, tol in TOLERANCES.items():
-                m = match(levels, y.cell_ids, y.days, y.events, tol)
-                if len(m.event_level) != len(y.events):
-                    raise ValueError(f"{y.year}: {len(m.event_level)} matched events against {len(y.events)}")
-                hits[name][t].append(m.event_level)
-        e = y.events.copy()
-        idx = pd.Index(y.cell_ids).get_indexer(e["cell_id"].to_numpy(dtype=np.int64))
-        e["region"] = y.region[idx]
-        e["season"] = [FL.season_of_month(d.month) for d in pd.to_datetime(e["date"])]
-        ev_all.append(e)
-        del arrays, card_levels
-    ev = pd.concat(ev_all, ignore_index=True)
+                hits[name][t].append(_matched_levels(levels, y, tol))
+        ev_all.append(_tagged_events(y, _event_rows(y)))
+        del arrays
+    return acc, hits, pd.concat(ev_all, ignore_index=True)
+
+
+def _step_rows(name, a: dict, per_tol: dict, clusters: np.ndarray, thresholds: np.ndarray) -> list[dict]:
+    """One row per step of the ladder `name` (a level, or "card") in one region and season."""
+    steps = range(1, len(LADDERS[1]) + 1) if name != "card" else LEVELS
+    rows = []
+    for k in steps:
+        row = {"step": int(k), "alert_cell_days": int(a["alerts"][k]),
+               "share": a["alerts"][k] / a["cell_days"] if a["cell_days"] else None,
+               "chance_floor_tolerant": a["near"][k] / a["cell_days"] if a["cell_days"] else None}
+        if name != "card":
+            row["cap"] = LADDERS[name][k - 1]
+        else:
+            row["level"] = LEVEL_NAMES[k]
+        row["threshold"] = float(thresholds[k - 1])
+        for t in TOLERANCES:
+            hit = per_tol[t] >= k
+            boot = cluster_bootstrap(hit, clusters)
+            row[t] = {"hits": int(hit.sum()), "detection": boot["share"][0], "ci": boot["ci"][0],
+                      "per_1000_alert_cell_days": 1000.0 * hit.sum() / a["alerts"][k] if a["alerts"][k] else None}
+        rows.append(row)
+    if name != "card":
+        for t in TOLERANCES:
+            ratios = cost_ratios([{"alerts": x["alert_cell_days"], "hits": x[t]["hits"]} for x in rows])
+            for x, ratio in zip(rows, ratios):
+                x[t]["cost_ratio"] = ratio
+    return rows
+
+
+def _tradeoff_stratum(key: tuple, ev: pd.DataFrame, labels: np.ndarray, acc: dict, hits: dict, ladder_thr: dict,
+                      card: dict) -> dict:
+    r, s = key
+    inside = ((ev["region"] == r) & (ev["season"] == s)).to_numpy()
+    entry = {"events": int(inside.sum()), "slides": int(len(np.unique(labels[inside]))) if inside.any() else 0,
+             "cell_days": int(acc["card"][key]["cell_days"])}
+    for name in list(LEVELS) + ["card"]:
+        per_tol = {t: np.concatenate(hits[name][t])[inside] for t in TOLERANCES}
+        thresholds = card[r].as_array() if name == "card" else ladder_thr[name][key]
+        entry["card" if name == "card" else LEVEL_NAMES[name]] = _step_rows(name, acc[name][key], per_tol, labels[inside],
+                                                                            thresholds)
+    return entry
+
+
+def tradeoff(window: str, say=print, years=burden.DEV_YEARS) -> dict:
+    """The point-level trade-off of `window` (module doc, step 1)."""
+    started = time.perf_counter()
+    events = development_events_all(years)
+    card = card_thresholds()
+    strata = [(r, s) for r in REGIONS for s in WINDOW_SEASONS[window]]
+    say("thresholds of the ladders (two passes over the panels)")
+    ladder_thr = _ladder_thresholds(window, events, years, strata)
+    acc, hits, ev = _tradeoff_counts(window, say, years, events, card, ladder_thr, strata)
     labels = slide_labels(ev[["cell_id", "date"]])
     result = {"window": window, "years": list(years), "events": int(len(ev)), "slides": int(len(np.unique(labels))),
               "card_thresholds": {r: card[r].to_dict() for r in REGIONS}, "ladders": {LEVEL_NAMES[k]: v for k, v in LADDERS.items()},
               "strata": {}}
     for (r, s) in strata:
-        inside = ((ev["region"] == r) & (ev["season"] == s)).to_numpy()
-        entry = {"events": int(inside.sum()), "slides": int(len(np.unique(labels[inside]))) if inside.any() else 0,
-                 "cell_days": int(acc["card"][(r, s)]["cell_days"])}
-        for name in list(LEVELS) + ["card"]:
-            a = acc[name][(r, s)]
-            steps = range(1, len(LADDERS[1]) + 1) if name != "card" else LEVELS
-            per_tol = {t: np.concatenate(hits[name][t])[inside] for t in TOLERANCES}
-            rows = []
-            for k in steps:
-                row = {"step": int(k), "alert_cell_days": int(a["alerts"][k]),
-                       "share": a["alerts"][k] / a["cell_days"] if a["cell_days"] else None,
-                       "chance_floor_tolerant": a["near"][k] / a["cell_days"] if a["cell_days"] else None}
-                if name != "card":
-                    row["cap"] = LADDERS[name][k - 1]
-                    row["threshold"] = float(ladder_thr[name][(r, s)][k - 1])
-                else:
-                    row["level"] = LEVEL_NAMES[k]
-                    row["threshold"] = float(card[r].as_array()[k - 1])
-                for t in TOLERANCES:
-                    hit = per_tol[t] >= k
-                    boot = cluster_bootstrap(hit, labels[inside])
-                    row[t] = {"hits": int(hit.sum()), "detection": boot["share"][0], "ci": boot["ci"][0],
-                              "per_1000_alert_cell_days": 1000.0 * hit.sum() / a["alerts"][k] if a["alerts"][k] else None}
-                rows.append(row)
-            if name != "card":
-                for t in TOLERANCES:
-                    ratios = cost_ratios([{"alerts": x["alert_cell_days"], "hits": x[t]["hits"]} for x in rows])
-                    for x, ratio in zip(rows, ratios):
-                        x[t]["cost_ratio"] = ratio
-                entry[LEVEL_NAMES[name]] = rows
-            else:
-                entry["card"] = rows
-        result["strata"][f"{r}|{s}"] = entry
+        result["strata"][f"{r}|{s}"] = _tradeoff_stratum((r, s), ev, labels, acc, hits, ladder_thr, card)
     result["seconds"] = time.perf_counter() - started
     path = results_dir() / f"tradeoff_{window}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -518,6 +544,139 @@ def district_index(cell_ids: np.ndarray, region: np.ndarray) -> tuple[np.ndarray
     return index, info
 
 
+def _count_districts(dist_days: dict, dist_hits: dict, published: np.ndarray, scored: np.ndarray, index: np.ndarray,
+                     n_districts: int, y: Year, ev_rows: np.ndarray, ev_cols: np.ndarray) -> None:
+    """Per district rule add one option's district-days of a year to `dist_days`, and the level of each event's district
+    on its day (and within a day) to `dist_hits`."""
+    for rule_name, rule in DISTRICT_RULES.items():
+        dl = DI.district_levels(published, scored, index, n_districts, rule)
+        for s_i in range(len(FL.SEASON_NAMES)):
+            cols = y.season == s_i
+            if cols.any():
+                for level in LEVELS:
+                    dist_days[rule_name][:, s_i, level] += (dl[:, cols] >= level).sum(axis=1)
+        d_ev = index[ev_rows]
+        same = np.where(d_ev >= 0, dl[np.maximum(d_ev, 0), ev_cols], 0)
+        near = same.copy()
+        for shift in (-1, 1):
+            cols = np.clip(ev_cols + shift, 0, dl.shape[1] - 1)
+            near = np.maximum(near, np.where(d_ev >= 0, dl[np.maximum(d_ev, 0), cols], 0))
+        dist_hits[rule_name]["same_day"].append(same)
+        dist_hits[rule_name]["within_1_day"].append(near)
+
+
+def _count_option(counts: dict, y: Year, levels: tuple, scored: np.ndarray, strata: list, ev_rows: np.ndarray,
+                  ev_cols: np.ndarray) -> None:
+    """Add one option's (point, raw, published) levels of a year to its cell-day counts and event matches."""
+    point, raw, published = levels
+    for (r, s) in strata:
+        block = np.ix_(*y.stratum_mask(r, s))
+        sc = scored[block]
+        c = counts["cell"][(r, s)]
+        c["cell_days"] += int(sc.sum())
+        for level in LEVELS:
+            c["point"][level] += int(((point[block] >= level) & sc).sum())
+            c["raw"][level] += int(((raw[block] >= level) & sc).sum())
+            c["published"][level] += int(((published[block] >= level) & sc).sum())
+    for t, tol in TOLERANCES.items():
+        counts["hits"][t].append(_matched_levels(published, y, tol))
+    counts["point_hits"].append(point[ev_rows, ev_cols])
+
+
+def _scheme_counts(window: str, say, years, events: pd.DataFrame, thresholds: dict, card: dict, config, rules,
+                   strata: list) -> tuple[dict, pd.DataFrame, np.ndarray, pd.DataFrame]:
+    """(counts per option, districts, evaluation days per season, events) over the years."""
+    nl = len(LEVELS) + 1
+    counts = {n: {"cell": {k: {"cell_days": 0, "point": np.zeros(nl, np.int64), "raw": np.zeros(nl, np.int64),
+                               "published": np.zeros(nl, np.int64)} for k in strata},
+                  "hits": {t: [] for t in TOLERANCES}, "point_hits": [],
+                  "dist_hits": {rule: {"same_day": [], "within_1_day": []} for rule in DISTRICT_RULES}} for n in OPTIONS}
+    index = info = None
+    season_days = np.zeros(len(FL.SEASON_NAMES), np.int64)
+    ev_all = []
+    for y in years_of(window, events, years):
+        say(f"{window} {y.year}: {len(y.events)} events")
+        if index is None:
+            index, info = district_index(y.cell_ids, y.region)
+            for n in OPTIONS:
+                counts[n]["dist_days"] = {rule: np.zeros((len(info), len(FL.SEASON_NAMES), nl), np.int64)
+                                          for rule in DISTRICT_RULES}
+        scored = y.scored
+        for s_i in range(len(FL.SEASON_NAMES)):
+            season_days[s_i] += int((y.season == s_i).sum())
+        ev_rows = _event_rows(y)
+        ev_cols = pd.Index(pd.to_datetime(y.days)).get_indexer(pd.to_datetime(y.events["date"]))
+        for name in OPTIONS:
+            levels = chain_levels(y, thresholds[name], card, config, rules)
+            _count_option(counts[name], y, levels, scored, strata, ev_rows, ev_cols)
+            _count_districts(counts[name]["dist_days"], counts[name]["dist_hits"], levels[2], scored, index, len(info), y,
+                             ev_rows, ev_cols)
+            del levels
+        e = _tagged_events(y, ev_rows)
+        e["in_district"] = index[ev_rows] >= 0
+        ev_all.append(e)
+    return counts, info, season_days, pd.concat(ev_all, ignore_index=True)
+
+
+def _district_entry(days: np.ndarray, n_districts, season_days, hit_same: np.ndarray, hit_near: np.ndarray,
+                    clusters: np.ndarray) -> dict:
+    """One rule's burden and event coverage in one region and season, at one level."""
+    per_week = days / season_days * 7.0
+    return {"district_days": int(days.sum()), "districts": int(n_districts),
+            "share_of_district_days": float(days.sum() / (n_districts * season_days)),
+            "events_in_alerted_district": int(hit_same.sum()),
+            "events_in_alerted_district_within_1_day": int(hit_near.sum()),
+            "detection_same_day": cluster_bootstrap(hit_same, clusters)["share"][0],
+            "detection_same_day_ci": cluster_bootstrap(hit_same, clusters)["ci"][0],
+            "district_days_per_event": float(days.sum() / hit_same.sum()) if hit_same.sum() else None,
+            "days_per_week": {"mean": float(per_week.mean()), "median": float(np.median(per_week)),
+                              "p90": float(np.quantile(per_week, 0.9)), "max": float(per_week.max())}}
+
+
+def _scheme_level(level: int, c: dict, point_hit: np.ndarray, per_tol: dict, inside: np.ndarray,
+                  clusters: np.ndarray) -> dict:
+    """The point, raw and published burden and the detection of one level in one region and season."""
+    row = {"point_share": c["point"][level] / c["cell_days"], "raw_share": c["raw"][level] / c["cell_days"],
+           "published_share": c["published"][level] / c["cell_days"],
+           "published_cell_days": int(c["published"][level]),
+           "point_cell_exact_hits": int((point_hit >= level).sum())}
+    row["hold_inflation"] = row["published_share"] / row["point_share"] if row["point_share"] else None
+    for t in TOLERANCES:
+        hit = per_tol[t][inside] >= level
+        boot = cluster_bootstrap(hit, clusters)
+        row[t] = {"hits": int(hit.sum()), "detection": boot["share"][0], "ci": boot["ci"][0],
+                  "cell_days_per_event": c["published"][level] / hit.sum() if hit.sum() else None}
+    return row
+
+
+def _scheme_results(counts: dict, ev: pd.DataFrame, labels: np.ndarray, info: pd.DataFrame, season_days: np.ndarray,
+                    strata: list) -> dict:
+    """The measured rows of one option per "region|season" and level."""
+    per_tol = {t: np.concatenate(counts["hits"][t]) for t in TOLERANCES}
+    point_all = np.concatenate(counts["point_hits"])
+    out = {}
+    for (r, s) in strata:
+        inside = ((ev["region"] == r) & (ev["season"] == s)).to_numpy()
+        c = counts["cell"][(r, s)]
+        entry = {"events": int(inside.sum()), "cell_days": c["cell_days"]}
+        region_rows = (info["region"] == r).to_numpy()
+        s_i = FL.SEASON_NAMES.index(s)
+        for level in LEVELS:
+            row = _scheme_level(level, c, point_all[inside], per_tol, inside, labels[inside])
+            districts = {}
+            for rule_name in DISTRICT_RULES:
+                days = counts["dist_days"][rule_name][region_rows, s_i, level]
+                found = counts["dist_hits"][rule_name]
+                districts[rule_name] = _district_entry(days, region_rows.sum(), season_days[s_i],
+                                                       np.concatenate(found["same_day"])[inside] >= level,
+                                                       np.concatenate(found["within_1_day"])[inside] >= level,
+                                                       labels[inside])
+            row["districts"] = districts
+            entry[LEVEL_NAMES[level]] = row
+        out[f"{r}|{s}"] = entry
+    return out
+
+
 def schemes(window: str, say=print, years=burden.DEV_YEARS) -> dict:
     """Tasks 2 and 3 on `window` (module doc, step 2); writes schemes_<window>.json and the option documents."""
     started = time.perf_counter()
@@ -526,72 +685,11 @@ def schemes(window: str, say=print, years=burden.DEV_YEARS) -> dict:
     rules = pr.load_rules(live_run.project_path(cfg["post_rules"]))
     events = development_events_all(years)
     card = card_thresholds()
-    seasons = WINDOW_SEASONS[window]
-    strata = [(r, s) for r in REGIONS for s in seasons]
+    strata = [(r, s) for r in REGIONS for s in WINDOW_SEASONS[window]]
     say("option thresholds (two passes over the panels)")
     thresholds = option_thresholds(window, events, card, years)
     names = list(OPTIONS)
-    nl = len(LEVELS) + 1
-    cell = {n: {k: {"cell_days": 0, "point": np.zeros(nl, np.int64), "raw": np.zeros(nl, np.int64),
-                    "published": np.zeros(nl, np.int64)} for k in strata} for n in names}
-    hits = {n: {t: [] for t in TOLERANCES} for n in names}
-    point_hits = {n: [] for n in names}
-    dist_hits = {n: {rule: {"same_day": [], "within_1_day": []} for rule in DISTRICT_RULES} for n in names}
-    index = info = None
-    dist_days = None
-    season_days = np.zeros(len(FL.SEASON_NAMES), np.int64)
-    ev_all = []
-    for y in years_of(window, events, years):
-        say(f"{window} {y.year}: {len(y.events)} events")
-        if index is None:
-            index, info = district_index(y.cell_ids, y.region)
-            dist_days = {n: {rule: np.zeros((len(info), len(FL.SEASON_NAMES), nl), np.int64) for rule in DISTRICT_RULES}
-                         for n in names}
-        scored = y.scored
-        for s_i in range(len(FL.SEASON_NAMES)):
-            season_days[s_i] += int((y.season == s_i).sum())
-        ev_rows = pd.Index(y.cell_ids).get_indexer(y.events["cell_id"].to_numpy(dtype=np.int64))
-        ev_cols = pd.Index(pd.to_datetime(y.days)).get_indexer(pd.to_datetime(y.events["date"]))
-        for name in names:
-            point, raw, published = chain_levels(y, thresholds[name], card, config, rules)
-            for (r, s) in strata:
-                block = np.ix_(*y.stratum_mask(r, s))
-                sc = scored[block]
-                c = cell[name][(r, s)]
-                c["cell_days"] += int(sc.sum())
-                for level in LEVELS:
-                    c["point"][level] += int(((point[block] >= level) & sc).sum())
-                    c["raw"][level] += int(((raw[block] >= level) & sc).sum())
-                    c["published"][level] += int(((published[block] >= level) & sc).sum())
-            for t, tol in TOLERANCES.items():
-                m = match(published, y.cell_ids, y.days, y.events, tol)
-                if len(m.event_level) != len(y.events):
-                    raise ValueError(f"{y.year}: {len(m.event_level)} matched events against {len(y.events)}")
-                hits[name][t].append(m.event_level)
-            point_hits[name].append(point[ev_rows, ev_cols])
-            for rule_name, rule in DISTRICT_RULES.items():
-                dl = DI.district_levels(published, scored, index, len(info), rule)
-                for s_i in range(len(FL.SEASON_NAMES)):
-                    cols = y.season == s_i
-                    if cols.any():
-                        for level in LEVELS:
-                            dist_days[name][rule_name][:, s_i, level] += (dl[:, cols] >= level).sum(axis=1)
-                d_ev = index[ev_rows]
-                same = np.where(d_ev >= 0, dl[np.maximum(d_ev, 0), ev_cols], 0)
-                near = same.copy()
-                for shift in (-1, 1):
-                    cols = np.clip(ev_cols + shift, 0, dl.shape[1] - 1)
-                    near = np.maximum(near, np.where(d_ev >= 0, dl[np.maximum(d_ev, 0), cols], 0))
-                dist_hits[name][rule_name]["same_day"].append(same)
-                dist_hits[name][rule_name]["within_1_day"].append(near)
-                del dl
-            del point, raw, published
-        e = y.events.copy()
-        e["region"] = y.region[ev_rows]
-        e["season"] = [FL.season_of_month(d.month) for d in pd.to_datetime(e["date"])]
-        e["in_district"] = index[ev_rows] >= 0
-        ev_all.append(e)
-    ev = pd.concat(ev_all, ignore_index=True)
+    counts, info, season_days, ev = _scheme_counts(window, say, years, events, thresholds, card, config, rules, strata)
     labels = slide_labels(ev[["cell_id", "date"]])
     result = {"window": window, "years": list(years), "events": int(len(ev)),
               "events_without_district": int((~ev["in_district"]).sum()),
@@ -604,46 +702,7 @@ def schemes(window: str, say=print, years=burden.DEV_YEARS) -> dict:
               "season_days": {FL.SEASON_NAMES[i]: int(season_days[i]) for i in range(len(FL.SEASON_NAMES)) if season_days[i]},
               "results": {}}
     for name in names:
-        per_tol = {t: np.concatenate(hits[name][t]) for t in TOLERANCES}
-        point_all = np.concatenate(point_hits[name])
-        out = {}
-        for (r, s) in strata:
-            inside = ((ev["region"] == r) & (ev["season"] == s)).to_numpy()
-            c = cell[name][(r, s)]
-            entry = {"events": int(inside.sum()), "cell_days": c["cell_days"]}
-            region_rows = (info["region"] == r).to_numpy()
-            s_i = FL.SEASON_NAMES.index(s)
-            for level in LEVELS:
-                row = {"point_share": c["point"][level] / c["cell_days"], "raw_share": c["raw"][level] / c["cell_days"],
-                       "published_share": c["published"][level] / c["cell_days"],
-                       "published_cell_days": int(c["published"][level]),
-                       "point_cell_exact_hits": int((point_all[inside] >= level).sum())}
-                row["hold_inflation"] = row["published_share"] / row["point_share"] if row["point_share"] else None
-                for t in TOLERANCES:
-                    hit = per_tol[t][inside] >= level
-                    boot = cluster_bootstrap(hit, labels[inside])
-                    row[t] = {"hits": int(hit.sum()), "detection": boot["share"][0], "ci": boot["ci"][0],
-                              "cell_days_per_event": c["published"][level] / hit.sum() if hit.sum() else None}
-                districts = {}
-                for rule_name in DISTRICT_RULES:
-                    days = dist_days[name][rule_name][region_rows, s_i, level]
-                    hit_same = np.concatenate(dist_hits[name][rule_name]["same_day"])[inside] >= level
-                    hit_near = np.concatenate(dist_hits[name][rule_name]["within_1_day"])[inside] >= level
-                    per_week = days / season_days[s_i] * 7.0
-                    districts[rule_name] = {
-                        "district_days": int(days.sum()), "districts": int(region_rows.sum()),
-                        "share_of_district_days": float(days.sum() / (region_rows.sum() * season_days[s_i])),
-                        "events_in_alerted_district": int(hit_same.sum()),
-                        "events_in_alerted_district_within_1_day": int(hit_near.sum()),
-                        "detection_same_day": cluster_bootstrap(hit_same, labels[inside])["share"][0],
-                        "detection_same_day_ci": cluster_bootstrap(hit_same, labels[inside])["ci"][0],
-                        "district_days_per_event": float(days.sum() / hit_same.sum()) if hit_same.sum() else None,
-                        "days_per_week": {"mean": float(per_week.mean()), "median": float(np.median(per_week)),
-                                          "p90": float(np.quantile(per_week, 0.9)), "max": float(per_week.max())}}
-                row["districts"] = districts
-                entry[LEVEL_NAMES[level]] = row
-            out[f"{r}|{s}"] = entry
-        result["results"][name] = out
+        result["results"][name] = _scheme_results(counts[name], ev, labels, info, season_days, strata)
     result["seconds"] = time.perf_counter() - started
     directory = results_dir()
     directory.mkdir(parents=True, exist_ok=True)
@@ -1043,10 +1102,8 @@ def heldout_section(name: str, look: dict) -> list[str]:
     return out
 
 
-def markdown_report(result: dict) -> str:
+def _intro_section(result: dict) -> list[str]:
     out = []
-    opts = result["options"]
-    a = opts["A_detection_first"]["measured"]
     out.append("# Operating point options: how much detection for how much less alerting (phase 8, development only)")
     out.append("")
     looked = bool(result.get("heldout_looks"))
@@ -1069,6 +1126,12 @@ def markdown_report(result: dict) -> str:
                    + " The development analysis below is unchanged by the look; the held-out look shows the burden and "
                      "the detection loss of B on new years.")
         out.append("")
+    return out
+
+
+def _glance_section(opts: dict) -> list[str]:
+    out = []
+    a = opts["A_detection_first"]["measured"]
     out.append("## The three options at a glance (published levels, the whole live chain)")
     out.append("")
     out.append("Share of cell-days at each level or above, and how many development events (landslide cell-days in the "
@@ -1089,6 +1152,11 @@ def markdown_report(result: dict) -> str:
                        f"{_p(w['tolerant']['detection'], 0)} | {_p(x['cell_exact']['detection'], 0)} / "
                        f"{_p(x['tolerant']['detection'], 0)} |")
     out.append("")
+    return out
+
+
+def _price_section(option_steps: dict) -> list[str]:
+    out = []
     out.append("## The price of each step, as a cost ratio")
     out.append("")
     out.append("Moving from one option to the next saves published alert cell-days and loses some development events. "
@@ -1098,15 +1166,18 @@ def markdown_report(result: dict) -> str:
     out.append("| step | region and season | level | alert cell-days saved | events lost (exact / tolerant) | "
                "cost ratio (exact / tolerant) |")
     out.append("|---|---|---|---|---|---|")
-    for step, strata in result["option_steps"].items():
+    for step, strata in option_steps.items():
         for key, rows in strata.items():
             for level_name, row in rows.items():
                 out.append(f"| {step} | {_stratum(key)} | {level_name} | {_n(row['saved_cell_days'])} "
                            f"({_p(row['saved_share'], 0)}) | {row['cell_exact']['lost']} / {row['tolerant']['lost']} | "
                            f"{_ratio(row['cell_exact']['cost_ratio'])} / {_ratio(row['tolerant']['cost_ratio'])} |")
     out.append("")
-    out += recommendation(result)
-    out.append("")
+    return out
+
+
+def _district_section(opts: dict) -> list[str]:
+    out = []
     out.append("## What a district officer would receive")
     out.append("")
     out.append("A district is at a level on a day under the district rule chosen for the option (section 4 of the "
@@ -1127,46 +1198,85 @@ def markdown_report(result: dict) -> str:
                 cells.append(f"{d['median']:.1f}, {d['p90']:.1f}")
             out.append(f"| {name} | {DISTRICT_RULES[rule].name} | {_stratum(key)} | " + " | ".join(cells) + " |")
     out.append("")
-    out.append("## The options in full")
-    for name, o in opts.items():
-        out.append("")
-        out.append(f"### {name}")
-        out.append("")
-        out.append(o["text"])
-        out.append("")
-        out.append(f"Thresholds (calibrated risk, Watch / Warning / Emergency) are in `{o['levels_file']}`, in the "
-                   "card format (`alert_levels`, `risk_by_region`) once per season.")
-        out.append("")
-        out.append("| region and season | level | threshold | point share | with uncertain_high | published share | "
-                   "hold inflation | caught cell-exact | caught tolerant | cell-days per event caught (tolerant) |")
-        out.append("|---|---|---|---|---|---|---|---|---|---|")
-        for key, e in o["measured"].items():
-            thr = o["thresholds"][key]
-            for L in LEVELS:
-                x = e[LEVEL_NAMES[L]]
-                infl = "" if x["hold_inflation"] is None else f"x{x['hold_inflation']:.2f}"
-                out.append(f"| {_stratum(key)} | {LEVEL_NAMES[L]} | {thr[L - 1]:.3g} | {_p(x['point_share'], 2)} | "
-                           f"{_p(x['raw_share'], 2)} | {_p(x['published_share'], 2)} | {infl} | "
-                           f"{_det(x['cell_exact'], e['events'])} | {_det(x['tolerant'], e['events'])} | "
-                           f"{_n(x['tolerant']['cell_days_per_event'])} |")
-        out.append("")
-        out.append("Districts (each candidate rule): district-days at the level or above, events inside a district at "
-                   "the level on the event day (and within 1 day), district-days per event:")
-        out.append("")
-        out.append("| region and season | level | rule | district-days | events in alerted district | within 1 day | "
-                   "district-days per event | cell-days per event (tolerant, beside) |")
-        out.append("|---|---|---|---|---|---|---|---|")
-        for key, e in o["measured"].items():
-            for L in LEVELS:
-                x = e[LEVEL_NAMES[L]]
-                for rule, d in x["districts"].items():
-                    out.append(f"| {_stratum(key)} | {LEVEL_NAMES[L]} | {DISTRICT_RULES[rule].name} | "
-                               f"{_n(d['district_days'])} | {d['events_in_alerted_district']} / {e['events']} | "
-                               f"{d['events_in_alerted_district_within_1_day']} | {_n(d['district_days_per_event'])} | "
-                               f"{_n(x['tolerant']['cell_days_per_event'])} |")
-        out.append("")
-        out.append(f"Chosen district rule: **{DISTRICT_RULES[o['district_rule']['chosen']].name}**.")
+    return out
+
+
+def _district_rule_table(o: dict) -> list[str]:
+    out = []
     out.append("")
+    out.append("Districts (each candidate rule): district-days at the level or above, events inside a district at "
+               "the level on the event day (and within 1 day), district-days per event:")
+    out.append("")
+    out.append("| region and season | level | rule | district-days | events in alerted district | within 1 day | "
+               "district-days per event | cell-days per event (tolerant, beside) |")
+    out.append("|---|---|---|---|---|---|---|---|")
+    for key, e in o["measured"].items():
+        for L in LEVELS:
+            x = e[LEVEL_NAMES[L]]
+            for rule, d in x["districts"].items():
+                out.append(f"| {_stratum(key)} | {LEVEL_NAMES[L]} | {DISTRICT_RULES[rule].name} | "
+                           f"{_n(d['district_days'])} | {d['events_in_alerted_district']} / {e['events']} | "
+                           f"{d['events_in_alerted_district_within_1_day']} | {_n(d['district_days_per_event'])} | "
+                           f"{_n(x['tolerant']['cell_days_per_event'])} |")
+    return out
+
+
+def _option_section(name: str, o: dict) -> list[str]:
+    out = []
+    out.append("")
+    out.append(f"### {name}")
+    out.append("")
+    out.append(o["text"])
+    out.append("")
+    out.append(f"Thresholds (calibrated risk, Watch / Warning / Emergency) are in `{o['levels_file']}`, in the "
+               "card format (`alert_levels`, `risk_by_region`) once per season.")
+    out.append("")
+    out.append("| region and season | level | threshold | point share | with uncertain_high | published share | "
+               "hold inflation | caught cell-exact | caught tolerant | cell-days per event caught (tolerant) |")
+    out.append("|---|---|---|---|---|---|---|---|---|---|")
+    for key, e in o["measured"].items():
+        thr = o["thresholds"][key]
+        for L in LEVELS:
+            x = e[LEVEL_NAMES[L]]
+            infl = "" if x["hold_inflation"] is None else f"x{x['hold_inflation']:.2f}"
+            out.append(f"| {_stratum(key)} | {LEVEL_NAMES[L]} | {thr[L - 1]:.3g} | {_p(x['point_share'], 2)} | "
+                       f"{_p(x['raw_share'], 2)} | {_p(x['published_share'], 2)} | {infl} | "
+                       f"{_det(x['cell_exact'], e['events'])} | {_det(x['tolerant'], e['events'])} | "
+                       f"{_n(x['tolerant']['cell_days_per_event'])} |")
+    out += _district_rule_table(o)
+    out.append("")
+    out.append(f"Chosen district rule: **{DISTRICT_RULES[o['district_rule']['chosen']].name}**.")
+    return out
+
+
+def _curve_table(key: str, e: dict) -> list[str]:
+    """One region and season of the trade-off curve."""
+    out = []
+    out.append("")
+    out.append(f"### {_stratum(key)}: {e['events']} events ({e['slides']} independent slides), "
+               f"{_n(e['cell_days'])} cell-days")
+    out.append("")
+    out.append("| level | cap | realised share | alert cell-days | caught cell-exact [95% CI] | caught tolerant "
+               "[95% CI] | chance floor | events per 1,000 alert cell-days (exact / tolerant) | cost ratio "
+               "(exact / tolerant) |")
+    out.append("|---|---|---|---|---|---|---|---|---|")
+    for x in e["card"]:
+        out.append(f"| {x['level']} today | card | {_p(x['share'], 2)} | {_n(x['alert_cell_days'])} | "
+                   f"{_det(x['cell_exact'], e['events'])} | {_det(x['tolerant'], e['events'])} | "
+                   f"{_p(x['chance_floor_tolerant'])} | {x['cell_exact']['per_1000_alert_cell_days'] or 0:.2f} / "
+                   f"{x['tolerant']['per_1000_alert_cell_days'] or 0:.2f} | |")
+    for level_name in ("Watch+", "Warning+", "Emergency"):
+        for x in e[level_name]:
+            out.append(f"| {level_name} | {_p(x['cap'])} | {_p(x['share'], 2)} | {_n(x['alert_cell_days'])} | "
+                       f"{_det(x['cell_exact'], e['events'])} | {_det(x['tolerant'], e['events'])} | "
+                       f"{_p(x['chance_floor_tolerant'])} | {x['cell_exact']['per_1000_alert_cell_days'] or 0:.2f}"
+                       f" / {x['tolerant']['per_1000_alert_cell_days'] or 0:.2f} | "
+                       f"{_ratio(x['cell_exact']['cost_ratio'])} / {_ratio(x['tolerant']['cost_ratio'])} |")
+    return out
+
+
+def _curve_section(tradeoffs: dict) -> list[str]:
+    out = []
     out.append("## The trade-off curve (point level, no rules, no hysteresis)")
     out.append("")
     out.append("Each row caps the level at a share of the cell-days of the region and season. Cost ratio: the alert "
@@ -1174,29 +1284,15 @@ def markdown_report(result: dict) -> str:
                "missed event is worth FEWER false-alarm cell-days than that ('any': the step loses no event). Chance "
                "floor: the share of all cell-days with an alert within 10 km and 1 day, i.e. the tolerant detection of an "
                "event placed at random.")
-    for w, t in result["tradeoff"].items():
+    for t in tradeoffs.values():
         for key, e in t["strata"].items():
-            out.append("")
-            out.append(f"### {_stratum(key)}: {e['events']} events ({e['slides']} independent slides), "
-                       f"{_n(e['cell_days'])} cell-days")
-            out.append("")
-            out.append("| level | cap | realised share | alert cell-days | caught cell-exact [95% CI] | caught tolerant "
-                       "[95% CI] | chance floor | events per 1,000 alert cell-days (exact / tolerant) | cost ratio "
-                       "(exact / tolerant) |")
-            out.append("|---|---|---|---|---|---|---|---|---|")
-            for x in e["card"]:
-                out.append(f"| {x['level']} today | card | {_p(x['share'], 2)} | {_n(x['alert_cell_days'])} | "
-                           f"{_det(x['cell_exact'], e['events'])} | {_det(x['tolerant'], e['events'])} | "
-                           f"{_p(x['chance_floor_tolerant'])} | {x['cell_exact']['per_1000_alert_cell_days'] or 0:.2f} / "
-                           f"{x['tolerant']['per_1000_alert_cell_days'] or 0:.2f} | |")
-            for level_name in ("Watch+", "Warning+", "Emergency"):
-                for x in e[level_name]:
-                    out.append(f"| {level_name} | {_p(x['cap'])} | {_p(x['share'], 2)} | {_n(x['alert_cell_days'])} | "
-                               f"{_det(x['cell_exact'], e['events'])} | {_det(x['tolerant'], e['events'])} | "
-                               f"{_p(x['chance_floor_tolerant'])} | {x['cell_exact']['per_1000_alert_cell_days'] or 0:.2f}"
-                               f" / {x['tolerant']['per_1000_alert_cell_days'] or 0:.2f} | "
-                               f"{_ratio(x['cell_exact']['cost_ratio'])} / {_ratio(x['tolerant']['cost_ratio'])} |")
+            out += _curve_table(key, e)
     out.append("")
+    return out
+
+
+def _heldout_plan_section(opts: dict) -> list[str]:
+    out = []
     out.append("## The one held-out look per option (pre-declared; the lead's, after the user chooses)")
     out.append("")
     for name, o in opts.items():
@@ -1209,6 +1305,23 @@ def markdown_report(result: dict) -> str:
                              for k, v in c["loss"].items())
         out.append(f"- **{name}**: `{o['heldout_command']}`. {c['rule']}. Development values it is held to: {held}.")
     out.append("")
+    return out
+
+
+def markdown_report(result: dict) -> str:
+    opts = result["options"]
+    out = _intro_section(result)
+    out += _glance_section(opts)
+    out += _price_section(result["option_steps"])
+    out += recommendation(result)
+    out.append("")
+    out += _district_section(opts)
+    out.append("## The options in full")
+    for name, o in opts.items():
+        out += _option_section(name, o)
+    out.append("")
+    out += _curve_section(result["tradeoff"])
+    out += _heldout_plan_section(opts)
     for name, look in result.get("heldout_looks", {}).items():
         out += heldout_section(name, look)
     out.append("## Caveats")

@@ -433,16 +433,11 @@ def heldout_command() -> str:
     return (f"python -m aetherguard.verify heldout --assembly data/processed/{HELDOUT_DIR} --stem phase8_heldout_v2")
 
 
-def markdown(result: dict) -> str:
-    h, gate = result["heldout"], result["gate"]
+def _gate_section(gate: dict) -> list[str]:
     deciding = gate["all_sources"]
-    row = lambda e, key: f"| {e[key]} | {e['records']:,} | {e['slides']:,} | {e['storm_clusters']:,} |"
-    table = lambda entries, key, title: [f"| {title} | records | slides | storm clusters |", "|---|---|---|---|",
-                                         *[row(e, key) for e in entries], ""]
     gate_rows = [f"| {name} | {v['note']} | {v['records']:,} | {v['slides']:,} | {v['storm_clusters']:,} | "
                  f"{v['storm_clusters_2deg']:,} | {v['verdict']} |" for name, v in gate.items()]
-    acc = h["accuracy_km_new_sources"]
-    lines = [
+    return [
         "# Ground-truth expansion W1b: held-out assembly v2 (phase 8)",
         "",
         f"**Gate (storm clusters, all sources, deciding): {deciding['storm_clusters']:,} storm clusters of "
@@ -477,6 +472,15 @@ def markdown(result: dict) -> str:
         "|---|---|---|---|---|---|---|",
         *gate_rows,
         "",
+    ]
+
+
+def _heldout_records_section(h: dict) -> list[str]:
+    row = lambda e, key: f"| {e[key]} | {e['records']:,} | {e['slides']:,} | {e['storm_clusters']:,} |"
+    table = lambda entries, key, title: [f"| {title} | records | slides | storm clusters |", "|---|---|---|---|",
+                                         *[row(e, key) for e in entries], ""]
+    acc = h["accuracy_km_new_sources"]
+    return [
         f"The W1 part alone (2018 catalog, W1 reported, test_sparse) on panel days: {h['v1_part_on_panel_days']['records']} "
         f"records, {h['v1_part_on_panel_days']['slides']} slides, {h['v1_part_on_panel_days']['storm_clusters']} storm clusters. "
         f"{h['outside_panel_days']} held-out records fall outside the panel days (January-May) and are counted, not scored.",
@@ -498,6 +502,13 @@ def markdown(result: dict) -> str:
         + (", ".join(f"{k} {v}" for k, v in h["dropped_by_pair"].items()) or "none") + "). "
         f"New records outside the scored cells: {h['rejected_outside_scored_cells']}.",
         "",
+    ]
+
+
+def _closing_section(result: dict) -> list[str]:
+    gate = result["gate"]
+    deciding = gate["all_sources"]
+    return [
         "## Development labels added (2007-2017)",
         "",
         f"{result['dev_added']['records']:,} records not repeating an existing development positive "
@@ -522,6 +533,10 @@ def markdown(result: dict) -> str:
         f"report): `{heldout_command()}`. It is a held-out look and follows the one-look-per-adopted-change rule.",
         "",
     ]
+
+
+def markdown(result: dict) -> str:
+    lines = _gate_section(result["gate"]) + _heldout_records_section(result["heldout"]) + _closing_section(result)
     return "\n".join(lines)
 
 

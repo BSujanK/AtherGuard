@@ -14,7 +14,7 @@ NaN rule (strict, as `irain`): a missing day file is NaN, never zero; a three-da
 NaN at that pixel or has no file. The rolling windows live inside each day file, so they never cross the IMD-day boundary.
 
 Train and serve share the code. The training features read complete Late days (48 half-hours); the live features come from
-the same `features_from_maps` fed with a day reduced over the half-hours a live run has (`truncated_from_halfhours`, the
+the same `features_from_maps` fed with a day reduced over the half-hours a live run has (the
 first 44, i.e. `imerg_hh.reduce_day` with `n_expected=44`): only the window end differs.
 
 Frozen tables (`build_iint_tables`): group `iint`, written next to the other IMERG groups with its own columns file, manifest
@@ -189,15 +189,6 @@ def features_from_maps(window: Sequence, pixels) -> np.ndarray:
     return np.column_stack([today[:, 0], today[:, 1], today[:, 2],
                             np.max([d[:, 1] for d in days], axis=0),          # NaN propagates through np.max
                             np.max([d[:, 2] for d in days], axis=0), today[:, 3]]).astype(np.float32)
-
-
-def truncated_from_halfhours(fields: np.ndarray, n_available: int = imerg_hh.LIVE_HALF_HOURS) -> dict[str, np.ndarray]:
-    """Day maps over the first `n_available` half-hours of the IMD day (a live run before the day has closed): the same
-    `imerg_hh.reduce_day` as the complete day, with the window ending earlier. `fields` may hold more half-hours than that."""
-    fields = np.asarray(fields)
-    if fields.shape[0] < n_available:
-        raise ValueError(f"{n_available} half-hours are needed, got {fields.shape[0]}")
-    return imerg_hh.reduce_day(fields[:n_available], n_available)
 
 
 def cell_features(day: date, cell_ids, root, run: str = RUN, lag_days: int = 0) -> pd.DataFrame:

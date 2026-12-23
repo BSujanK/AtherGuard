@@ -188,11 +188,6 @@ def place_countries(gazetteer: pd.DataFrame, classes: np.ndarray) -> np.ndarray:
 
 # --- the label rule ---------------------------------------------------------------------------------------------
 
-def place_score(population, distance_km):
-    """The quantity the label maximises: log10(population + 10) - distance_km / 15."""
-    return np.log10(np.asarray(population, dtype=np.float64) + POPULATION_OFFSET) - np.asarray(distance_km) / DISTANCE_SCALE_KM
-
-
 class _Pool:
     """The places of one country (or all) in a haversine ball tree, answering "best place by the rule" exactly."""
 

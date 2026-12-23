@@ -64,22 +64,11 @@ CERTAINTY_CODES = {None: 0, CERTAINTY_FIRM: 1, CERTAINTY_DEPENDS: 2}
 LEAD_BOUNDS = ("widened", "unwidened", "none")
 DEGRADED, HIGH, INSUFFICIENT = "Degraded", "High", "Insufficient"
 DEFAULT_CAP = (lv.NORMAL, lv.NORMAL, lv.WATCH, lv.WATCH)     # the level each level is capped at when the rain rule fails
-TEXTS = {CAUSE_ENSEMBLE: "most of the {n_members} ensemble models put this cell lower",
-         CODE_NO_RECENT_RAIN: "no recent rain: the IMERG rain of the last days is below the rain-trigger minimum, so the "
-                              "level is capped",
-         CODE_HELD_WHILE_BLIND: "held while the model inputs are missing: the level of the last scored day is kept for "
-                                "at most {blind_hold_days} day(s), then lowered one level per further missing day"}
 ENSEMBLE_COLUMNS = ("member_median_risk", "ensemble_agreement")
 
 
 def rain_column(window: int) -> str:
     return f"irain_acc_{window}"
-
-
-def reason_text(code: str, n_members: int = 20, blind_hold_days: int | None = 1) -> str | None:
-    """The plain-language text of a post-rule code or cause (None for any other code)."""
-    text = TEXTS.get(code)
-    return None if text is None else text.format(n_members=n_members, blind_hold_days=blind_hold_days)
 
 
 # --------------------------------------------------------------------------------------------------- rules

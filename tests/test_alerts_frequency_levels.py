@@ -30,21 +30,15 @@ def test_a_cap_of_every_cell_day_sets_no_threshold():
     assert F.cap_threshold(np.array([np.nan]), 0.1) == -np.inf
 
 
-def test_thresholds_keep_the_floor_and_rise_from_watch_to_emergency():
-    rng = np.random.default_rng(0)
-    samples = {("himalaya", "monsoon"): rng.uniform(0, 1, 10_000), ("himalaya", "rest"): rng.uniform(0, 0.1, 10_000)}
-    caps = {"monsoon": (0.2, 0.1, 0.01), "rest": (0.2, 0.1, 0.01)}
-    floor = {"himalaya": lv.Thresholds(0.5, 0.6, 0.7, source="card")}
-    out = F.frequency_thresholds(samples, caps, floor)
-    monsoon, rest = out[("himalaya", "monsoon")], out[("himalaya", "rest")]
-    assert monsoon[0] == 0.8 or abs(monsoon[0] - 0.8) < 0.01                  # 20% of U(0, 1) is above 0.8
-    assert monsoon[2] > 0.98 and list(monsoon) == sorted(monsoon)
-    assert rest == (0.5, 0.6, 0.7)                                             # the cap never lowers a threshold
-
-
 def test_caps_must_not_rise_from_watch_to_emergency():
     with pytest.raises(ValueError):
-        F.frequency_thresholds({("himalaya", "monsoon"): np.ones(3)}, {"monsoon": (0.1, 0.2, 0.01)}, None)
+        F.scheme_document("test", {("himalaya", "monsoon"): (1.0, 2.0, 3.0)}, {"monsoon": (1.0, 2.0, 3.0)},
+                          {"monsoon": (0.1, 0.2, 0.01)}, floor=None, provenance={})
+
+
+def season_card(document: dict, month: int) -> dict:
+    """The card-shaped block of the season of `month`."""
+    return {"alert_levels": document["seasons"][F.season_of_month(month)]["alert_levels"]}
 
 
 def _document():
@@ -58,7 +52,7 @@ def _document():
 
 def test_each_season_of_the_document_reads_as_a_card():
     doc = _document()
-    card = F.season_card(doc, 7)
+    card = season_card(doc, 7)
     got = lv.card_region_thresholds(card, ["himalaya", "western_ghats", "other"])
     assert got["himalaya"].as_array().tolist() == [1.0, 2.0, 3.0]
     assert got["western_ghats"].as_array().tolist() == [1.5, 2.5, 3.5]

@@ -181,11 +181,6 @@ def _half_hour_listing(run: str, day: date) -> dict[int, _Listing]:
     return dict(sorted(found.items()))
 
 
-def granules(run: str, day: date) -> list[str]:
-    """Hyrax OPeNDAP links of the half-hourly granules of the IMD day, in time order (CMR, never constructed)."""
-    return [listed.link for listed in _half_hour_listing(run, day).values()]
-
-
 def subset_url(link: str) -> str:
     """DAP4 subset of one half-hourly granule: the domain box of the daily store, with its coordinate variables."""
     return f"{link}.dap.nc4?{CONSTRAINT}"

@@ -7,15 +7,12 @@ threshold from the development risk distribution of that region and season:
 
 * `cap_threshold`: the lowest risk threshold at which at most the declared share of the (finite) development risks reach
   it. Ties at the cut are left out, so the share is never exceeded on the data it was set on.
-* `frequency_thresholds`: per (region, season) the three thresholds, never below a floor (the card's thresholds, so a cap
-  only ever removes alerts: in a season where a level already fires less often than its cap, nothing changes), and
-  non-decreasing from Watch to Emergency.
 
 The seasons are those of `phase8_season_validity`: the monsoon (June-September), the post-monsoon (October-December) and
 the rest of the year (January-May).
 
 `scheme_document` writes the scheme in the format the live run reads from a model card (`alert_levels.<level>.risk` and
-`risk_by_region`), once per season, so `season_card(document, month)` is a card that `levels.card_region_thresholds`
+`risk_by_region`), once per season, so each season's `alert_levels` block is a card that `levels.card_region_thresholds`
 reads, and `row_thresholds` gives the per-cell-day thresholds `levels.raw_level` and the hysteresis take. A document is
 always written to its own file, never into a frozen card.
 """
@@ -63,23 +60,6 @@ def _check_caps(caps: dict) -> None:
             raise ValueError(f"caps of {season} must be three shares in [0, 1], not rising from Watch to Emergency: {shares}")
 
 
-def frequency_thresholds(samples: dict[tuple[str, str], np.ndarray], caps: dict[str, tuple[float, float, float]],
-                         floor: dict[str, lv.Thresholds] | None) -> dict[tuple[str, str], tuple[float, float, float]]:
-    """(watch, warning, emergency) thresholds of every (region, season) of `samples` (its development risks).
-
-    `caps[season]` holds the largest shares of cell-days at Watch or above, Warning or above and Emergency. A threshold
-    is the `cap_threshold` of its share, raised to the region's `floor` where one is given, then made non-decreasing
-    across the levels."""
-    _check_caps(caps)
-    out = {}
-    for (region, season), risk in samples.items():
-        values = [cap_threshold(risk, share) for share in caps[season]]
-        if floor is not None and region in floor:
-            values = np.maximum(values, floor[region].as_array())
-        out[(region, season)] = tuple(float(v) for v in np.maximum.accumulate(np.asarray(values, dtype=np.float64)))
-    return out
-
-
 def scheme_document(name: str, thresholds: dict[tuple[str, str], tuple[float, float, float]],
                     pooled: dict[str, tuple[float, float, float]], caps: dict[str, tuple[float, float, float]],
                     floor: str | None, provenance: dict, shares: dict | None = None) -> dict:
@@ -103,11 +83,6 @@ def scheme_document(name: str, thresholds: dict[tuple[str, str], tuple[float, fl
         seasons[season] = {"months": list(months), "alert_levels": levels}
     return {"schema": SCHEMA, "name": name, "floor": floor, "seasons": seasons, "provenance": provenance,
             "status": "a candidate level scheme; the live run does not read it"}
-
-
-def season_card(document: dict, month: int) -> dict:
-    """The card-shaped block of the season of `month`: what `levels.card_region_thresholds` reads."""
-    return {"alert_levels": document["seasons"][season_of_month(month)]["alert_levels"]}
 
 
 def row_thresholds(document: dict, regions, months) -> np.ndarray:

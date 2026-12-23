@@ -64,7 +64,7 @@ def aligned_chirps(utc: np.ndarray) -> np.ndarray:
 
 def trailing_window_sums(daily: np.ndarray, window: int) -> np.ndarray:
     """(P, T) trailing `window`-day sums ending at each column; NaN while the window starts before the first column
-    and whenever any day in it is NaN (the rule of `ingest.align.trailing_sums` with max_missing = 0)."""
+    and whenever any day in it is NaN."""
     daily = np.asarray(daily, dtype=np.float64)
     missing = np.isnan(daily)
     zero = np.zeros((daily.shape[0], 1))
