@@ -145,6 +145,9 @@ powershell -File scripts/start_dashboard.ps1 -Stop                  # stop the A
 The API serves the built dashboard at `/` next to the JSON routes `/api/*`, `/risk`, `/risk/cell/{id}`, `/sensors`,
 `/alerts`, `/health` and `/docs`. It is read-only and bound to localhost. The Windows task **AetherGuard dashboard** runs
 `start_dashboard.ps1 -Serve` after logon; it rebuilds `dashboard/dist` when the sources are newer.
+So that no window opens, the task's program is `.venv\Scripts\pythonw.exe` with the arguments
+`"%LOCALAPPDATA%\AetherGuard\run_hidden.py" powershell.exe ... start_dashboard.ps1 -Serve` (a copy of
+`scripts/run_hidden.py`; the daily task's install script makes it).
 
 Dashboard development: `cd dashboard`, then `npm ci`, `npm run dev` (Vite on `http://localhost:5173`, proxying the API),
 `npm run test` (Vitest), `npm run lint`, `npm run build`, and `npm run smoke -- http://127.0.0.1:8790` (headless Chromium

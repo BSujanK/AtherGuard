@@ -8,6 +8,8 @@
   It starts after a missed time as soon as the laptop is available (StartWhenAvailable) and is restarted up to 3 times,
   30 minutes apart, when a run ends with a non-zero exit code (1 error; 3 = published, but the rain of the IMD day or a
   forecast is missing or the audit failed, so a later attempt may do better). The last attempt of a 11:00 start is 12:30.
+  The task opens no window: it starts this script through run_hidden.py, which the install copies to
+  %LOCALAPPDATA%\AetherGuard so that checking out another branch cannot take it away.
   The time is the laptop's local time; the live run itself works on the IST date, so the laptop clock must be on IST.
 
 .PARAMETER Remove   Unregister the task.
@@ -72,14 +74,17 @@ if ($Execute) {
     exit $result
 }
 
-$ActionArguments = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Self`" -Execute"
+$PythonW = Join-Path $Project '.venv\Scripts\pythonw.exe'
+$LauncherDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'AetherGuard'
+$Launcher = Join-Path $LauncherDir 'run_hidden.py'
+$ActionArguments = "`"$Launcher`" powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$Self`" -Execute"
 $RestartCount = 3
 $RestartMinutes = 30
 
 if ($DryRun) {
     Write-Output "Task name:        $TaskName"
     Write-Output "Trigger:          daily at $Time local time, again 30, 60 and 90 minutes later (idempotent retries); again every hour from 13:00 to 23:00 (a finished day is skipped at once) and 10 minutes after logon"
-    Write-Output "Action:           powershell.exe $ActionArguments"
+    Write-Output "Action:           `"$PythonW`" $ActionArguments"
     Write-Output "Runs:             `"$Python`" $RunArguments"
     Write-Output "Before it:        `"$Python`" $PullArguments (days before today; today too when the run fails)"
     Write-Output "After it:         -m aetherguard.verify accountability --out data\live, then -m aetherguard.live health --laptop --deadline 18:00"
@@ -104,7 +109,9 @@ if ($Remove) {
 if (-not (Test-Path $Python)) {
     throw "Project interpreter not found: $Python (create the virtual environment first)."
 }
-$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $ActionArguments -WorkingDirectory $Project
+New-Item -ItemType Directory -Force -Path $LauncherDir | Out-Null
+Copy-Item (Join-Path $PSScriptRoot 'run_hidden.py') $Launcher -Force
+$action = New-ScheduledTaskAction -Execute $PythonW -Argument $ActionArguments -WorkingDirectory $Project
 # Task Scheduler's RestartOnFailure fires only when the action fails to launch, not on a non-zero exit code, so the
 # retries are explicit extra triggers 30, 60 and 90 minutes after the start. The live run is idempotent: a completed
 # day is skipped, a day published with exit code 3 (rain of the IMD day not yet assembled) is recomputed.
