@@ -60,9 +60,19 @@ def test_a_storm_bets_on_the_places_of_its_first_day_only():
     assert ft.storm_bets(o, 3, laws)["value"].tolist() == ft.storm_bets(alone, 3, laws)["value"].tolist()
 
 
-def test_map_share_of_the_gain():
+def test_share_of_the_gain():
     o = {"p": {"calendar_map": np.array([0.9, 0.7]), "v4": np.array([0.9, 0.9])}}
-    assert ft.map_share(o, np.array([[1, 1], [2, 0]])) == pytest.approx([0.75, 1.0])
+    share = ft.gain_share(o, np.array([[2, 0], [0, 2]]), "calendar_map", 1.0)
+    assert [share[k] for k in ("mean", "low", "high")] == pytest.approx([0.75, 0.5, 1.0])
+
+
+def test_no_skill_supports_no_claim_even_when_the_model_equals_rain():
+    level = np.full(40, 0.5)
+    o = {"slides": pd.DataFrame(index=range(40)), "t": {"v4": level, "rain1": level}, "p": {"v4": level + 1e-9, "calendar_map": level + 1e-9},
+         "hits": {"Warning or above": np.full((2, 40), 0.3)}}
+    bets = pd.DataFrame({"year": 2019, "month": [7, 8], "value": 1.0})
+    found = ft.claims(o, cc.cluster_draws(np.arange(40), 200, 1), bets)
+    assert {c["verdict"] for name, c in found.items() if name != "F2"} == {"not supported"}
 
 
 def test_the_look_is_taken_once(tmp_path, monkeypatch):
@@ -70,10 +80,10 @@ def test_the_look_is_taken_once(tmp_path, monkeypatch):
     monkeypatch.setattr(ft, "REPORT", tmp_path / "report.json")
     monkeypatch.setattr(ft, "committed", lambda: "0" * 40)
     monkeypatch.setattr(ft, "frozen_files", lambda: {"a": "1"})
-    (tmp_path / "preflight.json").write_text(json.dumps({"files": {"a": "2"}}), encoding="utf-8")
+    (tmp_path / "preflight.json").write_text(json.dumps({"commit": "0" * 40, "files": {"a": "2"}}), encoding="utf-8")
     with pytest.raises(RuntimeError, match="changed since the preflight"):
         ft.look()
-    (tmp_path / "preflight.json").write_text(json.dumps({"files": {"a": "1"}}), encoding="utf-8")
+    (tmp_path / "preflight.json").write_text(json.dumps({"commit": "0" * 40, "files": {"a": "1"}}), encoding="utf-8")
     (tmp_path / "look_started.json").write_text("{}", encoding="utf-8")
     with pytest.raises(FileExistsError):
         ft.look()

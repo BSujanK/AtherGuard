@@ -57,6 +57,7 @@ N_BOOT, BOOT_SEED, POWER_SEED, FAKE_SEED = 10_000, 20261228, 20261229, 20261230
 POWER_DRAWS = 1000
 LEVEL = 0.9875                          # 95% shared by the four interval claims (Bonferroni)
 MAP_SHARE, SAME_AS_RAIN = 0.8, 0.05
+SCORE_TOLERANCE = 1e-6                  # v4 on the built inputs against its stored panel
 STORMS_2018, STORMS_LATER = 39, 33      # storm clusters of the licence-clean set (reports/phase8_ground_truth_expansion.md)
 FINAL_MODELS = ("calendar_map", "conditional")
 HELD_SETS = {"licence_clean": "licence-clean records (decides)", "with_nepal_register": "with Nepal's register, which has no licence (decides nothing)"}
@@ -65,6 +66,9 @@ QUESTIONS = {"F1": "The live model's score knows the day: T-AUC above 0.5",
              "F3": "On the day the live model equals one day of rain: T-AUC difference within 0.05",
              "F4": "Warning alerts hit more slides than the same alert days would at a random date of the month",
              "F5": "The running score of the Emergency alerts reaches 20"}
+KNOWN = {"F1": "yes, a repeat: 73.3 of 100 as the mean of 86 storm-cluster percentiles", "F2": "no", "F3": "no",
+         "F4": "in part: 61 of 87 slides hit at these levels; 74 against 65.3 by date at a larger alert volume",
+         "F5": "in part: 40 of 87 slides hit at Emergency"}
 
 
 def folder() -> Path:
@@ -309,10 +313,14 @@ def calendar_storms() -> dict[str, np.ndarray]:
 
 # --------------------------------------------------------------------------------------------- claims
 
-def map_share(o: dict, draws: np.ndarray) -> np.ndarray:
-    """The map's share of the live model's gain in P-AUC over 0.5, per draw."""
-    w = draws / draws.sum(axis=1, keepdims=True)
-    return (w @ o["p"]["calendar_map"] - 0.5) / (w @ o["p"]["v4"] - 0.5)
+def gain_share(o: dict, draws: np.ndarray, model: str, level: float) -> dict:
+    """The share of the live model's gain in P-AUC over 0.5 that `model` alone reaches."""
+    def share(d):
+        w = d / d.sum(axis=1, keepdims=True)
+        return (w @ o["p"][model] - 0.5) / (w @ o["p"]["v4"] - 0.5)
+    n, tail = len(o["p"]["v4"]), (1 - level) / 2
+    low, high = np.quantile(share(draws), [tail, 1 - tail])
+    return {"mean": float(share(np.ones((1, n)))[0]), "low": float(low), "high": float(high), "n": n}
 
 
 def verdict(low: float, high: float, floor: float, ceiling: float = np.inf) -> str:
@@ -324,18 +332,16 @@ def verdict(low: float, high: float, floor: float, ceiling: float = np.inf) -> s
 
 def claims(o: dict, draws: np.ndarray, bets: pd.DataFrame) -> dict:
     """The five claims of the spec with their verdicts, from one set of slides."""
-    tail = (1 - LEVEL) / 2
     day = cc.mean_interval(o["t"]["v4"], draws, LEVEL)
-    share = map_share(o, draws)
-    low, high = np.quantile(share, [tail, 1 - tail])
-    of_map = {"mean": float(map_share(o, np.ones((1, len(o["slides"]))))[0]), "low": float(low), "high": float(high), "n": len(o["slides"])}
+    of_map, overall = gain_share(o, draws, "calendar_map", LEVEL), cc.mean_interval(o["p"]["v4"], draws, LEVEL)
     rain = cc.mean_interval(o["t"]["v4"] - o["t"]["rain1"], draws, LEVEL)
     hit, chance = o["hits"]["Warning or above"]
     excess = cc.mean_interval(hit - chance, draws, LEVEL)
     path = evidence(bets)
-    return {"F1": {**day, "verdict": verdict(day["low"], day["high"], 0.5)},
-            "F2": {**of_map, "verdict": verdict(of_map["low"], of_map["high"], MAP_SHARE)},
-            "F3": {**rain, "verdict": verdict(rain["low"], rain["high"], -SAME_AS_RAIN, SAME_AS_RAIN)},
+    knows_the_day = verdict(day["low"], day["high"], 0.5)
+    return {"F1": {**day, "verdict": knows_the_day},
+            "F2": {**of_map, "verdict": verdict(of_map["low"], of_map["high"], MAP_SHARE) if overall["low"] > 0.5 else "not supported"},
+            "F3": {**rain, "verdict": verdict(rain["low"], rain["high"], -SAME_AS_RAIN, SAME_AS_RAIN) if knows_the_day == "supported" else "not supported"},
             "F4": {**excess, "hits": int(hit.sum()), "by_chance_date": float(chance.sum()), "verdict": verdict(excess["low"], excess["high"], 0.0)},
             "F5": {"final": float(path.iloc[-1]), "highest": float(path.max()), "months": len(path), "storms": len(bets),
                    "verdict": "supported" if path.max() >= cc.EVIDENCE_LIMIT else "not supported"}}
@@ -349,6 +355,7 @@ def described(o: dict, draws: np.ndarray, laws) -> dict:
     for m in o["p"]:
         entry = out["models"].setdefault(m, {})
         entry["s_auc"], entry["p_auc"] = cc.mean_interval(o["s"][m], draws), cc.mean_interval(o["p"][m], draws)
+    out["gain_share"] = {m: gain_share(o, draws, m, 0.95) for m in ("calendar_map", "rain1")}
     if "conditional" in o["t"]:
         for other in ("v4", "rain1"):
             out[f"conditional_minus_{other}"] = cc.mean_interval(o["t"]["conditional"] - o["t"][other], draws)
@@ -422,31 +429,33 @@ def build_inputs(name: str, slides: pd.DataFrame, columns: list[str], lag: int) 
     table.to_parquet(inputs_file(name), index=False)
     model = live_run.load_live_model(P.v4_cfg(live_run.load_run_config()))
     mine = model.raw_score(table)
-    gap = 0.0
+    gaps = []
     for year, g in table.groupby(table["date"].dt.year):
         with np.load(panel_path(year), allow_pickle=False) as z:
             days = pd.DatetimeIndex(z["days"])
             stored = z["raw"][pd.Index(z["cell_id"]).get_indexer(g["cell_id"]), days.get_indexer(g["date"])]
-        gap = max(gap, float(np.abs(stored - mine[g.index]).max()))
-    return gap
+        gaps.append(np.abs(stored - mine[g.index]).max())
+    return float(np.max(gaps))
 
 
 def frozen_files() -> dict[str, str]:
-    """What the look depends on, by checksum."""
-    root = Path(PROJECT_ROOT)
-    files = [root / SPEC, Path(__file__), Path(cc.__file__), CALENDAR_FILE, *(panel_path(y) for y in HELD_YEARS),
-             *(booster_file(m, s) for m in FINAL_MODELS for s in range(rd.SEEDS)),
-             *(inputs_file(n) for n in HELD_SETS)]
+    """The data the look depends on, by checksum; the code, the configuration and the spec are held by the commit."""
+    cfg = live_run.load_run_config()
+    files = [*(data_root().parent / cfg[k] for k in ("alert_config", "post_rules", "terrain_table", "region_table")),
+             *(panel_path(y) for y in HELD_YEARS), *(booster_file(m, s) for m in FINAL_MODELS for s in range(rd.SEEDS)),
+             *(inputs_file(n) for n in HELD_SETS), folder() / "development.json"]
     return {f.name: sha256_file(f) for f in files}
 
 
 def preflight(say=print) -> dict:
     columns, _ = study_folds()
-    lag, out = rd.v4_int.declared_lag(), {"at": f"{datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ}", "sets": {}}
+    lag, out = rd.v4_int.declared_lag(), {"commit": committed(), "at": f"{datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ}", "sets": {}}
     for name, slides in held_out_slides().items():
         gap = build_inputs(name, slides, columns, lag)
         out["sets"][name] = {"slides": len(slides), "storms": int(slides["storm"].nunique()), "score_difference": gap}
         say(f"{name}: {out['sets'][name]}")
+        if not gap <= SCORE_TOLERANCE:
+            raise ValueError(f"{name}: v4 on the built inputs differs from its panel by {gap}")
     out["files"] = frozen_files()
     dump_json(folder() / "preflight.json", out)
     return out
@@ -480,8 +489,8 @@ def committed() -> str:
 
 def look(say=print) -> dict:
     commit, checked = committed(), json.loads((folder() / "preflight.json").read_text(encoding="utf-8"))
-    if checked["files"] != frozen_files():
-        raise RuntimeError("a file changed since the preflight")
+    if checked["commit"] != commit or checked["files"] != frozen_files():
+        raise RuntimeError("the commit or a file changed since the preflight")
     if REPORT.exists():
         raise FileExistsError(f"{REPORT.name} exists: the look has been taken")
     with open(folder() / "look_started.json", "x", encoding="utf-8") as f:          # one look, even if it fails half way
@@ -491,6 +500,17 @@ def look(say=print) -> dict:
     dump_json(REPORT, result)
     REPORT.with_suffix(".md").write_text(markdown(result), encoding="utf-8", newline="\n")
     return result
+
+
+def rehearse(say=print) -> dict:
+    """The look and its report on made-up slides, written beside the other outputs of the test."""
+    slides, (columns, _) = made_up_slides(), study_folds()
+    say(f"largest difference between v4 on the built inputs and its panel: {build_inputs('made_up', slides, columns, rd.v4_int.declared_lag())}")
+    found = evaluate({"made_up": slides}, say)["made_up"]
+    report = {"taken": "as a REHEARSAL ON MADE-UP SLIDES", "commit": "none", "spec": SPEC, "sets": dict.fromkeys(HELD_SETS, found),
+              "development": json.loads((folder() / "development.json").read_text(encoding="utf-8"))}
+    (folder() / "rehearsal.md").write_text(markdown(report), encoding="utf-8", newline="\n")
+    return found
 
 
 # --------------------------------------------------------------------------------------------- report
@@ -511,19 +531,21 @@ def markdown(r: dict) -> str:
     dev = r["development"]
     lines = ["# The final test: June-December 2018-2025", "",
              f"Taken once, {r['taken']}, from commit `{r['commit'][:7]}`. The claims, pass marks and earlier uses of these slides were written first: `{r['spec']}`.", "",
-             ("The slides are not new: earlier model decisions used them (section 2 of the spec). New here are the questions. "
-              "A slide is a cell and day with a reported slide."), "",
+             ("The slides are not new: earlier model decisions and an earlier manuscript used them (section 2 of the spec), and the table says what "
+              "was known. A slide is a cell and day with a reported slide."), "",
              "## Claims", "",
              "F1 to F4 have 98.75% intervals (95% for the four together) over storm clusters. The licence-clean records decide.", "",
-             "| claim | " + " | ".join(HELD_SETS.values()) + " | 2007-2017, out of fold | chance of support, declared |", "|---" * 5 + "|"]
+             "| claim | " + " | ".join(HELD_SETS.values()) + " | 2007-2017, out of fold | chance of support, declared | known before |", "|---" * 6 + "|"]
     for name, question in QUESTIONS.items():
         cells = [f"{_claim(name, r['sets'][s]['claims'][name])}: **{r['sets'][s]['claims'][name]['verdict']}**" for s in HELD_SETS]
         power = dev["chance_of_passing"]["F5 on Emergency" if name == "F5" else name]
-        lines.append(f"| {name}. {question} | " + " | ".join(cells) + f" | {_claim(name, dev['claims'][name])} | {power:.0%} |")
+        lines.append(f"| {name}. {question} | " + " | ".join(cells) + f" | {_claim(name, dev['claims'][name])} | {power:.1%} | {KNOWN[name]} |")
     for title, d in [*((HELD_SETS[s], r["sets"][s]["described"]) for s in HELD_SETS), ("2007-2017, out of fold", dev["described"])]:
         lines += ["", f"## Described: {title}", "", f"{d['slides']} slides in {d['storms']} storm clusters. 95% intervals; no test.", "",
                   "| score | T-AUC | S-AUC | P-AUC |", "|---|---|---|---|"]
         lines += [f"| {m} | " + " | ".join(_interval(e[k]) if k in e else "" for k in ("t_auc", "s_auc", "p_auc")) + " |" for m, e in d["models"].items()]
+        lines += ["", "Share of v4's P-AUC gain over 0.5 reached alone (the shares overlap and do not add up): "
+                  + ", ".join(f"`{m}` {_interval(e)}" for m, e in d["gain_share"].items()) + "."]
         for other in ("v4", "rain1"):
             if f"conditional_minus_{other}" in d:
                 lines += ["", f"T-AUC of `conditional` minus `{other}`: {_interval(d[f'conditional_minus_{other}'], '+.3f')}."]
@@ -548,9 +570,7 @@ def main(argv: list[str] | None = None) -> int:
     elif command == "preflight":
         preflight()
     elif command == "rehearse":
-        slides, (columns, _) = made_up_slides(), study_folds()
-        print("largest difference between v4 on the built inputs and its panel:", build_inputs("made_up", slides, columns, rd.v4_int.declared_lag()))
-        print(json.dumps(evaluate({"made_up": slides}), indent=1, default=float))
+        print(json.dumps(rehearse()["claims"], indent=1, default=float))
     else:
         print(json.dumps({k: v["claims"] for k, v in look()["sets"].items()}, indent=1, default=float))
     return 0

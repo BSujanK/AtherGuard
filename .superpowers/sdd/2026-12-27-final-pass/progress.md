@@ -45,3 +45,6 @@ Final test on 2018-2025 (approved by the user on 28 December 2026; one look):
 
 - Spec `docs/superpowers/specs/2026-12-28-aetherguard-final-test.md`, code `src/aetherguard/hazard/final_test.py`. Steps, each `python -m aetherguard.hazard.final_test <step>`:
   development (done), fit (resumable), rehearse, independent review, preflight, look. Outputs in `data/processed/hazard/final_test/`.
+- Independent review of 9a7a5a9 (28 December): no error in the calculation; four corrections to the plan's text (F1 is a repeat, F4 and F5 partly known, list of earlier uses,
+  rain's share beside the map's) and guards (F3 needs F1, F2 needs v4 P-AUC above 0.5, input tolerance, commit and data checksums). Made before the look. Development and rehearsal rerun, unchanged.
+- Next: preflight, look. A failed start is handled as in section 5 of the spec.
