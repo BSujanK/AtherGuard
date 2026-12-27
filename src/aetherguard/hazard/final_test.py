@@ -66,7 +66,7 @@ QUESTIONS = {"F1": "The live model's score knows the day: T-AUC above 0.5",
              "F3": "On the day the live model equals one day of rain: T-AUC difference within 0.05",
              "F4": "Warning alerts hit more slides than the same alert days would at a random date of the month",
              "F5": "The running score of the Emergency alerts reaches 20"}
-KNOWN = {"F1": "yes, a repeat: 73.3 of 100 as the mean of 86 storm-cluster percentiles", "F2": "no", "F3": "no",
+KNOWN = {"F1": "yes, a repeat: 73.3 of 100 as the mean over 86 independent slides", "F2": "no", "F3": "no",
          "F4": "in part: 61 of 87 slides hit at these levels; 74 against 65.3 by date at a larger alert volume",
          "F5": "in part: 40 of 87 slides hit at Emergency"}
 

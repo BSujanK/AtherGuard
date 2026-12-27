@@ -245,3 +245,12 @@ The third form, C7 and C8 stand as reported. No live month has closed, so no liv
 
 The owner approved one look at June-December 2018-2025. Its claims, pass marks and earlier uses of those slides are in
 `2026-12-28-aetherguard-final-test.md`, written before the look; the result is `reports/phase14_final_test.md`. The years are spent for these questions.
+
+Notes added after the look, 28 December 2026:
+
+- The plan said 72 storm clusters. 71 were scored: one record of 2024, alone in its cluster, lies in a cell that is not scored.
+- After the plan was committed (`a52d826`) the loader of the slides was changed to read from the data directory (`c2a3688`), before any slide was scored. Its table is
+  identical to that of `heldout.load_event_table`.
+- The plan's list of earlier uses leaves out phase 6, which used 2018 more than once (`phase6_live_model_report`, `phase6_backtest`, `phase6_alert_burden`,
+  `phase6_accuracy_hardening`, `phase6_precision_rules`).
+- C3 (the day-trained model beats rain on the day, +0.008 on 2007-2017) was described, not tested. On these slides the difference is -0.022 [-0.043, -0.003] at 95%.

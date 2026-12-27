@@ -80,10 +80,13 @@ model decisions had used them, and the first claim repeats a known result ([plan
 | The score knows the day (T-AUC above 0.5) | 0.738 (0.647 to 0.815) | supported, a repeat |
 | Place and month alone reach at least 80% of the gain in ordinary AUC | 86% (77% to 96%) | not supported |
 | On the day the model equals one day of rain, within 0.05 | -0.026 (-0.060 to +0.006) | not supported |
-| Warnings hit more landslides than the same alert days at a random date | 65 against 49.2 of 91 | supported |
-| The running score of the Emergency alerts reaches 20 | highest 307, last 20.1 | supported |
+| Warnings hit more landslides than the same alert days at a random date | 65 against 49.2 of 91 | supported, partly known before |
+| The running score of the Emergency alerts reaches 20 | highest 307, last 20.1 | supported, partly known before |
 
-The model scored below plain one-day rain on the day, and the data do not settle whether the difference is real. The running score of all
+The model scored below plain one-day rain on the day, and the data do not settle whether the difference is real. The same inputs trained to
+tell the day, which beat rain by 0.008 (0.002 to 0.015) on 2007-2017, scored 0.022 below it here (-0.043 to -0.003; described, not a declared claim,
+95%). With Nepal's register the difference is -0.002 (-0.008 to +0.004). So the gain over rain did not carry over to these years. The rain, for the
+models too, is the archived Late record and not what had arrived by the hour of issue. The running score of all
 alerts at Warning or above, which was described and not tested, reached 4.6 and not 20. With Nepal's register added (1,421 cell-days, no licence, decides
 nothing) all five would have been supported.
 

@@ -56,3 +56,5 @@ Final test on 2018-2025 (approved by the user on 28 December 2026; one look):
   spent for these questions; no second form of a claim. Next: documents, memory.
 - Documents, memory and the paper draft updated. Full suite: 3,597 passed, two new tests failed under the newer pandas of CI (`dayofyear` renamed); renamed in `final_test.py` after the look,
   development and rehearsal rerun with identical files. The look itself ran from c2a3688 and is not repeated.
+- Second independent review (9a7a5a9..d87e41f): merge after fixes. Added: the day-trained model scored below rain on these slides, what was known before, archived rain, 2018 used more than once,
+  71 against 72 clusters, a test of the F2 guard. No result changed. The owner asked to update the repo (28 December); fast-forward of `main`, no squash.

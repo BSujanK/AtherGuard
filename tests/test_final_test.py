@@ -66,13 +66,13 @@ def test_share_of_the_gain():
     assert [share[k] for k in ("mean", "low", "high")] == pytest.approx([0.75, 0.5, 1.0])
 
 
-def test_no_skill_supports_no_claim_even_when_the_model_equals_rain():
+def test_without_skill_neither_equality_with_rain_nor_the_share_of_the_map_counts():
     level = np.full(40, 0.5)
-    o = {"slides": pd.DataFrame(index=range(40)), "t": {"v4": level, "rain1": level}, "p": {"v4": level + 1e-9, "calendar_map": level + 1e-9},
+    o = {"slides": pd.DataFrame(index=range(40)), "t": {"v4": level, "rain1": level}, "p": {"v4": level - 0.1, "calendar_map": level - 0.1},
          "hits": {"Warning or above": np.full((2, 40), 0.3)}}
     bets = pd.DataFrame({"year": 2019, "month": [7, 8], "value": 1.0})
     found = ft.claims(o, cc.cluster_draws(np.arange(40), 200, 1), bets)
-    assert {c["verdict"] for name, c in found.items() if name != "F2"} == {"not supported"}
+    assert found["F2"]["mean"] == pytest.approx(1.0) and {c["verdict"] for c in found.values()} == {"not supported"}
 
 
 def test_the_look_is_taken_once(tmp_path, monkeypatch):

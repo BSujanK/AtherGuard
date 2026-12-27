@@ -63,7 +63,7 @@ The questions, the scores and the pass marks were written before the results in
 [the alert-evidence design](superpowers/specs/2026-12-27-aetherguard-alert-evidence.md). Comparisons added later are marked as not
 declared in the reports. The failed claims are listed in the [model card](model-card.md#declared-claims-that-failed).
 
-The right-day study did not read the years 2018-2025. Earlier model decisions had each looked at them once. On 28 December 2026 they were used
+The right-day study did not read the years 2018-2025. Earlier model decisions had looked at them, at 2018 more than once. On 28 December 2026 they were used
 for one final test of the study's findings: [plan](superpowers/specs/2026-12-28-aetherguard-final-test.md),
 [report](../reports/phase14_final_test.md), program `aetherguard.hazard.final_test`. The program writes a file first and refuses to run
 a second time. `rehearse` runs the same calculation on made-up slides. The one command above does not repeat the final test.

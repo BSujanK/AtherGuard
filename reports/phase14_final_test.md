@@ -10,7 +10,7 @@ F1 to F4 have 98.75% intervals (95% for the four together) over storm clusters. 
 
 | claim | licence-clean records (decides) | with Nepal's register, which has no licence (decides nothing) | 2007-2017, out of fold | chance of support, declared | known before |
 |---|---|---|---|---|---|
-| F1. The live model's score knows the day: T-AUC above 0.5 | 0.738 [0.647, 0.815]: **supported** | 0.727 [0.703, 0.751]: **supported** | 0.737 [0.712, 0.761] | 100.0% | yes, a repeat: 73.3 of 100 as the mean of 86 storm-cluster percentiles |
+| F1. The live model's score knows the day: T-AUC above 0.5 | 0.738 [0.647, 0.815]: **supported** | 0.727 [0.703, 0.751]: **supported** | 0.737 [0.712, 0.761] | 100.0% | yes, a repeat: 73.3 of 100 as the mean over 86 independent slides |
 | F2. Place and month alone reach at least 80% of the live model's P-AUC gain | 0.860 [0.774, 0.956]: **not supported** | 0.982 [0.968, 0.996]: **supported** | 0.935 [0.914, 0.956] | 95.7% | no |
 | F3. On the day the live model equals one day of rain: T-AUC difference within 0.05 | -0.026 [-0.060, +0.006]: **not supported** | -0.009 [-0.019, +0.001]: **supported** | -0.001 [-0.012, +0.010] | 66.5% | no |
 | F4. Warning alerts hit more slides than the same alert days would at a random date of the month | +0.174 [+0.054, +0.292]; 65 of 91 hit, 49.2 at a random date: **supported** | +0.127 [+0.098, +0.159]; 1279 of 1421 hit, 1099.0 at a random date: **supported** | +0.146 [+0.118, +0.173]; 829 of 1015 hit, 681.1 at a random date | 97.6% | in part: 61 of 87 slides hit at these levels; 74 against 65.3 by date at a larger alert volume |
