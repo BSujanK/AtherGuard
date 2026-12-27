@@ -143,3 +143,15 @@ from relief and slope. Reports are thinned by the place's road density rank, odd
 place. Four scorers with a known order of day skill: the true hazard, rain1 with the place term, the place term alone, and the road
 map plus rain30. 200 histories of 1,000 reports each. C5 uses the real storms and the pooled alert, with each month's storms moved
 to a random date together.
+
+## 11. NASA LHASA v2 under the same scores, declared 2026-12-27 before any LHASA file of these days was fetched
+
+LHASA v2.0.0 (3 April 2015 onward) is scored on the events of April 2015 to December 2017 in the licence-clean set, on every day of a
+month that has an event. A cell takes its highest pixel probability, as in the published comparison. Two facts are stated beside every number:
+LHASA was trained on 2015-2018 records of the same global catalogue, so these are partly its training events; and its day D may hold
+rain that falls after our 08:30 IST cut. Both favour LHASA.
+
+- L1: LHASA's own place map (its mean at the cell over the fetched days of the other years) reaches at least 0.8 of LHASA's P-AUC gain over 0.5.
+- L2: T-AUC of LHASA minus T-AUC of `conditional`, and minus `rain1`, with 95% intervals; the sign of an interval off 0 is the finding.
+
+P-AUC uses the same sampled places and the same days for every scorer. LHASA one day earlier and one day later are described.
