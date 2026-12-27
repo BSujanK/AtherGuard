@@ -17,15 +17,15 @@ export interface CodeText {
 export const CONFIDENCE_CAUSES: Readonly<Record<string, CodeText>> = {
   no_valid_source: {
     label: 'No valid rain source',
-    detail: 'Neither the IMD grid nor the satellite estimate has a value for this cell today.',
+    detail: 'Neither the IMD grid nor the satellite estimate has a value for this cell on this day.',
   },
   imd_missing: {
     label: 'IMD rain missing',
-    detail: 'The IMD gauge-based grid has no value for this cell today; the satellite estimate stands alone.',
+    detail: 'The IMD gauge-based grid has no value for this cell on this day; the satellite estimate stands alone.',
   },
   chirps_missing: {
     label: 'Satellite rain missing',
-    detail: 'The satellite estimate (CHIRPS in replay sets, IMERG in live runs) has no value for this cell today.',
+    detail: 'The satellite estimate (CHIRPS in replay sets, IMERG in live runs) has no value for this cell on this day.',
   },
   sources_disagree: {
     label: 'Rain sources disagree',
@@ -33,7 +33,7 @@ export const CONFIDENCE_CAUSES: Readonly<Record<string, CodeText>> = {
   },
   sources_unverified: {
     label: 'Rain sources not comparable',
-    detail: 'Both rain sources have today\'s value, but a day of the 3-day window is missing, so they could not be checked against each other.',
+    detail: 'Both rain sources have a value for this day, but a day of the 3-day window is missing, so they could not be checked against each other.',
   },
   stations_flagged_nearby: {
     label: 'Gauges flagged nearby',
@@ -49,11 +49,11 @@ export const CONFIDENCE_CAUSES: Readonly<Record<string, CodeText>> = {
   },
   model_input_missing: {
     label: 'Model input missing',
-    detail: 'The rain inputs the hazard model needs are missing, so this cell got no risk score today.',
+    detail: 'The rain inputs the hazard model needs are missing, so this cell got no risk score.',
   },
   nowcast_tail_persisted: {
     label: 'Last hours of rain carried forward',
-    detail: 'The newest hours of today’s rain were not available yet and were carried over from the day before.',
+    detail: 'The newest hours of this day’s rain were not available yet and were carried over from the day before.',
   },
   forecast_input_missing: {
     label: 'Forecast input missing',
@@ -117,14 +117,14 @@ export const REASON_CODES: Readonly<Record<string, CodeText>> = {
   },
   nowcast_tail_persisted_heavy_rain: {
     label: 'Heavy rain while the newest rain hours are missing',
-    detail: 'The newest hours of today’s rain were carried over from yesterday and a source shows heavy rain, so the cell was raised to at least Watch.',
+    detail: 'The newest hours of this day’s rain were carried over from the day before and a source shows heavy rain, so the cell was raised to at least Watch.',
   },
   hysteresis_hold: {
     label: 'Held at a higher level',
     detail: 'The risk has fallen, but the level is held until it stays lower for a couple of days, so alerts do not flap.',
   },
   model_input_missing: {
-    label: 'No risk score today',
+    label: 'No risk score',
     detail: 'The cell keeps the level it had the day before because its model inputs are missing.',
   },
   no_recent_rain: {
@@ -141,7 +141,7 @@ export const REASON_CODES: Readonly<Record<string, CodeText>> = {
 const OBSERVED_MEANING: Readonly<Record<string, string>> = {
   High: 'Both rain sources have a value and their 3-day totals are within the range seen in past years, or a trusted gauge agrees with the grid, and no nearby gauge is flagged.',
   Degraded: 'A rain source is missing or the sources disagree, or a nearby gauge has a problem.',
-  Insufficient: 'There is no valid rain source today, or every nearby gauge is flagged while the sources disagree.',
+  Insufficient: 'There is no valid rain source on this day, or every nearby gauge is flagged while the sources disagree.',
 }
 const FORECAST_MEANING: Readonly<Record<string, string>> = {
   Degraded: 'A forecast: the rain of this day comes from a weather forecast, not a measurement, so it is never rated High.',

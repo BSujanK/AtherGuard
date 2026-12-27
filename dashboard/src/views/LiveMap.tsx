@@ -75,11 +75,7 @@ export default function LiveMap() {
   const { mode } = model
   if (!mode || mode.mode === 'none') {
     return (
-      <ViewFrame
-        title="Live map"
-        blurb="The terrain behind this panel is the domain."
-        placement="bottom-right"
-      />
+      <ViewFrame title="Live map" placement="bottom-right" />
     )
   }
 

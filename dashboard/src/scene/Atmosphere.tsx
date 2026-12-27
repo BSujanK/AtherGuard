@@ -1,11 +1,10 @@
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo } from 'react'
 import {
   AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
   Color,
-  type LineSegments,
   ShaderMaterial,
 } from 'three'
 import { frameNow } from './frame'
@@ -124,7 +123,6 @@ const rainFragment = /* glsl */ `
 `
 
 export function Rain({ count = 420 }: { count?: number }) {
-  const ref = useRef<LineSegments>(null)
   const { geometry, material } = useMemo(() => {
     const rand = seeded(11)
     const seeds = new Float32Array(count * 2 * 3)
@@ -162,5 +160,5 @@ export function Rain({ count = 420 }: { count?: number }) {
     material.uniforms.uIntensity!.value = frameNow().atmosphere
   })
 
-  return <lineSegments ref={ref} geometry={geometry} material={material} frustumCulled={false} />
+  return <lineSegments geometry={geometry} material={material} frustumCulled={false} />
 }

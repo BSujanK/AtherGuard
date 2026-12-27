@@ -1,6 +1,7 @@
 import { sourceName } from '../../data/certainty'
 import { useMode, usePlaces } from '../../data/hooks'
 import {
+  daysAgo,
   describeOdds,
   describePlace,
   describeRisk,
@@ -60,7 +61,7 @@ export function AlertList({ model }: { model: MapModel }) {
   const mode = useMode().data
   if (!grid || !visible) return null
 
-  const today = mode?.mode === 'live' && mode.latest_date === grid.date
+  const today = mode?.mode === 'live' && mode.latest_date === grid.date && daysAgo(grid.date) === 0
   const total = alertCount(grid, visible)
   const top = topAlerts(grid, visible, LIST_LENGTH)
   return (

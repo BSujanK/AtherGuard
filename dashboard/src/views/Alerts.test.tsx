@@ -62,7 +62,10 @@ beforeEach(() => {
   cellRequests.length = 0
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
 })
-afterEach(() => server.resetHandlers())
+afterEach(() => {
+  server.resetHandlers()
+  vi.useRealTimers()
+})
 afterAll(() => server.close())
 
 function renderAlerts(path = '/alerts-why') {
@@ -326,7 +329,7 @@ describe('the detail drawer', () => {
       renderAlerts(`/alerts-why?cell=${CELL}&date=2024-07-30`)
       const dialog = await screen.findByRole('dialog')
       const reasons = await within(dialog).findByRole('list', { name: 'Why this level' })
-      expect(reasons).toHaveTextContent('No risk score today')
+      expect(reasons).toHaveTextContent('No risk score')
       expect(reasons).toHaveTextContent('The level is held from 28 Jul 2024, the last day with a risk score.')
     })
 
@@ -335,7 +338,7 @@ describe('the detail drawer', () => {
       renderAlerts(`/alerts-why?cell=${CELL}&date=2024-07-30`)
       const dialog = await screen.findByRole('dialog')
       const reasons = await within(dialog).findByRole('list', { name: 'Why this level' })
-      expect(reasons).toHaveTextContent('No risk score today')
+      expect(reasons).toHaveTextContent('No risk score')
       expect(reasons).not.toHaveTextContent('The level is held from')
     })
   })
@@ -362,7 +365,7 @@ describe('the detail drawer', () => {
     expect(labels.find((l) => l?.startsWith('Rain today by source'))).toBe(
       'Rain today by source: CHIRPS not available, IMD 179.2 mm, Gauges 158.1 mm, GFS not available',
     )
-    const facts = within(dialog).getByText('Rain today, by source').closest('section')!
+    const facts = within(dialog).getByText(/^Rain on .*, by source$/).closest('section')!
     expect(within(facts).getAllByText('not available')).toHaveLength(2)
     expect(within(facts).getByText(/GFS forecast rain is only used for the D\+1 to D\+3 forecasts/)).toBeInTheDocument()
     expect(within(facts).getByText(/179\.2 mm/)).toBeInTheDocument()
@@ -559,6 +562,7 @@ describe('forecast leads', () => {
   })
 
   it('asks for lead 0 only when the address has no lead, as before', async () => {
+    vi.setSystemTime(new Date('2024-07-30T06:00:00Z'))
     renderAlerts(`/alerts-why?cell=${CELL}&date=2024-07-30`)
     const dialog = await screen.findByRole('dialog')
     await within(dialog).findByText('45 per 100k cell-days')
@@ -566,6 +570,13 @@ describe('forecast leads', () => {
     expect(within(dialog).getByRole('radio', { name: 'D0' })).toBeChecked()
     expect(dialog).not.toHaveTextContent('Depends on rain forecast')
     expect(within(dialog).getByTestId('odds')).toHaveTextContent('About 1 in 2,200 chance of a landslide in this 5 km cell today.')
+  })
+
+  it('names the date of a run that is no longer today’s instead of saying today', async () => {
+    vi.setSystemTime(new Date('2024-08-02T06:00:00Z'))
+    renderAlerts(`/alerts-why?cell=${CELL}&date=2024-07-30`)
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByTestId('odds')).toHaveTextContent('in this 5 km cell on Tue 30 Jul.')
   })
 
   it('switches the lead of the same cell, and the address follows', async () => {

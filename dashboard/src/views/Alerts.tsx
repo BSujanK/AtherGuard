@@ -10,7 +10,7 @@ import EmptyState from '../components/EmptyState'
 import ViewFrame from '../components/ViewFrame'
 import { ApiError } from '../data/api'
 import { queryKeys, useGrid, useMode, usePlaces } from '../data/hooks'
-import { addDays, formatCount, formatDate, formatDayMonth, formatWeekday, LEAD_LABELS, modeLabel, parseLead } from '../data/summary'
+import { addDays, daysAgo, formatCount, formatDate, formatDayMonth, formatWeekday, LEAD_LABELS, modeLabel, parseLead } from '../data/summary'
 import styles from './Alerts.module.css'
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -94,7 +94,7 @@ export default function Alerts() {
     })
 
   if (mode.isPending || mode.isError || mode.data.mode === 'none') {
-    return <ViewFrame title="Alerts" blurb="Every Watch, Warning and Emergency cell, with the reasons behind each one." />
+    return <ViewFrame title="Alerts" />
   }
 
   const options = date !== null && !dates.includes(date) ? [date, ...[...dates].reverse()] : [...dates].reverse()
@@ -142,7 +142,7 @@ export default function Alerts() {
         source={source}
         mode={mode.data}
         fresh={fresh}
-        today={mode.data.mode === 'live' && date === latest}
+        today={mode.data.mode === 'live' && date !== null && date === latest && daysAgo(date) === 0}
         announcement={announcement}
         onOpen={open}
       />

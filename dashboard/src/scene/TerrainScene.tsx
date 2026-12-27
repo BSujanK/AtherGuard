@@ -13,7 +13,7 @@ import { useStory } from '../state/story'
 import AlertColumns from './AlertColumns'
 import { Graticule, Rain } from './Atmosphere'
 import CameraRig from './CameraRig'
-import { buildColumns, columnMinLevel } from './columns'
+import { buildColumns } from './columns'
 import { createClassTexture } from './classMap'
 import { frameNow, setLayersShown } from './frame'
 import { MapInteraction, QualityWatchdog } from './MapInteraction'
@@ -72,15 +72,9 @@ function MapWorld({ terrain, model, onMap, onStory, reducedMotion }: WorldProps)
   )
 
   const { grid, visible, rain } = model
-  const shownGrid = grid
-  const shownVisible = visible
-  const watchColumns = useMapState((s) => s.watchColumns)
   const columns = useMemo(
-    () =>
-      shownGrid && shownVisible
-        ? buildColumns(shownGrid, terrain, field, shownVisible, columnMinLevel(watchColumns))
-        : null,
-    [shownGrid, shownVisible, terrain, field, watchColumns],
+    () => (grid && visible ? buildColumns(grid, terrain, field, visible) : null),
+    [grid, visible, terrain, field],
   )
   const drops = useMemo(() => (rain ? buildRainDrops(rain, terrain, field) : null), [rain, terrain, field])
 
@@ -107,7 +101,7 @@ function MapWorld({ terrain, model, onMap, onStory, reducedMotion }: WorldProps)
     <>
       <mesh geometry={geometry} material={material} frustumCulled={false} />
       <OutlineLayer outline={terrain.outline} window={terrain} field={field} />
-      <RiskLayer texture={riskMap} terrain={terrain} grid={shownGrid} visible={shownVisible} />
+      <RiskLayer texture={riskMap} terrain={terrain} grid={grid} visible={visible} />
       {columns && columns.count > 0 && <AlertColumns columns={columns} reducedMotion={reducedMotion} />}
       {drops && drops.count > 0 && <RainParticles drops={drops} reducedMotion={reducedMotion} />}
       {onMap && introDone && (

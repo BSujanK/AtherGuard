@@ -29,7 +29,7 @@ const seriesOf = (option: unknown) => (option as { series: Series[] }).series
 
 describe('buildLatencyOption', () => {
   it('draws one run as bars against expected ticks, leaving sources without a latency empty', () => {
-    const [bars, expected] = seriesOf(buildLatencyOption([run('2026-10-15', 4)])) as [Series, Series]
+    const [bars, expected] = seriesOf(buildLatencyOption(run('2026-10-15', 4))) as [Series, Series]
     expect(bars.type).toBe('bar')
     expect(bars.data).toHaveLength(5)
     expect(bars.data[3]).toEqual({ value: '-' })
@@ -40,17 +40,10 @@ describe('buildLatencyOption', () => {
 
   it('marks a late source with flame orange and the rest with a cool blue-cyan', () => {
     const late = run('2026-10-15', 9)
-    const [bars] = seriesOf(buildLatencyOption([late])) as [Series]
+    const [bars] = seriesOf(buildLatencyOption(late)) as [Series]
     const color = (i: number) => (bars.data[i] as { itemStyle: { color: string } }).itemStyle.color
     expect(color(2)).toBe(PALETTE.flame)
     expect(color(0)).toBe(mixHex(PALETTE.blue, PALETTE.cyan, 0.5))
-  })
-
-  it('becomes a line per source once there is more than one run', () => {
-    const series = seriesOf(buildLatencyOption([run('2026-10-14', 4), run('2026-10-15', 5)]))
-    expect(series.map((s) => s.type)).toEqual(['line', 'line', 'line', 'line', 'line'])
-    expect(series[2]!.data).toEqual([4, 5])
-    expect(series[3]!.data).toEqual(['-', '-'])
   })
 })
 

@@ -97,7 +97,7 @@ export default function MapControls({ model }: { model: MapModel }) {
         </div>
       </fieldset>
 
-      <fieldset className={`${styles.group} ${styles.levels}`}>
+      <fieldset className={styles.group}>
         <legend className={styles.label}>Show levels</legend>
         <div className={styles.toggles}>
           {LEVELS.map((name, i) => (

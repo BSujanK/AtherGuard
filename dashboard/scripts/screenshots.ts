@@ -47,7 +47,7 @@ for (const width of [1440, 390]) {
   await page.goto(`${base}/`, { waitUntil: 'commit' })
   await page.getByRole('heading', { level: 1, name: 'AetherGuard' }).waitFor({ timeout: 90_000 })
   await page.waitForTimeout(9000)
-  for (const chapter of ['chart', 'ground', 'rain', 'levels', 'today', 'limits']) {
+  for (const chapter of ['chart', 'ground', 'rain', 'levels', 'today']) {
     await page.evaluate((id) => document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'instant' }), chapter)
     await page.waitForTimeout(chapter === 'chart' ? 500 : 4500)
     await page.screenshot({ path: file(`${prefix}-story-${chapter}-${width}.png`) })

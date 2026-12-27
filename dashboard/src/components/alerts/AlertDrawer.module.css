@@ -290,7 +290,7 @@
   margin: 0;
 }
 
-.facts dd .num {
+.facts dd :global(.num) {
   font-weight: 600;
 }
 

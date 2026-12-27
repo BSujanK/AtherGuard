@@ -206,6 +206,32 @@ describe('Shell on a day without risk scores', () => {
   })
 })
 
+describe('Shell on an overdue live run', () => {
+  const live = { ...replayMode, mode: 'live' as const, set: 'live', next_run: NEXT_RUN }
+
+  afterEach(() => vi.useRealTimers())
+
+  it.each([
+    ['today', '2024-08-05'],
+    ['yesterday', '2024-08-04'],
+  ])('shows no notice when the newest run is from %s', async (_, latest) => {
+    vi.setSystemTime(new Date('2024-08-05T06:00:00Z'))
+    server.use(...apiHandlers({ ...live, latest_date: latest }))
+    renderApp()
+    await settled()
+    expect(screen.queryByTestId('stale-run-notice')).toBeNull()
+  })
+
+  it('says how old the newest run is once it is three days old', async () => {
+    vi.setSystemTime(new Date('2024-08-08T06:00:00Z'))
+    server.use(...apiHandlers(live))
+    renderApp()
+    const notice = await within(screen.getByRole('banner', { name: 'Data status' })).findByTestId('stale-run-notice')
+    expect(notice).toHaveTextContent('Last run 5 Aug 2024, 3 days ago')
+    await settled()
+  })
+})
+
 describe('Shell without data', () => {
   it('shows a plain empty state when the mode is none', async () => {
     server.use(...apiHandlers(noDataMode))

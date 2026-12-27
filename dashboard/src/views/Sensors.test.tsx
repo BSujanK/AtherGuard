@@ -106,7 +106,7 @@ describe('Sensors view', () => {
     renderView()
     const chart = await screen.findByTestId('chart')
     expect(chart).toHaveAttribute('aria-label', expect.stringContaining('GFS 4.0 hours'))
-    expect(screen.getByText(/History appears as daily runs accumulate/)).toBeInTheDocument()
+    expect(screen.getByText(/expected latency/)).not.toHaveTextContent('History appears')
     await screen.findByRole('group', { name: /rain gauges/ })
   })
 
@@ -188,6 +188,14 @@ describe('Sensors view', () => {
     renderView()
     expect(await screen.findByText('The API returned no gauges for this date.')).toBeInTheDocument()
     expect(document.querySelector('[data-sensors-reason]')).toBeNull()
+  })
+
+  it('reports a failing service instead of saying there is no run', async () => {
+    server.use(http.get('*/api/mode', () => HttpResponse.json({ detail: 'store unreadable' }, { status: 500 })))
+    renderView()
+    expect(await screen.findByText('The API returned an error')).toBeInTheDocument()
+    expect(screen.getByText(/store unreadable/)).toBeInTheDocument()
+    expect(screen.queryByText('No gauge data yet')).not.toBeInTheDocument()
   })
 
   it('says there is no gauge data when the API has no data at all', async () => {

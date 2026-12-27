@@ -1,6 +1,6 @@
 import type { SourceRow } from '../data/sources'
 import type { ChartOption } from './EChart'
-import { FONT_DATA, mixHex, PALETTE, SERIES_COLORS, TEXT_2 } from './theme'
+import { FONT_DATA, mixHex, PALETTE } from './theme'
 
 /** One daily run: its date and how each source did. */
 export interface LatencyRun {
@@ -17,8 +17,8 @@ export const latencyOf = (row: SourceRow): number | null => {
   return h !== null && h > 0 ? h : null
 }
 
-/** Latest run: a bar per source against a tick at its expected latency. */
-function barOption(run: LatencyRun): ChartOption {
+/** The newest run: a bar per source against a tick at its expected latency. */
+export function buildLatencyOption(run: LatencyRun): ChartOption {
   const rows = run.rows
   return {
     grid: { left: 104, right: 24, top: 10, bottom: 34 },
@@ -56,32 +56,3 @@ function barOption(run: LatencyRun): ChartOption {
     ],
   }
 }
-
-/** Several runs: a line per source across the run dates. */
-function lineOption(runs: LatencyRun[]): ChartOption {
-  const labels = runs[0]!.rows.map((r) => r.label)
-  return {
-    grid: { left: 52, right: 24, top: 40, bottom: 28 },
-    legend: { top: 0, icon: 'roundRect', itemWidth: 14, itemHeight: 4, textStyle: { color: TEXT_2 } },
-    tooltip: { trigger: 'axis' },
-    xAxis: { type: 'category', data: runs.map((r) => r.date) },
-    yAxis: LOG_AXIS,
-    series: labels.map((label, i) => ({
-      name: label,
-      type: 'line',
-      symbol: ['circle', 'rect', 'triangle', 'diamond', 'pin'][i % 5],
-      color: SERIES_COLORS[i % SERIES_COLORS.length],
-      connectNulls: false,
-      data: runs.map((run) => {
-        const row = run.rows.find((r) => r.label === label)
-        const h = row ? latencyOf(row) : null
-        return h === null ? '-' : Number(h.toFixed(1))
-      }),
-    })),
-  }
-}
-
-export function buildLatencyOption(runs: LatencyRun[]): ChartOption {
-  return runs.length > 1 ? lineOption(runs) : barOption(runs[0]!)
-}
-

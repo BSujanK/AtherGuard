@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { useMode, usePlaces } from '../../data/hooks'
 import { raisedReasons } from '../../data/reasons'
 import { gridCertainty, sourceName } from '../../data/certainty'
-import { describeOdds, describePlace, describeRisk, MODEL_ESTIMATE, oddsOptions, oddsWhen } from '../../data/summary'
+import { daysAgo, describeOdds, describePlace, describeRisk, MODEL_ESTIMATE, oddsOptions, oddsWhen } from '../../data/summary'
 import { CONFIDENCES, type Grid, LEVELS, type Places } from '../../data/types'
 import { LEVEL_HEX } from '../../scene/levelColors'
 import { findCell } from '../../scene/riskTexture'
@@ -56,7 +56,7 @@ export default function HoverCard({ grid }: { grid: Grid | undefined }) {
 
   const mode = useMode().data
   const places = usePlaces().data
-  const today = mode?.mode === 'live' && grid !== undefined && mode.latest_date === grid.date
+  const today = mode?.mode === 'live' && grid !== undefined && mode.latest_date === grid.date && daysAgo(grid.date) === 0
   const info = hover && grid ? describeCell(grid, hover.cell, watchForCell(mode, hover.cell), places, today) : null
   if (!hover || !info) return null
 

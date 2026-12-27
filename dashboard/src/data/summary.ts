@@ -22,6 +22,12 @@ export function formatDate(iso: string | null): string {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 }
 
+/** Calendar days from an ISO day to the current date in India (0 is today), whatever the viewer's time zone. */
+export function daysAgo(iso: string): number {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
+  return (Date.parse(today) - Date.parse(iso)) / 86_400_000
+}
+
 /** Day and month only, for the ends of a timeline whose year is shown once. */
 export function formatDayMonth(iso: string | null): string {
   if (!iso) return 'n/a'

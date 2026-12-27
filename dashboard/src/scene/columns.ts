@@ -10,13 +10,9 @@ export const COLUMN_MAX_HEIGHT = 1.4
 export const MIN_ALERT_LEVEL = 1
 /**
  * Columns stand for Warning and Emergency; Watch is a tint on the terrain. With 15,000 Watch cells a column
- * for each would drown the map, so Watch columns are opt-in.
+ * for each would drown the map.
  */
 export const MIN_COLUMN_LEVEL = 2
-export const MIN_COLUMN_LEVEL_WITH_WATCH = MIN_ALERT_LEVEL
-
-export const columnMinLevel = (watchColumns: boolean): number =>
-  watchColumns ? MIN_COLUMN_LEVEL_WITH_WATCH : MIN_COLUMN_LEVEL
 
 export interface ColumnInstances {
   count: number
@@ -37,7 +33,7 @@ export function columnHeight(risk: number, maxRisk: number): number {
 }
 
 /**
- * Instance data for every visible alert cell at or above `minLevel`, so all columns are drawn by one
+ * Instance data for every visible cell at Warning or above, so all columns are drawn by one
  * instanced mesh. Columns stand on the terrain surface; cells outside the terrain window are skipped.
  */
 export function buildColumns(
@@ -45,12 +41,11 @@ export function buildColumns(
   window: Window,
   field: TerrainField,
   visible: Uint8Array,
-  minLevel: number = MIN_COLUMN_LEVEL,
 ): ColumnInstances {
   const picked: number[] = []
   let maxRisk = 0
   for (let i = 0; i < grid.n; i++) {
-    if (!visible[i] || grid.level[i]! < minLevel) continue
+    if (!visible[i] || grid.level[i]! < MIN_COLUMN_LEVEL) continue
     if (cellToTexel(grid.cells[i]!, window) < 0) continue
     picked.push(i)
     if (grid.risk[i]! > maxRisk) maxRisk = grid.risk[i]!

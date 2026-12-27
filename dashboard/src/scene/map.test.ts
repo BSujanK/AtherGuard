@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { cellCenter } from '../data/summary'
 import type { Rain } from '../data/types'
-import { buildColumns, COLUMN_MAX_HEIGHT, COLUMN_MIN_HEIGHT, columnHeight, columnMinLevel } from './columns'
+import { buildColumns, COLUMN_MAX_HEIGHT, COLUMN_MIN_HEIGHT, columnHeight } from './columns'
 import { cubicBezier, easeOutMotion } from './cameraEase'
 import {
   cellToTexel,
@@ -169,15 +169,6 @@ describe('alert columns', () => {
     expect(built.matrices).toHaveLength(10_000 * 16)
     expect(Math.min(...built.levels)).toBe(2)
     expect(elapsed).toBeLessThan(1000)
-  })
-
-  it('adds a column for every Watch cell when Watch columns are switched on', () => {
-    const { grid, visible } = crowd()
-    expect(columnMinLevel(false)).toBe(2)
-    expect(columnMinLevel(true)).toBe(1)
-    const built = buildColumns(grid, terrain, field, visible, columnMinLevel(true))
-    expect(built.count).toBe(15_000)
-    expect(Math.min(...built.levels)).toBe(1)
   })
 
   it('stands each column on the terrain with height growing with risk', () => {

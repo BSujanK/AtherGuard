@@ -16,6 +16,7 @@ import {
 } from '../../data/reasons'
 import {
   addDays,
+  daysAgo,
   describeOdds,
   describePlace,
   describeRisk,
@@ -233,7 +234,7 @@ function SourcesSection({ detail }: { detail: CellDetail }) {
   const rows = rainRows(detail)
   const { disagreement3, spread1day } = detail.sources
   return (
-    <Section id="drawer-sources" title={detail.forecast ? 'Rain behind this forecast' : 'Rain today, by source'}>
+    <Section id="drawer-sources" title={detail.forecast ? 'Rain behind this forecast' : `Rain on ${formatDate(detail.issuedDate)}, by source`}>
       <Suspense fallback={<Loading what="chart" />}>
         <SourcesCompare
           bars={rows}
@@ -401,9 +402,10 @@ export default function AlertDrawer({
   const mode = useMode().data
   const scoped = thresholdsOfCell(detail.data, mode)
   const risk = describeRisk(detail.data?.risk, scoped.thresholds?.watch)
-  const today = mode?.mode === 'live' && mode.latest_date === date
+  const latestRun = mode?.mode === 'live' && mode.latest_date === date
+  const today = latestRun && date !== null && daysAgo(date) === 0
   const lastScored = mode?.last_scored_date
-  const heldFrom = today && !detail.data?.forecast && lastScored && lastScored !== date ? lastScored : null
+  const heldFrom = latestRun && !detail.data?.forecast && lastScored && lastScored !== date ? lastScored : null
   const label: PlaceLabel | null = cell !== null ? (places?.lookup(cell) ?? detail.data?.place ?? null) : null
   const where = cell !== null ? describePlace(cell, label, places?.farKm) : null
   const target = date !== null && lead > 0 ? addDays(date, lead) : date

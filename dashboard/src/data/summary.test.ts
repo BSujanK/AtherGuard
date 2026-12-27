@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  daysAgo,
   describeOdds,
   describePlace,
   describeRisk,
@@ -268,5 +269,20 @@ describe('oddsWhen', () => {
     expect(oddsWhen('2026-10-24', 0, false)).toBe('on Sat 24 Oct')
     expect(oddsWhen('2026-10-24', 2, true)).toBe('on Mon 26 Oct')
     expect(oddsWhen(null, 0, false)).toBe('today')
+  })
+})
+
+describe('daysAgo', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('counts calendar days in India: today, yesterday, three days old', () => {
+    vi.setSystemTime(new Date('2026-12-27T06:00:00Z'))
+    expect(['2026-12-27', '2026-12-26', '2026-12-24'].map(daysAgo)).toEqual([0, 1, 3])
+  })
+
+  it('turns the day at midnight IST, not at midnight UTC', () => {
+    vi.setSystemTime(new Date('2026-12-26T19:00:00Z'))
+    expect(daysAgo('2026-12-27')).toBe(0)
+    expect(daysAgo('2026-12-26')).toBe(1)
   })
 })
