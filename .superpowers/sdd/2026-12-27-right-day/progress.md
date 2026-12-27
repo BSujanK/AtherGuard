@@ -33,3 +33,4 @@
 - Third review (on 7716b96): findings 1, 2, 4 to 7 closed; new A, B, C (reports were kept by name only) fixed by keeping whole reports in the closed line; D (page sentence), E (false failure on the bulletin), F (second open weakness) fixed. The reviewer's game3.py rerun by the lead: 3b, 3c, 4, 5 now equal the honest score. 34 of 34 mutations caught.
 - Open by design: reports added or re-dated before closing; the closed file or a host's log replaced as a whole with no copy of its hash elsewhere.
 - Merge to `main` needs the user's yes. First closing 31 January 2027 if merged by then.
+- Full suite on cff79cf: 3,519 passed, 2 skipped, in two halves with 2 workers (610 s); the 4-worker background run was stopped for low memory before any batch ended.
