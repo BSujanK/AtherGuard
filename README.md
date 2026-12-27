@@ -36,6 +36,27 @@ Each change was compared with the model it would replace at the same alert burde
 | No uncertain-high raise in October–December | Current levels, raise on all year | Oct–Dec 2018–2025 | Adopted: Watch cut 26% (Himalaya), 25% (Western Ghats), 0 of 3 slides lost | [phase8 year-round](reports/phase8_year_round.md) |
 | Forecast leads with rain intensity (v4) | v3 forecast leads | 2021–2024 | Not adopted: 9 of 12 rows higher, 2 lower | [phase8 leads v4](reports/phase8_leads_v4_heldout.md) |
 
+The levels as published today, on the same 87 slides ([phase8 options](reports/phase8_operating_point_options.md)):
+
+| Level | Alert within 10 km and a day | Alert on the slide's own cell and day |
+|---|---|---|
+| Watch or above | 87 | 81 |
+| Warning or above | 79 | 61 |
+| Emergency | 67 | 40 |
+
+**Does it know the day?** Most of a landslide model's score can come from knowing where and in which months slides are
+reported. On 2007–2017, a map with a calendar and no weather reaches 94% of the model's gain in ordinary AUC over chance. Compared
+only with other days of the same month at the same place, the model ranks the landslide day above 73% of them, about as well
+as the day's rain alone (73%) and NASA's LHASA v2 (74% on the days it covers) ([right-day study](reports/phase11_right_day.md)).
+
+**What is a warning worth?** In the Himalaya from June to September, a landslide was recorded on 1 in 4,129 district-days below
+Warning, 1 in 619 at Warning and 1 in 228 at Emergency. Each bulletin prints the record behind its warnings
+([alert evidence](reports/phase12_alert_evidence.md)).
+
+The numbers of both studies are computed again by one command, and none of 36,611 differed
+([how to repeat it](docs/reproducing.md)). The [model card](docs/model-card.md) lists the training data, the limits and the
+declared claims that failed.
+
 ## Quick start
 
 Python 3.13. Tested on Windows in a fresh clone with no data; on Linux or macOS use `.venv/bin/python`.
@@ -146,6 +167,8 @@ escalation. Every published day is re-derived by an independent audit. Details: 
 
 ## Documentation
 
+- [Model card](docs/model-card.md): what the models are for, how they were tested, which claims failed
+- [Reproducing the study](docs/reproducing.md): the commands, their order and the inputs we cannot pass on
 - [Architecture](docs/architecture.md): the daily run step by step, the offline pipeline, the code layout
 - [Running AetherGuard](docs/running.md): every command for the pipeline, the live run, the dashboard and the tests
 - [Data sources and licences](docs/data.md): each input, its use and its terms
