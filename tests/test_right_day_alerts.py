@@ -163,3 +163,26 @@ def test_the_calendar_rate_of_a_place_leaves_out_its_own_year():
     rate = ra.calendar_rate(p, alert)
     assert rate[0, :30].max() == pytest.approx(0, abs=1e-6)
     assert rate[0, 30 + 15] == pytest.approx(1 / 15 / 10)
+
+
+def test_the_rate_of_a_day_in_may_reaches_back_into_april():
+    p = object.__new__(ra.Panel)
+    p.days = pd.DatetimeIndex(np.concatenate([pd.date_range(f"{y}-04-01", f"{y}-05-31") for y in rp.YEARS]))
+    p.month_index = np.repeat(np.arange(22), np.tile([30, 31], 11))
+    p.month_starts, p.month_length = np.flatnonzero(np.r_[True, np.diff(p.month_index) > 0]), np.tile([30, 31], 11)
+    p.event_day, p.event_place = np.arange(11) * 61 + 34, np.zeros(11, dtype=int)                 # 5 May of every year
+    p.events = pd.DataFrame({"region": "himalaya", "storm": np.arange(11)})
+    alert = np.zeros((1, 671), dtype=bool)
+    alert[0, p.event_day] = alert[0, p.event_day - 14] = True                                     # and 21 April
+    storms = ra.DatedStorms(p)
+    law = storms.law["himalaya"][1]
+    chance = law[4] / law[4:].sum()
+    odds = 0.5 + 0.5 / (2 / 31)
+    assert storms.e_values(alert, "himalaya", ra.DAILY)[0] == pytest.approx(odds / (1 - chance + chance * odds) / np.prod(1 - 0.5 * law[:4] / np.cumsum(law[::-1])[::-1][:4]))
+
+
+@pytest.mark.parametrize(("crossings", "months", "c7", "c8"), [(0.05, 3, True, True), (0.051, 3, False, True), (0.0, None, True, False)])
+def test_the_claims_of_the_third_form_hold_in_every_case_or_not_at_all(crossings, months, c7, c8):
+    good = {"year_swap_crossings": 0.9, "year_swap_crossings_many": 0.01, "months_to_limit": 1}
+    claims = ra.third_form_claims([{"third_form": {"a": good, "b": {**good, "year_swap_crossings_many": crossings, "months_to_limit": months}}}, {"third_form": {"a": good}}])
+    assert (claims["C7"]["supported"], claims["C8"]["supported"]) == (c7, c8)

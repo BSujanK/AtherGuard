@@ -225,3 +225,18 @@ Live version, replaces section 13 where they differ:
 - The page states the assumption, that an alert can itself lead to a report, that two regions give two chances, the result of C7, and the
   highest value reached.
 - `configs/storm_calendar.json` is written once; a different recomputation stops the program.
+
+## 15. Amendment of 2026-12-27 after the second review: rules of the live score
+
+The third form, C7 and C8 stand as reported. No live month has closed, so no live value was seen before these rules.
+
+- Only the logs of the two known hosts, `local` and `cloud`, count.
+- A month is closed only by `write` run on the real day. A report made for another day (`--today`) or a call of `build` closes nothing.
+- A closed line keeps the source and place of every report on file at that moment. A report of a closed month that arrives later is left out when
+  reports are grouped into landslides, so it cannot pull a landslide of an open month back into a closed one. A report already on file in a
+  closed month is not counted again when it is re-dated.
+- A closed line names the heads of the issue logs. No score is given when such a head is no longer in its log.
+- Closed lines are written like lines of the issue log: flushed to disk, and a torn last line is completed or set aside.
+- The daily bulletin prints the hash of the last closed month; the page prints the date on which each month was closed.
+- Not prevented, and stated on the page: the service collects the reports itself, so before a month closes it can add or re-date a report with the
+  alerts known. A copy of `closed.jsonl` or its last hash kept elsewhere is what shows a later change.

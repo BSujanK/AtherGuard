@@ -1406,7 +1406,7 @@ def record_issue(day: date, cfg: dict, summary: dict, live_dir: Path, issued: da
     an exit code. A backtest is no publication: it gets no message and no line."""
     built, issuer = None, issue_log.current_issuer()
     try:
-        issue_log.finish_last_line(live_dir, issuer)
+        issue_log.finish_last_line(issue_log.log_dir(live_dir, issuer) / issue_log.LOG_FILE)
     except OSError as exc:
         log.warning("the last line of the issue log could not be checked (%s)", type(exc).__name__)
     if cfg.get("district_warnings"):
@@ -1431,6 +1431,8 @@ def record_issue(day: date, cfg: dict, summary: dict, live_dir: Path, issued: da
             summary["cap"] = {"status": "withheld" if why else "ok", "reason": why, "messages": [m["identifier"] for m in messages]}
         entry = issue_log.append(live_dir, issuer, summary, issued, messages=messages, commit=issue_log.code_commit())
         summary["issue"] = {"status": "ok", **{k: entry[k] for k in ("issuer", "seq", "issued_utc", "hash", "previous")}}
+        if closed := issue_log.closed_months(live_dir):
+            summary["issue"]["closed_month"] = {k: closed[-1][k] for k in ("month", "hash")}
     except Exception as exc:
         log.exception("the issue log was not extended")
         summary["issue"] = {"status": "failed", "reason": f"{type(exc).__name__}: {str(exc)[:200]}"}

@@ -257,6 +257,8 @@ def record_section(summary: dict) -> list[str]:
                           f"sha256 `{issue['hash']}`.",
             "none": lambda: f"Not in the issue log: {issue['reason']}.",
             "failed": lambda: f"**The issue log was not extended**: {issue['reason']}."}[issue["status"]]()
+    if closed := issue.get("closed_month"):
+        text += f" Running score, last closed month {closed['month']}: sha256 `{closed['hash']}`."
     drafts = summary.get("cap")
     if drafts:
         text += (f" CAP drafts: {len(drafts['messages'])} new." if drafts["status"] == "ok" else f" CAP drafts withheld: {drafts['reason']}.")

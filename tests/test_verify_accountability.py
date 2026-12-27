@@ -15,7 +15,7 @@ CELLS = pd.DataFrame({"cell_id": [NEAR, FAR], "region": "western_ghats"})
 HEADER = "date,latitude,longitude,location_text,source_url,accuracy_km\n"
 
 
-def publish(live, day, levels, hour_utc=6, on=None, leads=(0, 1, 2, 3), n_scored=2):
+def publish(live, day, levels, hour_utc=6, on=None, leads=(0, 1, 2, 3), n_scored=2, issuer="local"):
     """Log one run of `day`: `levels` {lead: level of the NEAR cell} (0 elsewhere), issued at `hour_utc` of `on` (the day)."""
     folder = live / day.isoformat()
     folder.mkdir(parents=True, exist_ok=True)
@@ -28,15 +28,15 @@ def publish(live, day, levels, hour_utc=6, on=None, leads=(0, 1, 2, 3), n_scored
             pd.DataFrame({"cell_id": [NEAR, FAR], "level": np.array([levels.get(lead, 0), 0], dtype=np.int8), "risk": [0.25, 0.25],
                           "confidence": "High"}).to_parquet(folder / ("alerts.parquet" if lead == 0 else f"risk_D{lead}.parquet"), index=False)
     issued = datetime.combine(on or day, datetime.min.time(), tzinfo=timezone.utc) + timedelta(hours=hour_utc)
-    issue_log.append(live, "local", {"date": day.isoformat(), "leads": info, "audit": {"total_violations": 0}}, issued)
+    issue_log.append(live, issuer, {"date": day.isoformat(), "leads": info, "audit": {"total_violations": 0}}, issued)
 
 
-def judge(live, tmp_path, rows, today):
+def judge(live, tmp_path, rows, today, close=False):
     folder = tmp_path / "events"
     folder.mkdir(exist_ok=True)
     (folder / "2026.csv").write_text(HEADER + "".join(f"{d},{lat},{lon},{place},https://example.org/{place},{km}\n"
                                                       for d, lat, lon, place, km in rows), encoding="utf-8")
-    return A.build(live, folder, CELLS, today)
+    return A.build(live, folder, CELLS, today, close)
 
 
 @pytest.fixture
@@ -159,14 +159,14 @@ SLIDE = [(day(9), 11.55, 76.15, "a", 1)]
 CLOSED = date(2026, 10, 1)
 
 
-def august(live, alert_days, levels=(2, 0), skip=()):
+def august(live, alert_days, levels=(2, 0), skip=(), **how):
     for k in range(31):
         if k not in skip:
-            publish(live, day(k), {1: levels[0] if k + 1 in alert_days else levels[1]})
+            publish(live, day(k), {1: levels[0] if k + 1 in alert_days else levels[1]}, **how)
 
 
 def score(live, tmp_path, rows=SLIDE, today=CLOSED):
-    return judge(live, tmp_path, rows, today)["running_score"]
+    return judge(live, tmp_path, rows, today, close=True)["running_score"]
 
 
 def ghats(live, tmp_path, rows=SLIDE, today=CLOSED):
@@ -223,19 +223,104 @@ def test_a_slide_counts_only_in_its_region_and_not_without_an_assessed_cell(live
 
 def test_a_month_is_closed_thirty_days_after_its_end_and_then_stays(live, tmp_path):
     august(live, {9})
-    assert ghats(live, tmp_path, today=date(2026, 9, 30))["months"] == 0 and not A.closed_file(live).exists()
+    assert ghats(live, tmp_path, today=date(2026, 9, 30))["months"] == 0 and not issue_log.closed_file(live).exists()
     first = ghats(live, tmp_path)
     late = ghats(live, tmp_path, rows=[(day(20), 11.55, 76.15, "b", 1), (day(25), 11.55, 76.15, "c", 1)])
     assert late["score"] == first["score"] and (late["slides"], late["slides_on_file_now"]) == (1, 2)
 
 
-def test_a_closed_month_that_was_edited_is_refused(live, tmp_path):
+def edit_closed(live, change):
+    path = issue_log.closed_file(live)
+    path.write_text(change(path.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
+
+
+def september(live, tmp_path, rows, today=date(2026, 11, 1)):
+    for k in range(31, 61):
+        publish(live, day(k), {1: 0})
+    return ghats(live, tmp_path, rows, today)
+
+
+def test_a_closed_month_that_was_edited_gives_no_score(live, tmp_path):
     august(live, {9})
     ghats(live, tmp_path)
-    path = A.closed_file(live)
-    path.write_text(path.read_text(encoding="utf-8").replace('"slides": 1', '"slides": 0'), encoding="utf-8")
-    with pytest.raises(issue_log.IssueLogError, match="2026-08"):
-        ghats(live, tmp_path)
+    edit_closed(live, lambda text: text.replace('"slides": 1', '"slides": 0'))
+    assert "2026-08 was changed" in score(live, tmp_path)["why"]
+
+
+def test_a_closed_month_that_was_taken_out_gives_no_score(live, tmp_path):
+    august(live, {9})
+    assert september(live, tmp_path, SLIDE)["months"] == 2
+    edit_closed(live, lambda text: text.splitlines(keepends=True)[1])
+    assert "2026-09 was changed" in score(live, tmp_path)["why"]
+
+
+def test_a_torn_last_line_is_set_aside_and_its_month_closed_again(live, tmp_path):
+    august(live, {9})
+    first = ghats(live, tmp_path)
+    edit_closed(live, lambda text: text[:50])
+    assert "line 1 is not readable" in judge(live, tmp_path, SLIDE, CLOSED)["running_score"]["why"]
+    assert ghats(live, tmp_path) == first and issue_log.closed_file(live).with_name("closed.jsonl.fragments").is_file()
+
+
+def test_only_a_report_of_the_real_day_closes_a_month(live, tmp_path, monkeypatch):
+    august(live, {9})
+    assert judge(live, tmp_path, SLIDE, CLOSED)["running_score"]["score"]["western_ghats"]["months"] == 0
+    monkeypatch.setattr(A, "load_cells", lambda: CELLS)
+    monkeypatch.setattr(A, "events_dir", lambda: tmp_path / "events")
+    A.write(live, tmp_path / "out", date(2027, 6, 1), say=lambda *_: None)
+    assert not issue_log.closed_file(live).exists()
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 10, 1, 12, tzinfo=tz)
+    monkeypatch.setattr(A, "datetime", Clock)
+    A.write(live, tmp_path / "out", say=lambda *_: None)
+    assert [line["month"] for line in issue_log.closed_months(live)] == ["2026-08"]
+
+
+def test_the_log_of_an_unknown_host_does_not_count(live, tmp_path):
+    august(live, {5})
+    august(live, {9}, issuer="backup", hour_utc=5)
+    missed = ghats(live, tmp_path)["score"]
+    august(tmp_path / "alone", {5})
+    assert missed == ghats(tmp_path / "alone", tmp_path)["score"] < 1
+
+
+def test_an_issue_log_rewritten_after_a_month_was_closed_gives_no_score(live, tmp_path):
+    august(live, {9})
+    ghats(live, tmp_path)
+    issue_log.log_dir(live, "local").rename(tmp_path / "old")
+    august(live, {9, 12})
+    assert "no longer holds the line" in score(live, tmp_path)["why"]
+
+
+def test_a_late_report_cannot_pull_a_miss_into_a_closed_month(live, tmp_path):
+    august(live, {9, 20})
+    miss = (day(31), 11.55, 76.15, "miss", 1)
+    ghats(live, tmp_path)
+    late = september(live, tmp_path, [*SLIDE, miss, (day(30), 11.55, 76.15, "vague", 20)])
+    assert late["slides"] == 2
+
+
+def test_a_counted_landslide_is_not_counted_again(live, tmp_path):
+    august(live, {9})
+    counted = (day(30), 11.55, 76.15, "end", 1)
+    ghats(live, tmp_path, [counted])
+    second = september(live, tmp_path, [counted, (day(31), 11.55, 76.15, "next day", 1)])
+    assert second["slides"] == 1
+    moved = tmp_path / "moved"
+    august(moved, {9})
+    ghats(moved, tmp_path, [counted])
+    assert september(moved, tmp_path, [(day(40), *counted[1:])])["slides"] == 1
+
+
+def test_the_page_says_when_a_month_was_closed_and_who_collects_the_reports(live, tmp_path):
+    august(live, {9})
+    result = judge(live, tmp_path, SLIDE, CLOSED, close=True)
+    page = A.markdown(result)
+    assert "Closed: 2026-08 on 2026-10-01." in page and result["running_score"]["head"] in page
+    assert "two regions are two chances" in page and "collects the reports itself" in page
 
 
 def test_imported_lines_do_not_count_and_the_score_starts_with_the_first_line_written_in_time(live, tmp_path, monkeypatch):

@@ -206,6 +206,17 @@ def test_a_missing_forecast_is_carried_from_the_newest_run_that_made_one(tmp_pat
     assert f"carried from the run of {before}" in text and summary["issue"]["hash"] in text
 
 
+def test_the_bulletin_prints_the_hash_of_the_last_closed_month(cfg):
+    line = {"month": "2026-06", "previous": issue_log.GENESIS}
+    line["hash"] = issue_log.entry_hash(line)
+    issue_log.closed_file(live(cfg)).parent.mkdir(parents=True)
+    issue_log.write_line(issue_log.closed_file(live(cfg)), line)
+    summary = run(cfg)
+    text = (live_run.project_path(cfg["report_dir"]) / f"{DAY.isoformat()}.md").read_text(encoding="utf-8")
+    assert summary["issue"]["closed_month"] == {"month": "2026-06", "hash": line["hash"]}
+    assert f"last closed month 2026-06: sha256 `{line['hash']}`" in text
+
+
 # ------------------------------------------------------------------------------------------------------- CAP drafts
 
 def warnings_of(level, day="2026-08-13", lead=1, carried=False):

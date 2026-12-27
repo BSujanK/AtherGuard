@@ -26,3 +26,6 @@
 - Full suite on 038d41c: 3,499 passed, 2 skipped, 345 s (4 workers).
 - 24 Dec, first cloud issue (seq 18, 05:59 UTC): n_scored 0 for all leads, D+1 to D+3 held at Normal with confidence Insufficient; the retry (seq 19, 12:50 UTC) scored 36,788 cells. The dashboard strip, bulletin, district warnings and record all treat such a lead as not scored. No code change.
 - Paper section 6, claims table, abstract and figure rewritten for the third form. Second look by the reviewer is running.
+- Second review of the running score (on 038d41c): archive approved, C7 and C8 reproduced independently; live score and paper section approved with fixes. Correction: "21 of 21 mutations caught" covered my own list only; the reviewer found four more that survived. Now 31 of 31 on the joint list.
+- Spec section 15: known hosts only, months closed only by `write` on the real day, late reports cannot move a landslide into a closed month, log heads checked, torn line repaired, closed head on the bulletin.
+- Resume the suite: `sh <scratchpad>/suite.sh` from this worktree, or `.venv/Scripts/python -m pytest -W error`.

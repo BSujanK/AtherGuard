@@ -351,6 +351,13 @@ def storm_calendar(p: Panel) -> dict:
             "storm_days_of_year": {r: sorted(g.dt.day_of_year.tolist()) for r, g in storms.groupby(level="region")}}
 
 
+def third_form_claims(rows: list[dict]) -> dict:
+    """C7 and C8 of section 14, over every region and burden."""
+    cases = [e for r in rows for e in r["third_form"].values()]
+    return {"C7": {"supported": all(e["year_swap_crossings_many"] <= 0.05 for e in cases)},
+            "C8": {"supported": all(e["months_to_limit"] is not None for e in cases)}}
+
+
 def reactions(storms: DatedStorms) -> dict:
     """How often a score is misled by what a service does after a slide: one storm in every month with one, its date drawn from the
     calendar law, and an alert that stands until the storm comes, or only from the next day on."""
@@ -390,9 +397,7 @@ def season_alerts(p: Panel) -> dict:
                      "third_form": storms.score(alert, DAILY), "calendar_alert_third_form": storms.score(calendar, DAILY),
                      "calendar_alert": storms.score(calendar), "calendar_alert_place_days": season.burden(calendar)})
     supported = all(e["year_swap_crossings"] <= 0.05 for r in rows for e in r["second_form"].values())
-    third = [e for r in rows for e in r["third_form"].values()]
-    return {"C7": {"supported": all(e["year_swap_crossings_many"] <= 0.05 for e in third)},
-            "C8": {"supported": all(e["months_to_limit"] is not None for e in third)}, "after_the_slide": reactions(storms),
+    return {**third_form_claims(rows), "after_the_slide": reactions(storms),
             "C6": {"supported": supported, "calendar_below_limit": all(e["final"] < cc.EVIDENCE_LIMIT for r in rows for e in r["calendar_alert"].values())},
             "events": len(season.events), "days_in_season": int(season.month_length[:len(SEASON)].sum()), "rows": rows}
 
