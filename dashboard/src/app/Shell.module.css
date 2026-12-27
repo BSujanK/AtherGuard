@@ -133,11 +133,10 @@
   scrollbar-gutter: stable;
 }
 
-/* The story is a run of full-height chapters: it scrolls smoothly, settles on a chapter, and sizes each to this region. */
+/* The story is a run of full-height chapters: it always rests on one, and sizes each to this region. */
 .main[data-story='true'] {
   padding: 0;
-  scroll-behavior: smooth;
-  scroll-snap-type: y proximity;
+  scroll-snap-type: y mandatory;
   scrollbar-gutter: auto;
   container-type: size;
 }

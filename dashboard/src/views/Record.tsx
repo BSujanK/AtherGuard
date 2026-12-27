@@ -50,51 +50,62 @@ const percent = (share: number): string => (share > 0 && share < 0.01 ? 'under 1
 const MONTH = new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' })
 const LEVELS = ['Emergency', 'Warning', 'below Warning']
 
-/** How far the warnings can be trusted, from the levels of the same chain in 2007-2017. */
-function Behind({ evidence, today }: { evidence: Extract<Evidence, { available: true }>; today: string }) {
+type Behind = Extract<Evidence, { available: true }>
+
+/** Days larger than the season's usual, or that could not be checked: said in the open, not behind the disclosure. */
+function Unusual({ evidence, today }: { evidence: Behind; today: string }) {
+  const unusual = evidence.volume.filter((v) => v.unusual)
   return (
     <>
-      <p className={styles.fine}>
-        "This high on 38% of days at this time of year" means: in 2007-2017 the district was at that level or above on 38% of such days. The larger the
-        share, the less the level says about this day. Those are levels of the day itself, not forecasts. Residents are not the people in danger; how many
-        are is not known.
-      </p>
-      {evidence.volume
-        .filter((v) => v.date === today || v.unusual)
-        .map((v) => (
-          <p key={v.date + v.region} className={v.unusual ? styles.problem : styles.fine}>
-            {formatDayMonth(v.date)}, {REGION[v.region] ?? v.region}: {percent(v['Warning+'].share)} of cells at Warning or above. At this time of year in
-            2007-2017 it was usually {percent(v['Warning+'].median)}, and up to {percent(v['Warning+'].limit)} on 99 of 100 days.
-            {v.unseen
-              ? ' This is larger than on any of those days: the system was not tested on a day like this.'
-              : v.unusual && ' This is unusually large.'}
-          </p>
-        ))}
+      {unusual.length > 0 && (
+        <p className={styles.problem}>
+          Unusually many cells at Warning or above:{' '}
+          {unusual
+            .map(
+              (v) =>
+                `${formatDayMonth(v.date)} ${REGION[v.region] ?? v.region} ${percent(v['Warning+'].share)} (usually ${percent(v['Warning+'].median)}${v.unseen ? ', more than on any day tested' : ''})`,
+            )
+            .join('; ')}
+          .
+        </p>
+      )}
       {!evidence.volume.some((v) => v.date === today) && (
         <p className={styles.problem}>No cell has a score for {formatDayMonth(today)}, so the size of the day could not be checked.</p>
-      )}
-      {evidence.track_record.map((r) => (
-        <p key={r.region + r.month} className={styles.fine}>
-          {REGION[r.region] ?? r.region}, {MONTH.format(Date.UTC(2001, r.month - 1))} 2007-2017: a landslide was recorded on{' '}
-          {LEVELS.map(
-            (level) =>
-              `${r.levels[level]!.landslide_days} of ${r.levels[level]!.district_days.toLocaleString('en-IN')} district-days ${level === 'below Warning' ? level : `at ${level}`}`,
-          ).join(', ')}
-          .{!r.enough && ' Too few landslides in this month to say what a level is worth.'}
-          {r.same_season && r.same_season.ci[0] <= 1 && ' For this season it is not shown that a warning picks the day and not only the place.'}
-        </p>
-      ))}
-      {evidence.failed_checks.length > 0 && (
-        <p className={styles.fine}>
-          These counts are no chance of a landslide today: most landslides are never recorded, and the recorded rate was not stable from year to year (declared
-          check {evidence.failed_checks.map((c) => c.check).join(', ')} failed).
-        </p>
       )}
     </>
   )
 }
 
-function DistrictTable({ days, evidence }: { days: WarningDay[]; evidence: Extract<Evidence, { available: true }> | null }) {
+/** What the same levels were worth in 2007-2017. */
+function Trust({ evidence }: { evidence: Behind }) {
+  return (
+    <details className={styles.trust}>
+      <summary>How far to trust these levels</summary>
+      <ul>
+        <li>&ldquo;This high on 38% of days&rdquo; counts 2007-2017 at this time of year. The larger the share, the less the level says about this day.</li>
+        <li>Residents are everyone living in the raised cells, not the people in danger.</li>
+        {evidence.track_record.map((r) => (
+          <li key={r.region + r.month}>
+            {REGION[r.region] ?? r.region}, {MONTH.format(Date.UTC(2001, r.month - 1))} 2007-2017, district-days with a recorded landslide:{' '}
+            {LEVELS.map(
+              (level) => `${r.levels[level]!.landslide_days} of ${r.levels[level]!.district_days.toLocaleString('en-IN')} ${level === 'below Warning' ? level : `at ${level}`}`,
+            ).join(', ')}
+            .{!r.enough && ' Too few to say what a level is worth.'}
+            {r.same_season && r.same_season.ci[0] <= 1 && ' Not shown that a warning picks the day and not only the place.'}
+          </li>
+        ))}
+        {evidence.failed_checks.length > 0 && (
+          <li>
+            These counts are not the chance of a landslide today: most are never recorded, and the recorded rate changed from year to year (declared check{' '}
+            {evidence.failed_checks.map((c) => c.check).join(', ')} failed).
+          </li>
+        )}
+      </ul>
+    </details>
+  )
+}
+
+function DistrictTable({ days, evidence }: { days: WarningDay[]; evidence: Behind | null }) {
   const [all, setAll] = useState(false)
   const rows = districtRows(days)
   const known = days.filter((d) => d.available)
@@ -183,10 +194,6 @@ function DistrictTable({ days, evidence }: { days: WarningDay[]; evidence: Extra
           Districts without rain data, so not assessed: {unassessed.map((d) => `${d.unassessed.length} on ${formatDayMonth(d.date)}`).join(', ')}.
         </p>
       )}
-      <p className={styles.fine}>
-        The levels count snow as rain, so in winter a raised district may only have had snow. A district is raised by the share of its cells at a level. The rule was checked on past landslides for the day of the run only, not for the
-        forecast days. These are research results: official warnings come from the authorities.
-      </p>
     </>
   )
 }
@@ -200,7 +207,11 @@ function Warnings() {
   return (
     <>
       <DistrictTable days={query.data.days} evidence={evidence} />
-      {evidence && <Behind evidence={evidence} today={query.data.date} />}
+      {evidence && <Unusual evidence={evidence} today={query.data.date} />}
+      <p className={styles.fine}>
+        Research results, not official warnings. Snow counts as rain. The rule was checked for the day of the run only, not for the forecast days.
+      </p>
+      {evidence && <Trust evidence={evidence} />}
       <p className={styles.fine}>
         {query.data.attribution}
         {evidence && `. ${evidence.attribution}`}

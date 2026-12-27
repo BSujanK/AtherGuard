@@ -63,6 +63,12 @@ await check('the intro can be skipped', async () => {
   await page.getByRole('navigation').first().waitFor({ timeout: SLOW })
 })
 
+await check('the landing page has no bar and opens the live map', async () => {
+  if (await page.locator('nav[aria-label="Views"]').evaluate((nav) => nav.closest('[inert]') === null)) throw new Error('the bar is active on the landing page')
+  await page.getByRole('link', { name: 'Go straight to the live map' }).click()
+  await page.waitForURL('**/map')
+})
+
 await check('the status strip says what data is shown', async () => {
   await page.getByRole('list', { name: 'Cells by risk level' }).waitFor({ timeout: SLOW })
   const mode = await page.locator('[data-mode]').first().getAttribute('data-mode')

@@ -25,7 +25,8 @@ export default function Shell() {
   const chrome = useIntro((s) => s.chrome)
   const onMap = useMatch('/map') !== null
   const onDeck = useMatch('/deck') !== null
-  const onStory = useMatch('/') !== null || onDeck
+  const onHome = useMatch('/') !== null
+  const bar = chrome && !onHome && !onDeck
   const { pathname } = useLocation()
 
   // Every press glints: a band of light crosses the control (global.css `[data-glint]`). One listener for the whole app.
@@ -46,10 +47,7 @@ export default function Shell() {
   // The views share one scrolling region: each opens at its top, not where the last view was left.
   useLayoutEffect(() => {
     const view = document.getElementById('view')
-    if (!view) return
-    view.style.scrollBehavior = 'auto'      // the story scrolls smoothly; this reset must not
-    view.scrollTop = 0
-    view.style.scrollBehavior = ''
+    if (view) view.scrollTop = 0
   }, [pathname])
 
   return (
@@ -60,16 +58,16 @@ export default function Shell() {
             <TerrainScene />
           </Suspense>
         )}
-        <div className={styles.scrim} data-dim={!onMap && !onStory} aria-hidden="true" />
+        <div className={styles.scrim} data-dim={!onMap && !onHome && !onDeck} aria-hidden="true" />
 
         <div className={styles.column}>
-          {/* The presentation is full-screen: the bar steps away while it runs. */}
+          {/* The bar belongs to the application: the landing page and the presentation fill the screen without it. */}
           <motion.div
             className={styles.top}
             initial={false}
-            animate={{ y: chrome && !onDeck ? 0 : '-100%', opacity: chrome && !onDeck ? 1 : 0 }}
-            style={onDeck ? { position: 'absolute', insetInline: 0 } : undefined}
-            inert={!chrome || onDeck}
+            animate={{ y: bar ? 0 : '-100%', opacity: bar ? 1 : 0 }}
+            style={onHome || onDeck ? { position: 'absolute', insetInline: 0 } : undefined}
+            inert={!bar}
           >
             <StatusStrip>
               <NavLink to="/" end viewTransition className={styles.brand} aria-label="AetherGuard, the story of the chart">
@@ -103,7 +101,7 @@ export default function Shell() {
             className={styles.main}
             id="view"
             data-map={onMap}
-            data-story={onStory && !onDeck}
+            data-story={onHome}
             data-deck={onDeck}
             initial={false}
             animate={{ opacity: chrome ? 1 : 0 }}

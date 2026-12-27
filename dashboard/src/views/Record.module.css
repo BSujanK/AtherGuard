@@ -58,13 +58,49 @@
   border-block: 1px solid var(--border);
 }
 
+/* The same pill as the filters of the alert list. */
 .more {
   justify-self: start;
+  height: 2rem;
+  padding: 0 var(--sp-4);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.more:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.trust {
+  max-width: 72ch;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.trust summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--text-2);
+}
+
+.trust summary:hover {
+  color: var(--text);
+}
+
+.trust ul {
+  display: grid;
+  gap: var(--sp-1);
+  margin: var(--sp-2) 0 0;
+  padding-left: var(--sp-4);
 }
 
 .table {
   width: 100%;
-  min-width: 44rem;
   border-collapse: separate;
   border-spacing: 0;
   text-align: left;
@@ -90,11 +126,7 @@
 }
 
 .table tr > th:first-child {
-  position: sticky;
-  inset-inline-start: 0;
   min-width: 9rem;
-  background: var(--surface-sunken);
-  padding-left: var(--sp-3);
 }
 
 .table tbody th {
@@ -134,7 +166,7 @@
 }
 
 /* Narrow: one block per district with a line per day; the days below Warning are left out, the unknown ones are not. */
-@container (width < 40rem) {
+@container (width < 44rem) {
   .table,
   .table tbody,
   .table tr,
@@ -155,9 +187,7 @@
   }
 
   .table tr > th:first-child {
-    position: static;
     padding: 0;
-    background: none;
   }
 
   .table tbody th,
