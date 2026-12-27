@@ -103,6 +103,9 @@ They were written down before the results and stay failed.
 - **Live record.** The service started on 16 October 2026. [accountability.md](../reports/accountability.md) says what it
   issued in time and what it missed.
 
+- **Older feature tables look slightly ahead.** In the frozen station tables (`integ_` columns) 244 of 3,374 station-days carry a trust
+  value that was only certain a few days later. No live or frozen hazard model reads them.
+
 ## Where it lives
 
 The frozen models are in the public run kit (`BSujanK/aetherguard-run-kit` on Hugging Face), each file with its SHA-256. Settings:

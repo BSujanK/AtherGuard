@@ -1269,7 +1269,9 @@ def _write_bulletin(day: date, cfg: dict, summary: dict) -> None:
     top_ids = [c["cell_id"] for info in summary["leads"].values() if info["published"] for c in info["top_cells"]]
     places = bulletin.place_labels(project_path(cfg["places_table"]) if cfg.get("places_table") else None, top_ids)
     summary["bulletin"] = path.name
-    path.write_text(bulletin.render(summary, places), encoding="utf-8")
+    part = path.with_name(path.name + ".part")
+    part.write_text(bulletin.render(summary, places), encoding="utf-8")
+    os.replace(part, path)
 
 
 @dataclass(frozen=True)

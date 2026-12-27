@@ -9,3 +9,24 @@ Environment for every command here: AETHERGUARD_DATA_DIR = the main checkout's d
 - `python -m aetherguard.verify.reproduce`: 36,611 numbers in 6 files computed again, difference 0 (6 minutes).
 - Models of all five seeds trained again (resume: the same command with the seeds still missing in reports/phase13_reproduction.json):
   `python -m aetherguard.verify.reproduce --fit-seed 0 --fit-seed 1 --fit-seed 2 --fit-seed 3 --fit-seed 4`
+
+Fixes and checks, evening of 27 December (commits 5610a2a to the newest on this branch):
+
+- Four code lists worked through: dashboard, server and scripts, live chain, hazard and verification, pipeline reports. Reports rebuilt
+  from stored results, with no model fitted and no held-out outcome read.
+- **A rebuilt report would have stopped the live run.** `reports/phase7_static_susceptibility.json` is one of the files the live v4 is
+  frozen with; its new time stamp changed the digest and `load_live_model` refuses a changed file. Found by re-scoring live days before
+  the merge. The file is restored, and `tests/test_hazard_freeze.py` now pins the six files the live models are frozen with. Never write
+  these again: configs/hazard_v3.yaml, configs/hazard_model_v4_live.yaml, configs/hazard_model_v4_static_live.yaml,
+  reports/phase6_v3_cv_report.json, reports/phase7_static_susceptibility.json, reports/phase8_leads_v5_heldout.json.
+  The generator of the phase 7 text says "as recorded in the spec, section 6" where the committed page does not; left so.
+- Audit with re-scoring of the live days 26 and 27 December by this branch: 183,960 rows each, 0 violations.
+- Full suite in 47 batches: 3 tests expected behaviour that these commits changed (report written once; report wording; a day counts when
+  its run.json exists). They were changed to the new rule and pass.
+- 55 dashboard screenshots are no longer tracked (`dashboard/scripts/screenshots.ts` writes them; they stay in the history).
+- Full replay of 26 December in backtest mode, code of `main` against this branch, separate scratch copies: every probability, level,
+  feature and district warning is identical for all four days. New: `alert_evidence.json`. Changed: the reasons of D+2 and D+3 name the forecast that was used
+  (`ecmwf_ens_mean`) where they always said `gfs`. 160 s against 144 s.
+- Independent review of the code diff: approved with fixes. Done: a copy of the cloud days into another folder no longer writes this
+  tree's replay store; the integ stage of the pipeline reuses its verified tables again; the bulletin and health.json are written
+  completely or not at all. Left: one day whose gauge tables fail stops the later days of a cloud copy (it is reported and retried).

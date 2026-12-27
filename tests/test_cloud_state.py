@@ -294,7 +294,7 @@ def test_push_removes_the_files_of_the_day_that_the_run_deleted(hub, tmp_path):
     assert hub["commits"][0]["removed"] == [lead]
 
 
-def test_a_copied_day_answers_the_cell_detail_and_the_gauges_too(hub, tmp_path):
+def test_a_copied_day_answers_the_cell_detail_and_the_gauges_too(hub, tmp_path, monkeypatch):
     import io
 
     import pandas as pd
@@ -312,6 +312,9 @@ def test_a_copied_day_answers_the_cell_detail_and_the_gauges_too(hub, tmp_path):
                     f"{store}/store_manifest.json": json.dumps({"sets": {"live": {"dates": [str(DAY)], "source": "live runner",
                                                                                  "thresholds": {"watch": 1e-6}}}}).encode()}
     live, replay = tmp_path / "live", tmp_path / "replay"
+    monkeypatch.setattr(cloud_state, "REPO_ROOT", tmp_path / "tree")
+    assert cloud_state.main(["pull-live", "--missing", "--live-dir", str(tmp_path / "copy")]) == 0
+    assert not (tmp_path / "tree").exists()                      # a copy made elsewhere leaves this tree's store alone
     assert cloud_state.main(["pull-live", "--missing", "--live-dir", str(live), "--replay-dir", str(replay)]) == 0
     held = ReplayStore(replay)
     assert held.cell(2, str(DAY))[1]["risk"] == 0.2 and held.sensors(str(DAY))[1]["trust"].tolist() == [0.9]

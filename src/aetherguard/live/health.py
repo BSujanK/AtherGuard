@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from . import issue_log, republish
+from .sources import write_json_atomic
 
 GAP_DAYS = 7
 SYNC_DAYS = 2                             # an older copy from the cloud run counts as failed
@@ -83,8 +84,7 @@ def main(live_dir: Path, day: date, deadline: str = "00:00", now: datetime | Non
     result = check(live_dir, day, now, laptop)
     failed = bool(result["failures"] or (result["late"] and now >= limit))
     result.update(checked_ist=now.isoformat(timespec="seconds"), healthy=not (result["failures"] or result["late"]))
-    Path(live_dir).mkdir(parents=True, exist_ok=True)
-    (Path(live_dir) / "health.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    write_json_atomic(Path(live_dir) / "health.json", result)
     for text in result["failures"]:
         print(f"FAILURE: {text}")
     for text in result["late"]:

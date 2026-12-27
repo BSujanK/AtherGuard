@@ -335,13 +335,16 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     which.add_argument("--missing", action="store_true", help="every day the live directory has no finished run of")
     live.add_argument("--before", type=date.fromisoformat, default=None, help="only days before this one, YYYY-MM-DD")
     live.add_argument("--live-dir", type=Path, default=REPO_ROOT / LIVE_DIR)
-    live.add_argument("--replay-dir", type=Path, default=REPO_ROOT / REPLAY_DIR, help="the replay store the days are added to")
+    live.add_argument("--replay-dir", type=Path, default=None,
+                      help="the replay store the days are added to (default: this tree's own for its own live directory, else none)")
     live.add_argument("--time-limit", type=float, default=None, help="give up after this many seconds")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_arguments(argv)
+    if args.command == "pull-live" and args.replay_dir is None and args.live_dir.resolve() == (REPO_ROOT / LIVE_DIR).resolve():
+        args.replay_dir = REPO_ROOT / REPLAY_DIR
     try:
         if args.command == "squash":
             return squash()
