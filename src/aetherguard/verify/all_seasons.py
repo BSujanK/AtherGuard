@@ -3,13 +3,14 @@
     python -m aetherguard.verify.all_seasons sums [--workers 2]    # per year and window: summed risk and landslides
     python -m aetherguard.verify.all_seasons levels [--workers 2]  # per year: levels under the factors fitted without it
     python -m aetherguard.verify.all_seasons report                # the declared checks, reports/phase13_all_season_levels.json
+    python -m aetherguard.verify.all_seasons sample | levels --treatment weather | report --treatment weather   # section 2b
 
 Spec, with the checks declared first: docs/superpowers/specs/2026-12-28-aetherguard-all-season-levels.md.
 
 The risk of a cell-day outside June-September is multiplied by a factor c <= 1 before it is compared with the Warning and
 Emergency thresholds (the same as dividing the thresholds by c). c belongs to a stratum: the period where the last 7 days'
-precipitation was mostly liquid, or one stratum for all periods where it was mostly snow. Today's chain still decides Watch:
-a corrected cell can fall from Warning or Emergency to Watch and nowhere else. Nothing here reads a year after 2017.
+precipitation was mostly liquid, or one stratum for all periods where it was mostly snow. That treatment failed its detection
+check; in the second one (`weather`) c is a function of the period and the day's weather. In both, today's chain decides Watch: a corrected cell can fall from Warning or Emergency to Watch and nowhere else. Nothing here reads a year after 2017.
 """
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ import json
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -40,7 +42,8 @@ from .heldout import event_clusters, late_store
 from .matching import match
 
 SPEC = "docs/superpowers/specs/2026-12-28-aetherguard-all-season-levels.md"
-REPORT = "phase13_all_season_levels.json"
+TREATMENTS = ("strata", "weather")
+REPORTS = {"strata": "phase13_all_season_levels.json", "weather": "phase13_all_season_levels_weather.json"}
 REGIONS = O.REGIONS
 WINDOWS = Y.WINDOWS
 PERIODS = ("monsoon", "october", "cold", "premonsoon")
@@ -50,6 +53,9 @@ _PERIOD_OF_MONTH = np.array([0, 2, 2, 3, 3, 3, 0, 0, 0, 0, 1, 2, 2])   # index 0
 PRIOR = 5.0                    # expected landslides the pooled ratio weighs as (spec section 2)
 MIN_RATIO = 0.5
 MIN_KEPT = 0.8
+FEATURES = ("log_risk", "log_acc_1", "log_acc_3", "log_acc_7", "liquid_share")
+RIDGE = 4.0
+KEEP_ONE_IN = 40
 BOOT = {"draws": 2000, "seed": 20261228}
 CHAINS = ("today", "corrected")
 CLEAN = "licence_clean"
@@ -86,9 +92,40 @@ def fit_factors(sums: dict[str, dict]) -> dict:
             "monsoon_ratio": ratio}
 
 
-def corrected_rows(rows: np.ndarray, strata: np.ndarray, factors: dict[str, float]) -> np.ndarray:
-    """`rows` (cells, days, 3) with the Warning and Emergency thresholds divided by the factor of the cell-day's stratum."""
-    c = np.array([factors[s] for s in STRATA])[strata]
+def fit_weather(z: np.ndarray, period: np.ndarray, expected: np.ndarray, landslide: np.ndarray, weight: np.ndarray) -> dict:
+    """Section 2b: Poisson regression of `landslide` with offset log(`expected`), one constant per period of OUT (`period` holds
+    indices into PERIODS) and ridge-penalised slopes of the standardised `z`."""
+    mean = np.average(z, axis=0, weights=weight)
+    sd = np.sqrt(np.average((z - mean) ** 2, axis=0, weights=weight))
+    x = np.column_stack([(period[:, None] == np.arange(1, len(PERIODS))).astype(float), (z - mean) / sd])
+    penalty = np.r_[np.zeros(len(OUT)), np.full(z.shape[1], RIDGE)]
+    beta = np.zeros(x.shape[1])
+    for _ in range(50):
+        mu = weight * expected * np.exp(x @ beta)
+        step = np.linalg.solve((x * mu[:, None]).T @ x + np.diag(penalty), x.T @ (weight * landslide - mu) - penalty * beta)
+        beta += np.clip(step, -1, 1)
+        if np.abs(step).max() < 1e-8:
+            break
+    else:
+        raise ValueError("the weather correction did not converge")
+    return {"constant": dict(zip(OUT, beta[:len(OUT)].tolist())), "slope": dict(zip(FEATURES, beta[len(OUT):].tolist())),
+            "mean": mean.tolist(), "sd": sd.tolist()}
+
+
+def weather_factor(fit: dict, z: np.ndarray, period: np.ndarray) -> np.ndarray:
+    """c of cell-days with features `z` (..., features) in `period` (index into PERIODS); 1 in the monsoon."""
+    constant = np.array([0.0, *(fit["constant"][p] for p in OUT)])[period]
+    slope = np.array([fit["slope"][f] for f in FEATURES])
+    c = np.exp(constant + ((z - np.array(fit["mean"])) / np.array(fit["sd"])) @ slope)
+    return np.where(period == 0, 1.0, np.minimum(c, 1.0))
+
+
+def stratum_factor(factors: dict[str, float], strata: np.ndarray) -> np.ndarray:
+    return np.array([factors[s] for s in STRATA])[strata]
+
+
+def corrected_rows(rows: np.ndarray, c: np.ndarray) -> np.ndarray:
+    """`rows` (cells, days, 3) with the Warning and Emergency thresholds divided by the cell-day's factor `c`."""
     out = rows.copy()
     out[..., 1:] /= c[..., None]
     return out
@@ -170,8 +207,8 @@ def development_landslides() -> pd.DataFrame:
             .drop_duplicates(["cell_id", "date"]).reset_index(drop=True))
 
 
-def snow_mask(y: O.Year, cfg: dict) -> np.ndarray:
-    """(cells, panel days): less than the configured share of the last 7 days' precipitation was liquid."""
+def liquid_shares(y: O.Year, cfg: dict) -> np.ndarray:
+    """(cells, panel days): the liquid share of the last 7 days' precipitation, NaN where it is not defined."""
     block = cfg["precip_phase"]
     flat = IF.cell_pixels(y.cell_ids)
     if (flat < 0).any():
@@ -181,8 +218,16 @@ def snow_mask(y: O.Year, cfg: dict) -> np.ndarray:
     first, length = y.panel.days[0] - timedelta(days=PP.WINDOW_DAYS), len(y.panel.days) + PP.WINDOW_DAYS
     rain = late_store(cfg).gather(rows, cols, first, length)
     phase = PhaseStore(project_path(cfg["imerg"]["processed_dir"]), "late").gather(rows, cols, first, length)
-    share = liquid_share(rain, phase, float(block["min_acc_mm"]))
-    return (share < float(block["mostly_snow_liquid_share_below"]))[back]
+    return liquid_share(rain, phase, float(block["min_acc_mm"]))[back]
+
+
+def weather_features(y: O.Year, card: dict, share: np.ndarray) -> np.ndarray:
+    """(cells, panel days, FEATURES); a cell-day without a score has NaN risk and stays NaN."""
+    warning = np.array([card[r].as_array()[1] for r in y.region])[:, None]
+    with np.errstate(divide="ignore"):
+        log_risk = np.log(np.asarray(y.panel["risk"], dtype=np.float64) / warning)
+    return np.stack([log_risk, *(np.log1p(np.asarray(y.panel[f"acc_{w}"], dtype=np.float64)) for w in (1, 3, 7)),
+                     np.where(np.isfinite(share), share, 1.0)], axis=-1)
 
 
 def _year(year: int, window: str):
@@ -191,8 +236,9 @@ def _year(year: int, window: str):
     slides = development_landslides()
     y = O.Year(year, window, slides, panel=None)
     y.events = y.events.merge(slides, on=["cell_id", "date"], how="left", validate="one_to_one")
-    strata = strata_of(panel_periods(y), snow_mask(y, cfg))
-    return y, strata, config, rules, card
+    share = liquid_shares(y, cfg)
+    strata = strata_of(panel_periods(y), share < float(cfg["precip_phase"]["mostly_snow_liquid_share_below"]))
+    return y, share, strata, config, rules, card
 
 
 def _event_rows(y: O.Year) -> tuple[np.ndarray, np.ndarray]:
@@ -213,12 +259,16 @@ def sums_path(window: str, year: int) -> Path:
     return results_dir() / f"sums_{window}_{year}.json"
 
 
-def levels_path(window: str, year: int) -> Path:
-    return results_dir() / f"levels_{window}_{year}.json"
+def sample_path(window: str, year: int) -> Path:
+    return results_dir() / f"sample_{window}_{year}.npz"
+
+
+def levels_path(window: str, year: int, treatment: str = "strata") -> Path:
+    return results_dir() / f"levels_{'' if treatment == 'strata' else treatment + '_'}{window}_{year}.json"
 
 
 def sums_year(window: str, year: int) -> str:
-    y, strata, _, _, card = _year(year, window)
+    y, _, strata, _, _, card = _year(year, window)
     risk, strata = y.risk, strata[:, y.first:]
     warning = np.array([card[r].as_array()[1] for r in y.region])[:, None]
     above = y.scored & (np.nan_to_num(risk) >= warning)
@@ -234,6 +284,33 @@ def sums_year(window: str, year: int) -> str:
             out[s][r] = {"cell_days": int(here.sum()), "risk": float(risk[cells][here].sum()), "landslides": int(ev.sum())}
     dump_json(sums_path(window, year), {"year": year, "window": window, "sums": out})
     return f"{window} {year}"
+
+
+def sample_year(window: str, year: int) -> str:
+    """Section 2b: every licence-clean landslide cell-day outside the monsoon at or above Watch, and one in KEEP_ONE_IN others."""
+    y, share, _, _, _, card = _year(year, window)
+    z = weather_features(y, card, share)[:, y.first:]
+    periods = np.broadcast_to(panel_periods(y)[y.first:], y.scored.shape)
+    watch = np.array([card[r].as_array()[0] for r in y.region])[:, None]
+    use = y.scored & (np.nan_to_num(y.risk) >= watch) & (periods != 0)
+    ci, di = _event_rows(y)
+    clean = (y.events["source"] == CLEAN).to_numpy()
+    slide = np.zeros(use.shape, dtype=bool)
+    slide[ci[clean], di[clean]] = True
+    drawn = np.random.default_rng([BOOT["seed"], year, WINDOWS.index(window)]).random(use.shape) < 1 / KEEP_ONE_IN
+    cells, days = np.nonzero(use & (slide | drawn))
+    hit = slide[cells, days]
+    np.savez(sample_path(window, year), z=z[cells, days], period=periods[cells, days], risk=y.risk[cells, days], landslide=hit,
+             region=np.array([REGIONS.index(r) for r in y.region])[cells], weight=np.where(hit, 1.0, float(KEEP_ONE_IN)))
+    return f"{window} {year}"
+
+
+def weather_fit(without: int | None = None) -> dict:
+    parts = [np.load(sample_path(w, year)) for year in burden.DEV_YEARS if year != without for w in WINDOWS]
+    d = {k: np.concatenate([p[k] for p in parts]) for k in ("z", "period", "risk", "landslide", "region", "weight")}
+    ratio = fit_factors(total_sums(without))["monsoon_ratio"]
+    expected = d["risk"] * np.array([ratio[r] for r in REGIONS])[d["region"]]
+    return fit_weather(d["z"], d["period"], expected, d["landslide"].astype(float), d["weight"])
 
 
 def total_sums(without: int | None = None) -> dict:
@@ -260,18 +337,24 @@ def published(y: O.Year, card: dict, config, rules, rows: np.ndarray, uncertain:
     return D.levels_from_raw(season, raw, config, rules, row_thresholds=rows)[:, y.first:]
 
 
-def both_chains(y: O.Year, strata: np.ndarray, factors: dict, card: dict, config, rules) -> dict[str, np.ndarray]:
+def both_chains(y: O.Year, c: np.ndarray, card: dict, config, rules) -> dict[str, np.ndarray]:
     rows = base_rows(y, card)
     uncertain = Y.panel_season(y) != Y.SEASONS.index("post_monsoon")
     today = published(y, card, config, rules, rows, uncertain)
-    second = published(y, card, config, rules, corrected_rows(rows, strata, factors), uncertain)
+    second = published(y, card, config, rules, corrected_rows(rows, c), uncertain)
     return {"today": today, "corrected": lowered(today, second)}
 
 
-def levels_year(window: str, year: int) -> str:
-    factors = fit_factors(total_sums(without=year))["factors"]
-    y, strata, config, rules, card = _year(year, window)
-    chains = both_chains(y, strata, factors, card, config, rules)
+def levels_year(treatment: str, window: str, year: int) -> str:
+    y, share, strata, config, rules, card = _year(year, window)
+    if treatment == "strata":
+        factors = fit_factors(total_sums(without=year))["factors"]
+        c = stratum_factor(factors, strata)
+    else:
+        factors = weather_fit(without=year)
+        z = np.nan_to_num(weather_features(y, card, share), neginf=0.0)
+        c = weather_factor(factors, z, np.broadcast_to(panel_periods(y), strata.shape))
+    chains = both_chains(y, c, card, config, rules)
     periods, scored = panel_periods(y)[y.first:], y.scored
     snow = strata[:, y.first:] == STRATA.index("snow")
     ci, di = _event_rows(y)
@@ -291,15 +374,15 @@ def levels_year(window: str, year: int) -> str:
                 for r in REGIONS} for pi, p in enumerate(PERIODS)}
         events[name] = levels[ci, di]
         near = match(levels, y.cell_ids, y.days, y.events, O.TOLERANCES["tolerant"])
-        found = pd.DataFrame({"cell_id": near.events["cell_id"], "date": pd.to_datetime(near.events["date"]).dt.strftime("%Y-%m-%d"),
-                              f"{name}_near": near.event_level.astype(int)})
+        found = pd.DataFrame({"cell_id": near.events["cell_id"], f"{name}_near": near.event_level.astype(int),
+                              "date": pd.to_datetime(near.events["date"]).dt.strftime("%Y-%m-%d")})
         events = events.merge(found, on=["cell_id", "date"], how="left", validate="one_to_one")
         out["event_cells"][name] = {
             PERIODS[pi]: [[int(y.cell_ids[c]), int(scored[c][periods == pi].sum()),
                            *(int(((levels[c] >= k) & scored[c])[periods == pi].sum()) for k in Y.LEVELS)] for c in watched]
             for pi in np.unique(periods)}
     out["events"] = events.to_dict("records")
-    dump_json(levels_path(window, year), jsonable(out))
+    dump_json(levels_path(window, year, treatment), jsonable(out))
     return f"{window} {year}"
 
 
@@ -313,8 +396,8 @@ def run(step, path, workers: int, say=print) -> None:
 
 # ------------------------------------------------------------------------------------------------ the declared checks
 
-def collect() -> dict:
-    parts = [json.loads(levels_path(w, y).read_text(encoding="utf-8")) for y in burden.DEV_YEARS for w in WINDOWS]
+def collect(treatment: str) -> dict:
+    parts = [json.loads(levels_path(w, y, treatment).read_text(encoding="utf-8")) for y in burden.DEV_YEARS for w in WINDOWS]
     events = pd.DataFrame([e for p in parts for e in p["events"]])
     events["slide_id"] = event_clusters(events[["cell_id", "date"]])
     events["storm_id"] = storm_clusters(events["slide_id"], events["cell_id"], events["date"])
@@ -365,17 +448,20 @@ def decide(corrected: dict, found: dict, parts: list[dict]) -> dict:
     return {**checks, "all": all(checks.values())}
 
 
-def build_report() -> dict:
-    data = collect()
+def build_report(treatment: str) -> dict:
+    data = collect(treatment)
+    if treatment == "strata":
+        fitted = {"factors_all_years": fit_factors(total_sums()),
+                  "factors_without_year": {str(y): fit_factors(total_sums(without=y))["factors"] for y in burden.DEV_YEARS}}
+    else:
+        fitted = {"factors_all_years": weather_fit(), "factors_without_year": {str(y): weather_fit(y) for y in burden.DEV_YEARS}}
     clean, everything = (CLEAN,), (CLEAN, BIPAD)
     corrected = evaluate(data, "corrected", clean)
     burden_table = {name: {p: {r: {"cell_days": int(sum(x["counts"][name][p][r]["cell_days"] for x in data["parts"])),
                                    "at_or_above": [int(v) for v in data["exposure"][name][p][r]]} for r in REGIONS}
                            for p in PERIODS} for name in CHAINS}
     return {"spec": SPEC, "years": [burden.DEV_YEARS[0], burden.DEV_YEARS[-1]], "bootstrap": BOOT,
-            "factors_all_years": fit_factors(total_sums()),
-            "factors_without_year": {str(y): fit_factors(total_sums(without=y))["factors"] for y in burden.DEV_YEARS},
-            "sums": total_sums(), "burden": burden_table,
+            "treatment": treatment, **fitted, "sums": total_sums(), "burden": burden_table,
             "licence_clean": {"today": evaluate(data, "today", clean), "corrected": corrected, "slides_found": kept(data, clean)},
             "with_nepal_register": {"today": evaluate(data, "today", everything),
                                     "corrected": evaluate(data, "corrected", everything),
@@ -385,16 +471,19 @@ def build_report() -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("step", choices=("sums", "levels", "report"))
+    parser.add_argument("step", choices=("sums", "sample", "levels", "report"))
+    parser.add_argument("--treatment", choices=TREATMENTS, default="strata")
     parser.add_argument("--workers", type=int, default=2)
     args = parser.parse_args(argv)
     if args.step == "sums":
         run(sums_year, sums_path, args.workers)
+    elif args.step == "sample":
+        run(sample_year, sample_path, args.workers)
     elif args.step == "levels":
-        run(levels_year, levels_path, args.workers)
+        run(partial(levels_year, args.treatment), partial(levels_path, treatment=args.treatment), args.workers)
     else:
-        result = jsonable(build_report())
-        dump_json(PROJECT_ROOT / "reports" / REPORT, result)
+        result = jsonable(build_report(args.treatment))
+        dump_json(PROJECT_ROOT / "reports" / REPORTS[args.treatment], result)
         print(json.dumps(result["decision"]))
     return 0
 

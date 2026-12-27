@@ -17,3 +17,5 @@ Request (user, 28 December 2026): resolve the out-of-season limits behind the no
   D4 held. Not adopted. reports/phase13_all_season_levels.json holds it. Development years only; no held-out record read.
 - 28 Dec: stations (July-November 2026): a gauge tells more than the season's average up to 25 km (reports/phase13_station_agreement.json). 191 stations
   report on most days; 6.5% of the scored cells have one within 25 km.
+- 28 Dec: second treatment (`weather`, spec section 2b) declared after the first one's development result and before its own. Run: `sample --workers 2`, then
+  `levels --treatment weather --workers 2` (both resume from the files present, log data/logs/all_seasons_weather.log), then `report --treatment weather`.

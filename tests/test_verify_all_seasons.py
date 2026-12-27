@@ -16,7 +16,7 @@ FACTORS = {"monsoon": 1.0, "october": 0.5, "cold": 0.5, "premonsoon": 0.5, "snow
 
 def chains(y, snow=False):
     strata = A.strata_of(A.panel_periods(y), np.full((2, len(y.panel.days)), snow))
-    return A.both_chains(y, strata, FACTORS, CARD, CONFIG, RULES)
+    return A.both_chains(y, A.stratum_factor(FACTORS, strata), CARD, CONFIG, RULES)
 
 
 def test_every_month_has_its_period():
@@ -121,3 +121,22 @@ def test_all_four_checks_must_hold():
 def test_a_year_after_2017_is_refused():
     with pytest.raises(ValueError):
         A._year(2018, "jun_dec")
+
+
+def test_the_weather_correction_recovers_a_known_one_and_never_raises():
+    rng = np.random.default_rng(1)
+    n = 200_000
+    z = rng.normal(size=(n, 5)) * [1, 2, 1, 1, 0.5] + 1
+    period, expected = rng.integers(1, 4, n), np.full(n, 0.02)
+    true = np.exp(np.array([0, -1.0, -2.0, -1.5])[period] + 0.6 * (z[:, 0] - 1))
+    fit = A.fit_weather(z, period, expected, rng.poisson(expected * true).astype(float), np.ones(n))
+    assert fit["slope"]["log_risk"] == pytest.approx(0.6, abs=0.1) and abs(fit["slope"]["log_acc_3"]) < 0.1
+    assert fit["constant"]["cold"] == pytest.approx(-2.0, abs=0.15)
+    c = A.weather_factor(fit, z, period)
+    assert c.max() == 1.0 and c.min() > 0
+    assert (A.weather_factor(fit, z[:5], np.zeros(5, dtype=int)) == 1.0).all()
+
+
+def test_the_correction_moves_warning_and_emergency_thresholds_only():
+    rows = np.ones((1, 2, 3)) * [1.0, 2.0, 4.0]
+    assert A.corrected_rows(rows, np.array([[1.0, 0.5]])).tolist() == [[[1.0, 2.0, 4.0], [1.0, 4.0, 8.0]]]

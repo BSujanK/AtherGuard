@@ -35,6 +35,20 @@ monsoon; the cold months get their rain and snow from western disturbances.
   same sources. Nepal's register is shown beside and enters no factor.
 - June to September is unchanged, cell-day by cell-day. The risk that is published does not change either; only the level does.
 
+### 2b. Second treatment (28 December 2026, written after the first one's development result)
+
+The factors of section 2 failed D3: 114 of the 147 slides found at Warning or above were kept (77.6%). The losses were in March to May (21) and in
+mostly-snow weather (7), where one number treats a day of drizzle and a day of heavy rain alike. The second treatment replaces the number by a function of the
+day's weather. Everything else is unchanged, the checks of section 3 included. There is no third treatment on these data.
+
+- `c = min(1, exp(a + b . z))`, `a` one constant per period, `z` = log of risk over the region's Warning threshold, log(1 + mm) of the last day, 3 days
+  and 7 days, and the liquid share (1 where it is not defined).
+- Poisson regression of the landslide cell-days on the number the monsoon ratio gives for the risk (offset), over the scored cell-days outside the monsoon
+  at or above the Watch threshold: every landslide and one in 40 of the rest at weight 40, drawn with a fixed seed. `z` is standardised and `b` has a ridge
+  penalty of 4. No setting is searched.
+- Height, position and population are left out on purpose. Fewer slides are recorded where few people live, and a correction that knew the place would learn that
+  as safety.
+
 ## 3. Development checks (2007-2017, factors of a year fitted without it)
 
 "Rate" is landslide cell-days per published cell-day at the level, on the cell and day. The rate ratio is the landslides found outside the monsoon
@@ -47,7 +61,7 @@ over the number the monsoon rates of the same regions give. Intervals: 95%, boot
 - D4. Landslide cell-days at Warning or above exceed the number expected from the same cells' share of such days in the same period
   (interval of the ratio above 1), for the three periods together.
 
-All four must hold. Otherwise nothing is adopted and the notice stays.
+All four must hold for a treatment to be adopted. If none passes, the notice stays.
 
 ## 4. The one test on 2018-2025
 
