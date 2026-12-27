@@ -318,7 +318,7 @@ def top_section(summary: dict, places: dict[int, str] | None = None) -> list[str
                   "|---|" + "---|" * (6 + named)]
         for c in info["top_cells"]:
             top = measured_max(summary, key, c["region"])
-            band = "" if c["risk_lo"] is None else f" ({_risk(c['risk_lo'], top)}-{_risk(c['risk_hi'], top)})"
+            band = "" if c["risk_lo"] is None else f" ({_risk(c['risk_lo'], top)} to {_risk(c['risk_hi'], top)})"
             why = "; ".join([*c["codes"], *c["reasons"]]) or "-"
             conf = c["confidence"] + (f" [{', '.join(c['confidence_causes'])}]" if c["confidence_causes"] else "")
             where = f" {places.get(c['cell_id'], '-')} |" if named else ""
