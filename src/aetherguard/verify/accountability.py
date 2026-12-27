@@ -30,6 +30,7 @@ from ..hazard.jsonio import dump_json
 from ..grid import region_of
 from ..live import issue_log
 from ..live.republish import scored
+from ..manifest import sha256_file
 from . import case_crossover as cc
 from .heldout import event_clusters
 from .ledger import load_reported
@@ -77,8 +78,8 @@ def statement(first: dict[date, dict], target: date, lead: int) -> tuple[dict | 
 class Record:
     """Levels said in time, per lead: `levels[lead]` is cells x days, -1 where nothing was said (or the cell has no row)."""
 
-    def __init__(self, live_dir: Path, cells: pd.DataFrame, today: date) -> None:
-        self.entries = issue_log.all_entries(live_dir)
+    def __init__(self, live_dir: Path, cells: pd.DataFrame, today: date, entries: list[dict] | None = None) -> None:
+        self.entries = issue_log.all_entries(live_dir) if entries is None else entries
         if not self.entries:
             raise ValueError("the issue log is empty: run `python -m aetherguard.live log import` or a live run first")
         self.first = first_publications(self.entries)
@@ -147,9 +148,10 @@ def service(record: Record, today: date) -> dict:
 def independent(events: pd.DataFrame) -> pd.DataFrame:
     """One row per landslide: the most precisely located report of each group within 10 km and 1 day."""
     if events.empty:
-        return events.assign(reports=pd.Series(dtype="int64"))
+        return events.assign(reports=pd.Series(dtype="int64"), first_date=events["date"])
     events = events.assign(cluster=event_clusters(events[["cell_id", "date"]]))
     events["reports"] = events.groupby("cluster")["cell_id"].transform("size")
+    events["first_date"] = events.groupby("cluster")["date"].transform("min")
     return (events.sort_values(["cluster", "accuracy_km", "date"], na_position="last").drop_duplicates("cluster")
             .sort_values(["date", "cell_id"]).drop(columns="cluster").reset_index(drop=True))
 
@@ -226,31 +228,73 @@ def skill(record: Record, found: list[dict]) -> list[dict]:
 
 # ------------------------------------------------------------------------------------------------ running score
 
-def running_score(record: Record, events: pd.DataFrame, calendar: dict, today: date) -> dict:
-    """The evidence that the alerts know the day (spec 2026-12-27, section 13): per region, a bet on the date of every landslide
-    against the calendar of the storms of 2007-2017, multiplied over the closed months."""
+def closed_file(live_dir: Path) -> Path:
+    return Path(live_dir) / issue_log.ISSUED_DIR / "running_score" / "closed.jsonl"
+
+
+def closed_months(live_dir: Path) -> list[dict]:
+    """The months already scored, oldest first. They are never computed again."""
+    path = closed_file(live_dir)
+    lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.is_file() else []
+    for before, line in zip([issue_log.GENESIS, *(e["hash"] for e in lines)], lines):
+        if line["previous"] != before or line["hash"] != issue_log.entry_hash(line):
+            raise issue_log.IssueLogError(f"{path.name}: the line of {line['month']} was changed after it was written")
+    return lines
+
+
+def month_bets(record: Record, slides: pd.DataFrame, calendar: dict, month: pd.Period) -> dict:
+    """{region: its landslides in `month` and the value of the bet on their dates}."""
+    whole = pd.date_range(month.start_time, month.end_time.normalize())
+    index = np.array([j for j, day in enumerate(record.days) if whole[0].date() <= day <= whole[-1].date()])
+    observed = whole.isin(pd.to_datetime([record.days[j] for j in index]))
+    said = np.array([why is None for why in record.why[SCORE_LEAD]])
     panel = record.cells["cell_id"].to_numpy(dtype=np.int64)
-    near = rows_within(events["cell_id"].to_numpy(dtype=np.int64), panel, TOLERANCE_KM) if len(events) else []
-    months = pd.PeriodIndex(record.days, freq="M")
-    closed = [m for m in months.unique() if today > m.end_time.date() + timedelta(days=CLOSING_DAYS)]
-    regions = [region_of(a, o) for a, o in zip(events["latitude"], events["longitude"])]
     out = {}
     for region, storms in calendar["storm_days_of_year"].items():
-        rows = []
-        for month in closed:
-            index = np.flatnonzero(months == month)
-            law = cc.calendar_law(np.array([record.days[j].timetuple().tm_yday for j in index]), np.array(storms))
-            shares, came = [], []
-            for where, day, cells in zip(regions, events["date"], near):
-                if where == region and day.to_period("M") == month:
-                    shares.append((record.around(cells, SCORE_LEAD)[index] >= SCORE_LEVEL).astype(float))
-                    came.append(record.days.index(day.date()) - int(index[0]))
-            rows.append({"month": str(month), "storms": len(came), "alert_days": [int(s.sum()) for s in shares],
-                         "e_value": cc.month_e_value(shares, came, cc.BET, law)})
-        path = cc.running_evidence([r["e_value"] for r in rows]).tolist()
-        out[region] = {"months": rows, "storms": sum(r["storms"] for r in rows), "score": path[-1] if path else 1.0,
-                       "limit_reached": any(v >= cc.EVIDENCE_LIMIT for v in path)}
+        law, bets = cc.calendar_law(whole.day_of_year.to_numpy(), np.array(storms))[observed], []
+        own = slides[(slides["region"] == region) & (slides["first_date"].dt.to_period("M") == month)]
+        near = rows_within(own["cell_id"].to_numpy(dtype=np.int64), panel, TOLERANCE_KM) if len(own) else []
+        for (_, slide), cells in zip(own.iterrows(), near):
+            if len(cells):
+                alert = (record.around(cells, SCORE_LEAD) >= SCORE_LEVEL).astype(float)
+                j = record.days.index(slide["first_date"].date())
+                bets.append({"date": slide["first_date"].date().isoformat(), "place": slide["location_text"], "alert": bool(alert[j]),
+                             "e_value": cc.day_by_day_e_value(alert[index], cc.recent_rate(alert, said)[index], j - int(index[0]), cc.BET, law)})
+        out[region] = {"slides": len(own), "bets": bets, "e_value": float(np.mean([b["e_value"] for b in bets])) if bets else 1.0}
     return out
+
+
+def running_score(live_dir: Path, events_folder: Path, cells: pd.DataFrame, reports: pd.DataFrame, chain: list[dict], today: date) -> dict:
+    """The evidence that the alerts know the day (spec 2026-12-27, section 14). Only lines written at the time of issue count. A month
+    is closed CLOSING_DAYS after its end: its bets go into a chained file, and what is reported later no longer changes them."""
+    live = [e for e in issue_log.all_entries(live_dir) if e["kind"] == issue_log.LIVE]
+    broken = [c["issuer"] for c in chain if c["problems"]]
+    if broken or not live:
+        return {"score": None, "why": f"the issue log of {', '.join(broken)} does not verify" if broken else "nothing was logged at the time of issue yet"}
+    record = Record(live_dir, cells, today, live)
+    slides = independent(reports[reports["date"].between(pd.Timestamp(record.days[0]), pd.Timestamp(today))].reset_index(drop=True))
+    slides["region"] = [region_of(a, o) for a, o in zip(slides["latitude"], slides["longitude"])]
+    calendar, lines = json.loads(CALENDAR_FILE.read_text(encoding="utf-8")), closed_months(live_dir)
+    done = {line["month"] for line in lines}
+    for month in pd.PeriodIndex(record.days, freq="M").unique():
+        if str(month) in done or today <= month.end_time.date() + timedelta(days=CLOSING_DAYS):
+            continue
+        line = {"month": str(month), "closed_on": today.isoformat(), "regions": month_bets(record, slides, calendar, month),
+                "events_sha256": {f.name: sha256_file(f) for f in sorted(Path(events_folder).glob("*.csv"))},
+                "calendar_sha256": sha256_file(CALENDAR_FILE), "log_heads": {c["issuer"]: c["head"] for c in chain},
+                "previous": lines[-1]["hash"] if lines else issue_log.GENESIS}
+        lines.append({**line, "hash": issue_log.entry_hash(line)})
+        closed_file(live_dir).parent.mkdir(parents=True, exist_ok=True)
+        with closed_file(live_dir).open("a", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps(lines[-1], sort_keys=True, ensure_ascii=False) + "\n")
+    regions = {}
+    for region in calendar["storm_days_of_year"]:
+        path = cc.running_evidence([line["regions"][region]["e_value"] for line in lines]).tolist()
+        counted = sum(line["regions"][region]["slides"] for line in lines)
+        on_file = int(((slides["region"] == region) & slides["first_date"].dt.strftime("%Y-%m").isin([line["month"] for line in lines])).sum())
+        regions[region] = {"months": len(lines), "slides": counted, "slides_on_file_now": on_file, "score": path[-1] if path else 1.0,
+                           "highest": max([1.0, *path])}
+    return {"score": regions, "why": None, "since": record.days[0].isoformat(), "head": lines[-1]["hash"] if lines else None}
 
 
 # ------------------------------------------------------------------------------------------------------- report
@@ -263,7 +307,7 @@ def build(live_dir: Path, events_folder: Path, cells: pd.DataFrame, today: date)
     found = findings(record, slides)
     chain = [issue_log.verify(live_dir, name) for name in issue_log.issuers(live_dir)]
     return {"today": today.isoformat(), "log": chain, "service": service(record, today), "slides": found, "skill": skill(record, found),
-            "running_score": running_score(record, slides, json.loads(CALENDAR_FILE.read_text(encoding="utf-8")), today),
+            "running_score": running_score(live_dir, events_folder, cells, events, chain, today),
             "expected_slides": record.expected_slides,
             "slides_on_issued_days": sum(record.why[0][record.days.index(date.fromisoformat(f["date"]))] is None for f in found),
             "imported_lines": sum(e["kind"] == issue_log.IMPORTED for e in record.entries), "reports_in_period": int(inside.sum()),
@@ -272,6 +316,21 @@ def build(live_dir: Path, events_folder: Path, cells: pd.DataFrame, today: date)
 
 def _p(value: float | None, form: str = ".0%") -> str:
     return "-" if value is None else format(value, form)
+
+
+def running_score_lines(r: dict) -> list[str]:
+    if r["score"] is None:
+        return [f"No score: {r['why']}."]
+    lines = [("Does an alert issued the day before know the day? Each landslide is a bet on its date against the usual dates of past storms, settled day by day with what "
+              f"had been said by then. The score starts at 1 and falls when landslides come without an alert. At {cc.EVIDENCE_LIMIT:.0f} an alert without skill would "
+              "be there at most once in 20 services, for each region by itself, if landslides without skill follow the past calendar. An alert can itself lead to a report, which raises the score."), "",
+             ("On 2007-2017, with the alerts of another year in place of the real ones, at most 1% of histories reached the limit "
+              "(`reports/phase11_right_day_alerts.md`, C7)."), "",
+             (f"Only what was logged at the time of issue counts, from {r['since']} on. A month is closed {CLOSING_DAYS} days after its end and not computed again. "
+              "No alert level depends on the score."), "",
+             "| Region | Closed months | Landslides counted | On file now for those months | Score | Highest so far |", "|---|---|---|---|---|---|"]
+    lines += [f"| {k} | {e['months']} | {e['slides']} | {e['slides_on_file_now']} | {e['score']:.2f} | {e['highest']:.2f} |" for k, e in r["score"].items()]
+    return lines + (["", f"Head of the closed months: `{r['head']}`."] if r["head"] else [])
 
 
 def markdown(r: dict) -> str:
@@ -321,12 +380,7 @@ def markdown(r: dict) -> str:
             lines.append(f"| {'D' if row['lead'] == 0 else 'D+' + str(row['lead'])} | {row['level']}{'' if row['level'] == LEVEL_NAMES[-1] else '+'} | {row['hits']} of {row['slides']} | "
                          f"{a['expected_hits']:.2f} | {_p(a['p_value'], '.2f')} | {b['expected_hits']:.2f} | {_p(b['p_value'], '.2f')} |")
         lines.append("")
-    lines += ["## Running score", "",
-              ("Does an alert the day before know the day? Each landslide is a bet on its date against the usual dates of past storms. The score starts at 1, "
-               f"falls when alerts stood on the wrong days, and shows skill at {cc.EVIDENCE_LIMIT:.0f}. A month enters {CLOSING_DAYS} days after its end. "
-               "It decides no alert level."), "",
-              "| Region | Closed months | Landslides in them | Score |", "|---|---|---|---|"]
-    lines += [f"| {k} | {len(e['months'])} | {e['storms']} | {e['score']:.2f} |" for k, e in r["running_score"].items()]
+    lines += ["## Running score", "", *running_score_lines(r["running_score"])]
     lines += ["", f"The issued risks add up to {r['expected_slides']:.1f} landslides over the days issued in time; on file for those days: "
               f"{r['slides_on_issued_days']}. Most "
               "landslides are never reported, so the share of alerts followed by a report is a lower bound and is not given as precision.", ""]

@@ -6,6 +6,7 @@ the running score (docs/superpowers/specs/2026-12-27-aetherguard-right-day.md se
 from __future__ import annotations
 
 import copy
+import json
 import sys
 from pathlib import Path
 
@@ -28,7 +29,8 @@ DECLARED_SHARE = 1 / 3
 SEASON = range(4, 11)                   # April to October: the days WARNING_SHARE is a share of in the published comparison
 ODDS = (1, 3, 10, 50)
 HISTORIES, REPORTS = 200, 1000
-NULL_HISTORIES = 2000
+NULL_HISTORIES, MANY_HISTORIES = 2000, 100_000
+UNIFORM, CALENDAR, DAILY = "uniform", "calendar", "day by day"        # the three forms of the running score
 SIM_SEED = 20261229
 CALENDAR_WINDOW = 7
 CALENDAR_FILE = Path(PROJECT_ROOT) / "configs" / "storm_calendar.json"
@@ -286,33 +288,49 @@ class DatedStorms:
         others = days[storms["day"].to_numpy()]
         return cc.calendar_law(own.day_of_year.to_numpy(), others[others.year != own.year[0]].day_of_year.to_numpy())
 
-    def e_values(self, alert: np.ndarray, region: str, uniform: bool = False, year_of=None) -> list[float]:
+    def e_values(self, alert: np.ndarray, region: str, form: str = CALENDAR, year_of=None) -> list[float]:
         """The e-value of every month with a storm. `year_of[i]`: the year whose alerts stand in for those of the i-th month."""
-        out = []
+        out, days_a_year = [], alert.shape[1] // len(rp.YEARS)
         for i, (m, storms) in enumerate(self.months[region]):
             source = m if year_of is None else m % self.per_year + self.per_year * int(year_of[i])
             start, length = self.p.month_starts[source], self.p.month_length[m]
+            if form == DAILY:
+                first = source // self.per_year * days_a_year
+                values = []
+                for d, places in storms:
+                    share = alert[list(places), first:start + length].mean(axis=0)
+                    values.append(cc.day_by_day_e_value(share[start - first:], cc.recent_rate(share)[start - first:], d, cc.BET, self.law[region][m]))
+                out.append(float(np.mean(values)))
+                continue
             shares = [alert[list(places), start:start + length].mean(axis=0) for _, places in storms]
-            out.append(cc.month_e_value(shares, [d for d, _ in storms], cc.BET, None if uniform else self.law[region][m]))
+            out.append(cc.month_e_value(shares, [d for d, _ in storms], cc.BET, None if form == UNIFORM else self.law[region][m]))
         return out
 
-    def score(self, alert: np.ndarray, uniform: bool = False) -> dict:
+    def score(self, alert: np.ndarray, form: str = CALENDAR) -> dict:
         """The evidence for `alert` in each region and how often it passes the limit when each month's alerts are another year's."""
         rng, out = np.random.default_rng(SIM_SEED), {}
         for region, months in self.months.items():
-            real = cc.running_evidence(self.e_values(alert, region, uniform))
-            by_year = np.array([self.e_values(alert, region, uniform, np.full(len(months), y)) for y in range(len(rp.YEARS))])
+            real = cc.running_evidence(self.e_values(alert, region, form))
+            by_year = np.array([self.e_values(alert, region, form, np.full(len(months), y)) for y in range(len(rp.YEARS))])
             own = np.array([m // self.per_year for m, _ in months])
-            other = (own + rng.integers(1, len(rp.YEARS), size=(NULL_HISTORIES, len(months)))) % len(rp.YEARS)
-            swapped = np.cumprod(by_year[other, np.arange(len(months))], axis=1)
+            swapped = year_swaps(by_year, own, rng, NULL_HISTORIES)
+            many = year_swaps(by_year, own, np.random.default_rng(SIM_SEED + 1), MANY_HISTORIES)
             reached = np.flatnonzero(real >= cc.EVIDENCE_LIMIT)
             out[region] = {"months": len(months), "storms": sum(len(s) for _, s in months), "final": float(real[-1]), "path": real.tolist(),
                            "path_months": [f"{self.p.days[self.p.month_starts[m]]:%Y-%m}" for m, _ in months],
                            "months_to_limit": int(reached[0]) + 1 if len(reached) else None,
                            "limit_reached_in": f"{self.p.days[self.p.month_starts[months[reached[0]][0]]]:%Y-%m}" if len(reached) else None,
                            "year_swap_crossings": float((swapped >= cc.EVIDENCE_LIMIT).any(axis=1).mean()),
+                           "year_swap_crossings_many": float((many >= cc.EVIDENCE_LIMIT).any(axis=1).mean()),
                            "year_swaps_ending_as_high": int((swapped[:, -1] >= real[-1]).sum())}
         return out
+
+
+def year_swaps(by_year: np.ndarray, own: np.ndarray, rng: np.random.Generator, n: int) -> np.ndarray:
+    """(history, month) running score when each month takes the alerts of another year, drawn at random. `by_year[y, i]`: the e-value of
+    month i with the alerts of year y; `own[i]`: its own year."""
+    other = (own + rng.integers(1, len(by_year), size=(n, len(own)))) % len(by_year)
+    return np.cumprod(by_year[other, np.arange(len(own))], axis=1)
 
 
 def calendar_rate(p: Panel, alert: np.ndarray) -> np.ndarray:
@@ -333,6 +351,27 @@ def storm_calendar(p: Panel) -> dict:
             "storm_days_of_year": {r: sorted(g.dt.day_of_year.tolist()) for r, g in storms.groupby(level="region")}}
 
 
+def reactions(storms: DatedStorms) -> dict:
+    """How often a score is misled by what a service does after a slide: one storm in every month with one, its date drawn from the
+    calendar law, and an alert that stands until the storm comes, or only from the next day on."""
+    rng, out = np.random.default_rng(SIM_SEED), {}
+    for region, months in storms.months.items():
+        laws = [storms.law[region][m] for m, _ in months]
+        for name, before in (("withdrawn after the slide", 1.0), ("raised after the slide", 0.0)):
+            values = {CALENDAR: [], DAILY: []}
+            for law in laws:
+                own = {form: np.empty(len(law)) for form in values}
+                for d in range(len(law)):
+                    share = np.where(np.arange(len(law)) <= d, before, 1 - before)
+                    own[CALENDAR][d] = cc.month_e_value([share], [d], cc.BET, law)
+                    own[DAILY][d] = cc.day_by_day_e_value(share, cc.recent_rate(share), d, cc.BET, law)
+                drawn = rng.choice(len(law), size=NULL_HISTORIES, p=law)
+                for form, history in values.items():
+                    history.append(own[form][drawn])
+            out.setdefault(region, {})[name] = {form: float((np.cumprod(v, axis=0) >= cc.EVIDENCE_LIMIT).any(axis=0).mean()) for form, v in values.items()}
+    return out
+
+
 def season_alerts(p: Panel) -> dict:
     """The pooled alert on a share of the place-days of April to October, and its running score in both forms."""
     season = p.season()
@@ -347,10 +386,14 @@ def season_alerts(p: Panel) -> dict:
         row = alert_summary(season, alert, draws)
         del row["hit"], row["chance"]
         rows.append({**row, "share": share, "running_score": running_score(season, alert)["regions"],
-                     "second_form": storms.score(alert), "first_form_year_swap": storms.score(alert, uniform=True),
+                     "second_form": storms.score(alert), "first_form_year_swap": storms.score(alert, UNIFORM),
+                     "third_form": storms.score(alert, DAILY), "calendar_alert_third_form": storms.score(calendar, DAILY),
                      "calendar_alert": storms.score(calendar), "calendar_alert_place_days": season.burden(calendar)})
     supported = all(e["year_swap_crossings"] <= 0.05 for r in rows for e in r["second_form"].values())
-    return {"C6": {"supported": supported, "calendar_below_limit": all(e["final"] < cc.EVIDENCE_LIMIT for r in rows for e in r["calendar_alert"].values())},
+    third = [e for r in rows for e in r["third_form"].values()]
+    return {"C7": {"supported": all(e["year_swap_crossings_many"] <= 0.05 for e in third)},
+            "C8": {"supported": all(e["months_to_limit"] is not None for e in third)}, "after_the_slide": reactions(storms),
+            "C6": {"supported": supported, "calendar_below_limit": all(e["final"] < cc.EVIDENCE_LIMIT for r in rows for e in r["calendar_alert"].values())},
             "events": len(season.events), "days_in_season": int(season.month_length[:len(SEASON)].sum()), "rows": rows}
 
 
@@ -404,12 +447,26 @@ def markdown(r: dict) -> str:
               (f"The storm's date is drawn from the calendar law of the other years' storms. C6, at most 5% of year-swap histories reach the limit: "
                f"**{'supported' if season['C6']['supported'] else 'not supported'}**. An alert that knows only the calendar ends below the limit: "
                f"**{'yes' if season['C6']['calendar_below_limit'] else 'no'}**."), "",
-              ("| season place-days | region | months to the limit | reached in | evidence, end of 2017 | year swaps that end as high (not declared) | year-swap crossings | first form, year-swap crossings | "
-               "calendar alert, second form: highest evidence | calendar alert, evidence at the end |"), "|---" * 10 + "|"]
+              ("| season place-days | region | months to the limit | reached in | evidence, end of 2017 | year swaps that end as high (not declared) | year-swap crossings, 2,000 histories | the same, 100,000 (after review) | first form, year-swap crossings | "
+               "calendar alert, second form: highest evidence | calendar alert, evidence at the end |"), "|---" * 11 + "|"]
     for e in season["rows"]:
         for k, score in e["second_form"].items():
             lines.append(f"| {e['share']:.2%} | {k} | {score['months_to_limit'] or 'not reached'} of {score['months']} | {score['limit_reached_in'] or ''} | {score['final']:.3g} | "
-                         f"{score['year_swaps_ending_as_high']} of {NULL_HISTORIES} | {score['year_swap_crossings']:.2%} | {e['first_form_year_swap'][k]['year_swap_crossings']:.2%} | {max(e['calendar_alert'][k]['path']):.2f} | {e['calendar_alert'][k]['final']:.2f} |")
+                         f"{score['year_swaps_ending_as_high']} of {NULL_HISTORIES} | {score['year_swap_crossings']:.2%} | {score['year_swap_crossings_many']:.2%} | {e['first_form_year_swap'][k]['year_swap_crossings']:.2%} | {max(e['calendar_alert'][k]['path']):.2f} | {e['calendar_alert'][k]['final']:.2f} |")
+    lines += ["", "## The running score, third form: a bet settled day by day (section 14)", "",
+              (f"Only alerts issued up to the day of the storm enter. C7, at most 5% of {MANY_HISTORIES:,} year-swap histories reach the limit: "
+               f"**{'supported' if season['C7']['supported'] else 'not supported'}**. C8, the real alerts reach it everywhere by the end of 2017: "
+               f"**{'supported' if season['C8']['supported'] else 'not supported'}**."), "",
+              ("| season place-days | region | months to the limit | reached in | evidence, end of 2017 | highest evidence | year-swap crossings | "
+               "calendar alert: highest evidence | calendar alert, evidence at the end |"), "|---" * 9 + "|"]
+    for e in season["rows"]:
+        for k, score in e["third_form"].items():
+            other = e["calendar_alert_third_form"][k]
+            lines.append(f"| {e['share']:.2%} | {k} | {score['months_to_limit'] or 'not reached'} of {score['months']} | {score['limit_reached_in'] or ''} | {score['final']:.3g} | "
+                         f"{max(score['path']):.3g} | {score['year_swap_crossings_many']:.2%} | {max(other['path']):.2f} | {other['final']:.2f} |")
+    lines += ["", (f"What a service does after a slide. Share of {NULL_HISTORIES:,} histories without skill that reach the limit, dates drawn from the calendar law "
+                   "(the third form holds by construction):"), "", "| region | alert | second form | third form |", "|---|---|---|---|"]
+    lines += [f"| {k} | {name} | {e[CALENDAR]:.2%} | {e[DAILY]:.2%} |" for k, both in season["after_the_slide"].items() for name, e in both.items()]
     return "\n".join(lines) + "\n"
 
 
@@ -423,7 +480,11 @@ def main() -> int:
               "C4": known_hazard(simulation_blocks(p)), "C5": scores[WARNING_SHARE],
               "running_score_by_burden": {f"{share:.4f}": e["regions"] for share, e in scores.items()},
               "season": season_alerts(p)}
-    dump_json(CALENDAR_FILE, storm_calendar(p))
+    calendar = storm_calendar(p)
+    if not CALENDAR_FILE.is_file():
+        dump_json(CALENDAR_FILE, calendar)
+    elif json.loads(CALENDAR_FILE.read_text(encoding="utf-8")) != calendar:
+        raise SystemExit(f"{CALENDAR_FILE.name} holds other storms; the live score needs it unchanged")
     stem = Path(PROJECT_ROOT) / "reports" / "phase11_right_day_alerts"
     dump_json(stem.with_suffix(".json"), result)
     stem.with_suffix(".md").write_text(markdown(result), encoding="utf-8", newline="\n")

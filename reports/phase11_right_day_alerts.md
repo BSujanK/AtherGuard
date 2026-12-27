@@ -87,13 +87,37 @@ The 16.44% of the published comparison is a share of the place-days of April to 
 
 The storm's date is drawn from the calendar law of the other years' storms. C6, at most 5% of year-swap histories reach the limit: **not supported**. An alert that knows only the calendar ends below the limit: **yes**.
 
-| season place-days | region | months to the limit | reached in | evidence, end of 2017 | year swaps that end as high (not declared) | year-swap crossings | first form, year-swap crossings | calendar alert, second form: highest evidence | calendar alert, evidence at the end |
-|---|---|---|---|---|---|---|---|---|---|
-| 2.00% | himalaya | 11 of 74 | 2008-09 | 6.64e+09 | 0 of 2000 | 4.95% | 11.00% | 1.19 | 0.18 |
-| 2.00% | western_ghats | 15 of 47 | 2010-09 | 1.1e+05 | 0 of 2000 | 0.70% | 1.20% | 7.77 | 2.77 |
-| 5.00% | himalaya | 19 of 74 | 2009-10 | 1.9e+08 | 0 of 2000 | 1.60% | 4.80% | 1.02 | 0.41 |
-| 5.00% | western_ghats | 6 of 47 | 2008-09 | 1e+10 | 0 of 2000 | 5.70% | 7.85% | 1.00 | 0.04 |
-| 10.00% | himalaya | 31 of 74 | 2011-09 | 7.51e+04 | 0 of 2000 | 1.10% | 6.85% | 2.59 | 1.94 |
-| 10.00% | western_ghats | 11 of 47 | 2009-10 | 2.77e+08 | 0 of 2000 | 6.50% | 8.25% | 1.85 | 1.06 |
-| 16.44% | himalaya | 52 of 74 | 2014-09 | 135 | 2 of 2000 | 3.40% | 7.80% | 1.51 | 1.41 |
-| 16.44% | western_ghats | 18 of 47 | 2011-07 | 6.1e+05 | 0 of 2000 | 4.05% | 5.85% | 1.65 | 0.36 |
+| season place-days | region | months to the limit | reached in | evidence, end of 2017 | year swaps that end as high (not declared) | year-swap crossings, 2,000 histories | the same, 100,000 (after review) | first form, year-swap crossings | calendar alert, second form: highest evidence | calendar alert, evidence at the end |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 2.00% | himalaya | 11 of 74 | 2008-09 | 6.64e+09 | 0 of 2000 | 4.95% | 5.87% | 11.00% | 1.19 | 0.18 |
+| 2.00% | western_ghats | 15 of 47 | 2010-09 | 1.1e+05 | 0 of 2000 | 0.70% | 0.64% | 1.20% | 7.77 | 2.77 |
+| 5.00% | himalaya | 19 of 74 | 2009-10 | 1.9e+08 | 0 of 2000 | 1.60% | 1.19% | 4.80% | 1.02 | 0.41 |
+| 5.00% | western_ghats | 6 of 47 | 2008-09 | 1e+10 | 0 of 2000 | 5.70% | 5.84% | 7.85% | 1.00 | 0.04 |
+| 10.00% | himalaya | 31 of 74 | 2011-09 | 7.51e+04 | 0 of 2000 | 1.10% | 0.95% | 6.85% | 2.59 | 1.94 |
+| 10.00% | western_ghats | 11 of 47 | 2009-10 | 2.77e+08 | 0 of 2000 | 6.50% | 7.11% | 8.25% | 1.85 | 1.06 |
+| 16.44% | himalaya | 52 of 74 | 2014-09 | 135 | 2 of 2000 | 3.40% | 2.61% | 7.80% | 1.51 | 1.41 |
+| 16.44% | western_ghats | 18 of 47 | 2011-07 | 6.1e+05 | 0 of 2000 | 4.05% | 3.99% | 5.85% | 1.65 | 0.36 |
+
+## The running score, third form: a bet settled day by day (section 14)
+
+Only alerts issued up to the day of the storm enter. C7, at most 5% of 100,000 year-swap histories reach the limit: **supported**. C8, the real alerts reach it everywhere by the end of 2017: **not supported**.
+
+| season place-days | region | months to the limit | reached in | evidence, end of 2017 | highest evidence | year-swap crossings | calendar alert: highest evidence | calendar alert, evidence at the end |
+|---|---|---|---|---|---|---|---|---|
+| 2.00% | himalaya | 15 of 74 | 2009-06 | 3.21e+06 | 3.33e+06 | 1.00% | 1.00 | 0.01 |
+| 2.00% | western_ghats | 15 of 47 | 2010-09 | 1.73e+04 | 1.73e+04 | 0.10% | 1.00 | 0.11 |
+| 5.00% | himalaya | 36 of 74 | 2012-07 | 2.21e+05 | 2.21e+05 | 0.09% | 1.11 | 0.10 |
+| 5.00% | western_ghats | 27 of 47 | 2013-08 | 6.4e+03 | 6.4e+03 | 0.53% | 1.00 | 0.01 |
+| 10.00% | himalaya | 43 of 74 | 2013-07 | 692 | 692 | 0.04% | 1.06 | 0.07 |
+| 10.00% | western_ghats | 45 of 47 | 2017-08 | 326 | 326 | 0.89% | 1.00 | 0.06 |
+| 16.44% | himalaya | 69 of 74 | 2017-05 | 54.2 | 54.2 | 0.24% | 1.00 | 0.15 |
+| 16.44% | western_ghats | not reached of 47 |  | 4.96 | 4.96 | 0.76% | 1.00 | 0.06 |
+
+What a service does after a slide. Share of 2,000 histories without skill that reach the limit, dates drawn from the calendar law (the third form holds by construction):
+
+| region | alert | second form | third form |
+|---|---|---|---|
+| himalaya | withdrawn after the slide | 100.00% | 0.00% |
+| himalaya | raised after the slide | 0.00% | 0.00% |
+| western_ghats | withdrawn after the slide | 100.00% | 0.00% |
+| western_ghats | raised after the slide | 0.00% | 0.00% |

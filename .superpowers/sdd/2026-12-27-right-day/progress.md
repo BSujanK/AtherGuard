@@ -18,3 +18,8 @@
 - The published volume is described on season days only (section 12).
 - LHASA fetch resumes with `python -m aetherguard.hazard.right_day_lhasa fetch`; the report refuses an unfinished download.
 - LHASA v2 report done on all 913 days, 434 of 441 slides. L1 failed as declared (55%, bar 80%). L2: no interval off 0 (minus conditional +0.005 [-0.017, +0.029], minus rain1 +0.009 [-0.013, +0.032]).
+- Review of the running score: live version rejected, archive approved with fixes. Third form declared in section 14 (commit 41dcd3d) before it was computed.
+- C6 with 100,000 histories: 5 of 8 cases within 5%, worst 7.1% (the declared 2,000 gave 6 of 8, worst 6.5%). Failed either way.
+- C7 supported: at most 1.0% in all eight cases. C8 failed as declared: 7 of 8, Western Ghats at 16.44% ends at 4.96.
+- Alert withdrawn after the slide: second form crosses in 100% of no-skill histories, third form in 0%.
+- Live score: only lines logged at issue time, months closed once into `issued/running_score/closed.jsonl`, no score on a broken chain. 21 of 21 mutations caught.

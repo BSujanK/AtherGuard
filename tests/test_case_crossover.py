@@ -65,3 +65,33 @@ def test_the_calendar_law_leans_to_the_dates_of_past_storms_and_is_even_without_
     law = cc.calendar_law(june, np.full(200, 175))
     assert law.sum() == pytest.approx(1) and june[law.argmax()] == 175 and law.min() > 0
     assert np.allclose(cc.calendar_law(june, np.array([])), 1 / 30)
+
+
+def test_the_recent_rate_covers_the_day_and_thirty_before_it_and_skips_days_without_a_statement():
+    share = np.r_[1.0, np.zeros(40)]
+    rate = cc.recent_rate(share)
+    assert rate[0] == 1 and rate[1] == 0.5 and rate[30] == pytest.approx(1 / 31) and rate[31] == 0
+    said = np.array([True, False, True])
+    assert cc.recent_rate(np.array([1.0, 0.0, 0.0]), said).tolist() == [1.0, 1.0, 0.5]
+
+
+def test_the_day_by_day_bet_by_hand():
+    law, share, rate = np.array([0.2, 0.3, 0.5]), np.array([0.0, 1.0, 1.0]), np.array([0.0, 0.5, 0.25])
+    second = 0.3 / 0.8
+    assert cc.day_by_day_e_value(share, rate, 0, 0.5, law) == 1
+    assert cc.day_by_day_e_value(share, rate, 1, 0.5, law) == pytest.approx(1.5 / (1 - second + second * 1.5))
+    assert cc.day_by_day_e_value(share, rate, 2, 0.5, law) == pytest.approx(1 / (1 - second + second * 1.5))    # the last day is certain
+
+
+@pytest.mark.parametrize("before", [1.0, 0.0])
+def test_what_a_service_does_after_the_storm_cannot_raise_the_day_by_day_value(before):
+    """The mean over the law stays 1 when the alert is withdrawn or raised after the storm; the whole-month bet fails this."""
+    law = cc.calendar_law(np.arange(152, 182), np.array([160, 175, 176]))
+    daily, monthly = np.empty(30), np.empty(30)
+    noise = np.random.default_rng(3).integers(0, 2, 30).astype(float)
+    for d in range(30):
+        share = np.where(np.arange(30) <= d, np.maximum(noise, before), 1 - before)
+        daily[d] = cc.day_by_day_e_value(share, cc.recent_rate(share), d, 0.5, law)
+        monthly[d] = cc.month_e_value([share], [d], 0.5, law)
+    assert law @ daily == pytest.approx(1)
+    assert abs(law @ monthly - 1) > 0.05

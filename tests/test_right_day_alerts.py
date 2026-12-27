@@ -105,13 +105,52 @@ def test_the_calendar_law_leans_to_the_dates_of_the_other_years_only():
     law = ra.DatedStorms(april_panel()).law["himalaya"]
     assert all(np.isclose(w.sum(), 1) for w in law.values())
     assert law[0].argmax() == 19 and law[1][19] > law[1][4] > law[0][4]
+    days = np.arange(91, 121)
+    others = np.r_[np.full(7, 110), np.full(3, 111)]               # 20 April of 2008-2017, three of them leap years
+    assert law[0] == pytest.approx(ra.cc.calendar_law(days, others))
+
+
+def eleven_dates():
+    """A storm on another date in every year, and an alert on just that date."""
+    p = april_panel()
+    p.event_day = np.arange(11) * 30 + np.arange(11) * 2 + 5
+    alert = np.zeros((1, 330), dtype=bool)
+    alert[0, p.event_day] = True
+    return p, alert
+
+
+@pytest.mark.parametrize("form", [ra.UNIFORM, ra.CALENDAR, ra.DAILY])
+def test_a_year_swap_never_uses_the_own_year(form):
+    p, alert = eleven_dates()
+    result = ra.DatedStorms(p).score(alert, form)["himalaya"]
+    assert result["final"] > 1e6 and result["year_swap_crossings"] == result["year_swap_crossings_many"] == 0
+
+
+def test_a_score_that_passed_the_limit_and_fell_back_still_crossed(monkeypatch):
+    storms = ra.DatedStorms(april_panel())
+    values = [30.0] + [0.1] * 10
+    monkeypatch.setattr(storms, "e_values", lambda *a, **k: values)
+    result = storms.score(None)["himalaya"]
+    assert result["final"] < 1 and result["year_swap_crossings"] == 1 and result["months_to_limit"] == 1
+
+
+@pytest.mark.parametrize("form", [ra.CALENDAR, ra.DAILY])
+def test_a_storm_is_the_places_of_its_first_day(form):
+    p = april_panel()
+    alert = np.zeros((2, 330), dtype=bool)
+    alert[0, p.event_day] = True
+    alert[1, (p.days.day >= 10) & (p.days.day <= 14)] = True
+    alone = ra.DatedStorms(p).e_values(alert, "himalaya", form)
+    p.event_day, p.event_place = np.r_[p.event_day, p.event_day + 1], np.r_[p.event_place, np.ones(11, dtype=int)]
+    p.events = pd.concat([p.events, p.events], ignore_index=True)
+    assert ra.DatedStorms(p).e_values(alert, "himalaya", form) == alone
 
 
 def test_an_alert_that_repeats_the_calendar_gains_under_the_uniform_law_and_less_under_the_calendar_law():
     p = april_panel()
     storms, every_year = ra.DatedStorms(p), np.zeros((1, 330), dtype=bool)
     every_year[0, (p.days.day >= 15) & (p.days.day <= 25)] = True
-    assert storms.score(every_year)["himalaya"]["final"] < storms.score(every_year, uniform=True)["himalaya"]["final"]
+    assert storms.score(every_year)["himalaya"]["final"] < storms.score(every_year, ra.UNIFORM)["himalaya"]["final"]
     good = np.zeros((1, 330), dtype=bool)
     good[0, p.event_day] = True
     assert storms.score(good)["himalaya"]["months_to_limit"] is not None

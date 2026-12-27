@@ -10,6 +10,7 @@ import numpy as np
 
 BET, EVIDENCE_LIMIT = 0.5, 20.0
 LAW_SD_DAYS, LAW_UNIFORM_STORMS = 7.0, 5.0
+RATE_DAYS = 30
 
 
 def rank_shares(score: np.ndarray, label: np.ndarray, group: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -69,8 +70,9 @@ def mean_interval(values: np.ndarray, draws: np.ndarray, level: float = 0.95) ->
 def month_e_value(shares: list[np.ndarray], event_days: list[int], bet: float, law: np.ndarray | None = None) -> float:
     """The e-value of one region and month. `shares[i][d]` is the share of storm i's places that would have been under alert had
     the storm come on day index d of the month; `event_days[i]` is the day it came. `law[d]` is the probability of day d when the
-    alerts say nothing about the storm's day (every day alike if not given). Each storm's bet has mean 1 under that law; averaging
-    keeps it whatever the dependence between the storms."""
+    alerts say nothing about the storm's day (every day alike if not given). Each storm's bet has mean 1 under that law if the alerts
+    of the whole month do not depend on the storm's day; averaging keeps it whatever the dependence between the storms. An alert that
+    is withdrawn once the storm has come breaks this: see `day_by_day_e_value`."""
     if not 0 <= bet < 1:
         raise ValueError("the bet must be at least 0 and below 1")
     values = []
@@ -83,9 +85,31 @@ def month_e_value(shares: list[np.ndarray], event_days: list[int], bet: float, l
 def calendar_law(days: np.ndarray, storms: np.ndarray) -> np.ndarray:
     """Probability of each of `days` (days of the year, one month) for a storm: a kernel density over the days of the year of past
     `storms`, plus a uniform part worth LAW_UNIFORM_STORMS storms."""
-    kernel = np.exp(-0.5 * ((np.asarray(days)[:, None] - np.asarray(storms)) / LAW_SD_DAYS) ** 2)
+    around = np.concatenate([np.asarray(storms) + shift for shift in (-365, 0, 365)])          # January follows December
+    kernel = np.exp(-0.5 * ((np.asarray(days)[:, None] - around) / LAW_SD_DAYS) ** 2)
     weight = kernel.sum(axis=1) / (LAW_SD_DAYS * np.sqrt(2 * np.pi)) + LAW_UNIFORM_STORMS / len(days)
     return weight / weight.sum()
+
+
+def recent_rate(share: np.ndarray, said: np.ndarray | None = None) -> np.ndarray:
+    """For each day the mean of `share` over that day and the RATE_DAYS days before it, of those with a statement (`said`)."""
+    said = np.ones(len(share), dtype=bool) if said is None else said
+    total, count = np.cumsum(np.where(said, share, 0.0)), np.cumsum(said)
+    lag = RATE_DAYS + 1
+    total[lag:], count[lag:] = total[lag:] - total[:-lag], count[lag:] - count[:-lag]
+    return np.divide(total, count, out=np.zeros(len(share)), where=count > 0)
+
+
+def day_by_day_e_value(share: np.ndarray, rate: np.ndarray, day: int, bet: float, law: np.ndarray) -> float:
+    """The e-value of one storm that came on day index `day` of its month, betting each day on what was known when that day's alert
+    was issued. `share[d]`: the share of its places under alert for day d; `rate[d]`: the recent mean of it, day d included. Under the
+    null the storm, not yet come, comes on day d with the chance law[d] / sum(law[d:]); the bet multiplies those odds by
+    1 - bet + bet * share / rate. Days after the storm do not enter, so nothing done after it can raise the value."""
+    if not 0 <= bet < 1:
+        raise ValueError("the bet must be at least 0 and below 1")
+    share, rate, law = (np.asarray(x, dtype=np.float64)[:day + 1] for x in (share, rate, law / np.cumsum(law[::-1])[::-1]))
+    odds = np.where(rate > 0, 1 - bet + bet * np.divide(share, rate, out=np.zeros(len(share)), where=rate > 0), 1.0)
+    return float(odds[day] / np.prod(1 - law + law * odds))
 
 
 def running_evidence(month_values: list[float]) -> np.ndarray:

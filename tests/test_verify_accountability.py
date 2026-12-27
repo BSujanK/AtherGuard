@@ -153,38 +153,114 @@ def test_a_landslide_far_from_every_assessed_cell_stays_in_the_count(live, tmp_p
     assert (row["hits"], row["slides"]) == (1, 2)
 
 
+# ------------------------------------------------------------------------------- running score (spec 2026-12-27, section 14)
+
 SLIDE = [(day(9), 11.55, 76.15, "a", 1)]
 CLOSED = date(2026, 10, 1)
 
 
-def western_ghats(live, tmp_path, rows, today=CLOSED):
-    return judge(live, tmp_path, rows, today)["running_score"]["western_ghats"]
-
-
-def test_an_alert_only_the_day_before_the_slide_raises_the_running_score(live, tmp_path):
+def august(live, alert_days, levels=(2, 0), skip=()):
     for k in range(31):
-        publish(live, day(k), {1: 3 if k == 8 else 0})
-    result = western_ghats(live, tmp_path, SLIDE)
-    assert result["storms"] == 1 and result["months"][0]["alert_days"] == [1]
-    assert 10 < result["score"] < 25                 # about half of the month's 31 days
+        if k not in skip:
+            publish(live, day(k), {1: levels[0] if k + 1 in alert_days else levels[1]})
 
 
-def test_an_alert_on_the_wrong_day_or_an_outage_at_the_slide_halves_it(live, tmp_path):
-    for k in range(31):
-        if k != 8:
-            publish(live, day(k), {1: 3 if k == 20 else 0})
-    assert western_ghats(live, tmp_path, SLIDE)["score"] == 0.5
+def score(live, tmp_path, rows=SLIDE, today=CLOSED):
+    return judge(live, tmp_path, rows, today)["running_score"]
 
 
-def test_an_alert_that_always_stands_earns_nothing(live, tmp_path):
-    publish(live, START - timedelta(days=1), {1: 3})
-    for k in range(31):
-        publish(live, day(k), {1: 3})
-    assert western_ghats(live, tmp_path, SLIDE)["score"] == pytest.approx(1)
+def ghats(live, tmp_path, rows=SLIDE, today=CLOSED):
+    return score(live, tmp_path, rows, today)["score"]["western_ghats"]
 
 
-def test_a_month_enters_thirty_days_after_it_ends(live, tmp_path):
-    for k in range(31):
-        publish(live, day(k), {1: 3 if k == 8 else 0})
-    early, late = (western_ghats(live, tmp_path, SLIDE, today) for today in (date(2026, 9, 30), CLOSED))
-    assert early == {"months": [], "storms": 0, "score": 1.0, "limit_reached": False} and len(late["months"]) == 1
+def test_the_score_of_one_alert_on_the_day_of_the_slide_by_hand(live, tmp_path):
+    """Warning for day 9 alone. Rate there: 1 of the 9 days with a statement, so the odds of that day are multiplied by 1/2 + 9/2 = 5."""
+    august(live, {9})
+    storms = np.array(A.json.loads(A.CALENDAR_FILE.read_text(encoding="utf-8"))["storm_days_of_year"]["western_ghats"])
+    law = np.exp(-0.5 * ((np.arange(213, 244)[:, None] - storms) / 7) ** 2).sum(axis=1) / (7 * np.sqrt(2 * np.pi)) + 5 / 31
+    chance = law[9] / law[9:].sum()
+    result = ghats(live, tmp_path)
+    assert result["score"] == pytest.approx(5 / (1 - chance + 5 * chance), rel=1e-6)
+    assert (result["months"], result["slides"]) == (1, 1)
+
+
+def test_the_day_of_the_slide_is_found_in_a_later_month(live, tmp_path):
+    for k in range(-12, 0):
+        publish(live, day(k), {1: 0})
+    august(live, {9})
+    longer = ghats(live, tmp_path)
+    august(tmp_path / "short", {9})
+    assert longer["months"] == 2 and longer["score"] > ghats(tmp_path / "short", tmp_path)["score"] > 1       # a rarer alert pays more
+
+
+def test_watch_is_no_alert_and_a_standing_alert_earns_nothing(live, tmp_path):
+    august(live, {9}, levels=(1, 0))
+    assert ghats(live, tmp_path)["score"] == 1
+    august(tmp_path / "standing", {9}, levels=(2, 3))
+    assert ghats(tmp_path / "standing", tmp_path)["score"] == pytest.approx(1)
+
+
+def test_an_alert_before_the_slide_and_none_on_its_day_loses_and_an_outage_counts_as_none(live, tmp_path):
+    august(live, {5, 9}, skip=(8,))
+    assert ghats(live, tmp_path)["score"] < 1
+
+
+def test_alerts_after_the_slide_do_not_enter(live, tmp_path):
+    august(live, {5, 9})
+    august(tmp_path / "other", {5, 9, *range(12, 28)})
+    assert ghats(live, tmp_path)["score"] == ghats(tmp_path / "other", tmp_path)["score"] > 1
+
+
+def test_a_slide_counts_only_in_its_region_and_not_without_an_assessed_cell(live, tmp_path):
+    august(live, {9})
+    alone = ghats(live, tmp_path)["score"]
+    august(tmp_path / "more", {9})
+    rows = [*SLIDE, (day(20), 30.5, 79.0, "himalaya", 1), (day(21), 14.5, 74.6, "far", 1)]
+    result = score(tmp_path / "more", tmp_path, rows)["score"]
+    assert result["western_ghats"]["slides"] == 2 and result["western_ghats"]["score"] == alone
+    assert result["himalaya"]["slides"] == 1 and result["himalaya"]["score"] == 1
+
+
+def test_a_month_is_closed_thirty_days_after_its_end_and_then_stays(live, tmp_path):
+    august(live, {9})
+    assert ghats(live, tmp_path, today=date(2026, 9, 30))["months"] == 0 and not A.closed_file(live).exists()
+    first = ghats(live, tmp_path)
+    late = ghats(live, tmp_path, rows=[(day(20), 11.55, 76.15, "b", 1), (day(25), 11.55, 76.15, "c", 1)])
+    assert late["score"] == first["score"] and (late["slides"], late["slides_on_file_now"]) == (1, 2)
+
+
+def test_a_closed_month_that_was_edited_is_refused(live, tmp_path):
+    august(live, {9})
+    ghats(live, tmp_path)
+    path = A.closed_file(live)
+    path.write_text(path.read_text(encoding="utf-8").replace('"slides": 1', '"slides": 0'), encoding="utf-8")
+    with pytest.raises(issue_log.IssueLogError, match="2026-08"):
+        ghats(live, tmp_path)
+
+
+def test_imported_lines_do_not_count_and_the_score_starts_with_the_first_line_written_in_time(live, tmp_path, monkeypatch):
+    real = issue_log.append
+    monkeypatch.setattr(issue_log, "append", lambda *a, **k: real(*a, **k, kind=issue_log.IMPORTED))
+    august(live, {9}, skip=range(15, 31))
+    assert score(live, tmp_path)["score"] is None
+    monkeypatch.undo()
+    august(live, {20}, skip=range(15))
+    result = score(live, tmp_path, [*SLIDE, (day(20), 11.55, 76.15, "b", 1)])
+    assert result["since"] == day(15).isoformat() and result["score"]["western_ghats"]["slides"] == 1
+
+
+def test_a_log_that_does_not_verify_gives_no_score(live, tmp_path):
+    august(live, {9})
+    path = issue_log.log_dir(live, "local") / issue_log.LOG_FILE
+    path.write_text(path.read_text(encoding="utf-8").replace('"total_violations"', '"Total_violations"', 1).replace("2026-08-05T06", "2026-08-05T05", 1), encoding="utf-8")
+    result = judge(live, tmp_path, SLIDE, CLOSED)
+    assert result["running_score"]["score"] is None and "No score: the issue log of local does not verify." in A.markdown(result)
+
+
+def test_two_reports_of_one_slide_count_on_the_earlier_day_however_well_they_are_located(live, tmp_path):
+    values = set()
+    for name, first, second in (("x", 4, 5), ("y", 5, 4)):
+        august(tmp_path / name, {9})
+        rows = [(day(9), 11.55, 76.15, "a", first), (day(10), 11.55, 76.15, "b", second)]
+        values.add(ghats(tmp_path / name, tmp_path, rows)["score"])
+    assert len(values) == 1 and values.pop() > 1
