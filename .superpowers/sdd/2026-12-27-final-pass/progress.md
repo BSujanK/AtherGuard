@@ -48,3 +48,4 @@ Final test on 2018-2025 (approved by the user on 28 December 2026; one look):
 - Independent review of 9a7a5a9 (28 December): no error in the calculation; four corrections to the plan's text (F1 is a repeat, F4 and F5 partly known, list of earlier uses,
   rain's share beside the map's) and guards (F3 needs F1, F2 needs v4 P-AUC above 0.5, input tolerance, commit and data checksums). Made before the look. Development and rehearsal rerun, unchanged.
 - Next: preflight, look. A failed start is handled as in section 5 of the spec.
+- Preflight at a52d826 stopped before any slide was read: the slide loader looked for the data tree inside the worktree. Its locations are now passed in, and an empty table of reported events is an error.

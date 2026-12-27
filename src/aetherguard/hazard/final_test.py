@@ -37,7 +37,7 @@ from ..live import postrules as pr
 from ..live import run as live_run
 from ..manifest import sha256_file
 from ..verify import case_crossover as cc
-from ..verify import heldout
+from ..verify import heldout, ledger
 from ..verify import operating_options as oo
 from ..verify.assembly import HELDOUT_DIR, storm_clusters
 from . import cv
@@ -104,7 +104,14 @@ def development_slides() -> pd.DataFrame:
 
 def held_out_slides() -> dict[str, pd.DataFrame]:
     """The licence-clean records, which decide, and every record with Nepal's register, which has no licence and does not."""
-    clean = heldout.load_event_table(live_run.load_run_config())
+    cfg, root = live_run.load_run_config(), data_root()
+    tables = {k: str(root.parent / cfg[k]) for k in ("terrain_table", "region_table")}
+    catalog = backtest.load_set("season_2018", cfg={**cfg, **tables}).events
+    positives = pd.read_parquet(root / "processed" / "splits" / "positive_cell_days.parquet", columns=["cell_id", "event_date", "split"])
+    reported = ledger.load_reported(root / ledger.REPORTED_DIR.relative_to(Path(PROJECT_ROOT) / "data"))
+    if reported.empty:
+        raise FileNotFoundError("no reported events under the data directory")
+    clean = heldout.held_out_events(catalog, reported, positives, backtest.universe_cell_ids())
     everything = heldout.assembly_events(data_root() / "processed" / HELDOUT_DIR)
     out = {}
     for name, table in zip(HELD_SETS, (clean, everything), strict=True):
