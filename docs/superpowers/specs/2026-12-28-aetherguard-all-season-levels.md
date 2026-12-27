@@ -1,0 +1,91 @@
+# Levels that mean the same in every season (declared before any number of this study)
+
+Date: 28 December 2026. Request: resolve the three limits behind the notice "Outside the tested season" (levels built on June to
+September, three held-out landslides from October to December, no rain gauge near the alert). The notice goes when its cause is gone,
+period by period, by the rule in section 5. Deleting the text is not an option of this plan.
+
+## 1. What is known
+
+- Outside June to September a warning is followed by a recorded landslide less often. At Emergency a Himalayan district had one on 1 in
+  228 days in June to September and on 1 in 1,111 in October to December (`reports/phase12_alert_evidence.md`).
+- The summed risk of the alert cell-days exceeds the recorded landslides by 2.6 times in the Himalayan monsoon and by 6 to 7 times outside
+  it (`reports/phase8_year_round.md`). The table of uniform threshold scales in that report has been read, so the size of the
+  correction found here is no surprise.
+- Snow counts as rain. Two treatments failed (`reports/phase9_*`) because each lost landslides that today's Watch finds.
+- GHCN-Daily arrives five or more days late, so every live alert has shown "No rain gauge reported within 100 km", wherever it was.
+- Searched again on 28 December 2026. The Indian inventory of Tiwari 2026 (Zenodo 25238315) has no dated record outside June to September after
+  2018 that the project lacks. A Himalayan inventory (Zenodo 20084989, CC BY 4.0) has 1,589 dated points from 2007 to 2020, 887 of them more than
+  10 km or 1 day from any record held; 18 of those are from October to May of 2018 (five in December) and one from March 2019. It states no trigger,
+  no source and no location accuracy, so a slide set off by an earthquake or a road cut cannot be told from one set off by rain. It is shown beside
+  the results as a supporting set, enters no factor and decides nothing.
+
+## 2. Treatment
+
+Periods: monsoon (June to September), October, cold months (November to February), pre-monsoon (March to May). October is the end of the
+monsoon; the cold months get their rain and snow from western disturbances.
+
+- **Watch does not change.** No cell that is at Watch or above today drops to Normal.
+- **Warning and Emergency are held to the rate they have in the monsoon.** The risk is multiplied by a factor `c` before it is compared with
+  the Warning and Emergency thresholds. Strata: each period outside the monsoon where most of the 7-day precipitation was liquid, and one
+  stratum for all of them together where less than half was (`mostly_snow_liquid_share_below`). A cell-day with no liquid share counts as rain.
+- `c = min(1, (O + 5 p) / (X + 5))`. `O`: landslide cell-days of the stratum with risk at or above the Warning threshold. `X`: the number
+  expected there if the stratum verified as the monsoon does, the sum over the regions of the stratum's summed risk times the region's
+  monsoon ratio of landslides to summed risk, on the same cut. `p`: O / X of all strata together. No grid is searched.
+- Landslides: the development positives and the licence-clean records of `labels_dev_v2` (never used in training). The monsoon ratio uses the
+  same sources. Nepal's register is shown beside and enters no factor.
+- June to September is unchanged, cell-day by cell-day. The risk that is published does not change either; only the level does.
+
+## 3. Development checks (2007-2017, factors of a year fitted without it)
+
+"Rate" is landslide cell-days per published cell-day at the level, on the cell and day. The rate ratio is the landslides found outside the monsoon
+over the number the monsoon rates of the same regions give. Intervals: 95%, bootstrap over storm clusters (1 degree, 5 days), 2,000 draws.
+
+- D1. Rate ratio at Warning or above, and at Emergency, at least 0.5 in each of the three periods; and the lower end of the
+  interval for the three together at least 0.5 at both levels.
+- D2. Watch or above identical to today on every cell-day; June to September identical at every level.
+- D3. Of the independent slides outside the monsoon that today's chain finds at Warning or above (10 km, 1 day), at least 80% are still found there.
+- D4. Landslide cell-days at Warning or above exceed the number expected from the same cells' share of such days in the same period
+  (interval of the ratio above 1), for the three periods together.
+
+All four must hold. Otherwise nothing is adopted and the notice stays.
+
+## 4. The one test on 2018-2025
+
+Not run before the user says yes to it. January to May 2018-2025 has never been scored (half-hourly rain is being fetched). October to December has
+been read before: the detection of today's levels on 83 slides, 80 of them Nepal's, is in `reports/phase8_year_round.md`. The factors are those of all
+eleven development years, frozen by hash before the test.
+
+Reported four ways: licence-clean, with Nepal's register, Nepal alone, and the Himalayan supporting set alone. Which one decides is the user's decision; the standing rule is the licence-clean
+set, and it cannot decide (4 landslides outside the monsoon).
+
+## 5. When the notice goes
+
+For a period, when all of these hold in the test on the deciding set:
+
+1. at least 20 storm clusters in the period;
+2. rate ratio to the monsoon at Warning or above: lower end of the 95% interval at least 0.5, and at Emergency the ratio itself at least 0.5;
+3. more landslides at Warning or above than the same cells' usual share of such days gives (interval above 1).
+
+A period that passes loses the notice. In its place stands what was tested, where the evidence is shown. A period that fails keeps a
+notice that names what failed. A second try on these years is not taken.
+
+Whatever the result, two things stay true and are said where the evidence is shown: a landslide in an empty valley is not recorded, and fewer
+people may report slides in winter, which no record here can separate from fewer slides.
+
+## 6. Gauges on the day
+
+A second, direct check beside the level. It changes no level, risk or confidence, and does not pass through the integrity engine, which marked
+58% of same-day readings as faults when it was fed them (`sota-gauges-isd`, `reports/phase8_same_day_gauges.md`).
+
+- Source: SYNOP bulletins of the national services as republished by the US National Weather Service, with the decoder of that branch. Any station
+  with a total for the IMD day, not only the 140 of the engine. The decoder's own check against GHCN-Daily (V1) failed as declared (r 0.92, bias
+  1.2 mm); a later diagnosis traced part of it to GHCN zeros for missing reports. That stays on record.
+- For each cell: the nearest stations with a total, their distance and height difference, what each measured, and what the satellite gave at the
+  station itself. Comparing at the station asks whether the satellite was right where it can be checked.
+- How far a gauge says anything is measured first: agreement of gauge and satellite by distance and height difference on the stored
+  reports of July to November 2026. The radius shown is the largest at which a gauge still tells more than the season's average.
+- No total means "no report", never zero.
+
+## 7. Out of scope
+
+Retraining v4, forecast-day thresholds of their own (section 4 tests the day itself), snowmelt.
