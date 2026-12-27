@@ -54,3 +54,5 @@ Final test on 2018-2025 (approved by the user on 28 December 2026; one look):
 - LOOK started from c2a3688: `python -m aetherguard.hazard.final_test look`, log `final_look.txt` in the session scratchpad.
 - LOOK finished, exit 0, 28 December 00:43 IST: F1, F4, F5 supported; F2 (0.860 [0.774, 0.956]) and F3 (-0.026 [-0.060, +0.006]) not supported. `reports/phase14_final_test.md`. These years are
   spent for these questions; no second form of a claim. Next: documents, memory.
+- Documents, memory and the paper draft updated. Full suite: 3,597 passed, two new tests failed under the newer pandas of CI (`dayofyear` renamed); renamed in `final_test.py` after the look,
+  development and rehearsal rerun with identical files. The look itself ran from c2a3688 and is not repeated.

@@ -240,3 +240,8 @@ The third form, C7 and C8 stand as reported. No live month has closed, so no liv
 - The daily bulletin prints the hash of the last closed month; the page prints the date on which each month was closed.
 - Not prevented, and stated on the page: the service collects the reports itself, so before a month closes it can add or re-date a report with the
   alerts known. A copy of `closed.jsonl` or its last hash kept elsewhere is what shows a later change.
+
+## 16. Amendment of 2026-12-28: the held-out look
+
+The owner approved one look at June-December 2018-2025. Its claims, pass marks and earlier uses of those slides are in
+`2026-12-28-aetherguard-final-test.md`, written before the look; the result is `reports/phase14_final_test.md`. The years are spent for these questions.

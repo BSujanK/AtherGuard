@@ -300,10 +300,10 @@ def storm_bets(o: dict, level: int, laws: dict[str, np.ndarray] | None) -> pd.Da
         month = np.flatnonzero(season.month == day.month)
         if laws is None:
             others = slides[first & (slides["region"] == region) & (slides["date"].dt.year != day.year)].drop_duplicates("storm")
-            past = others["date"].dt.dayofyear.to_numpy()
+            past = others["date"].dt.day_of_year.to_numpy()
         else:
             past = laws[region]
-        law = cc.calendar_law(season[month].dayofyear.to_numpy(), past)
+        law = cc.calendar_law(season[month].day_of_year.to_numpy(), past)
         rows.append({"region": region, "storm": storm, "year": day.year, "month": day.month,
                      "value": cc.day_by_day_e_value(share[month], cc.recent_rate(share)[month], day.day - 1, cc.BET, law)})
     return pd.DataFrame(rows)
