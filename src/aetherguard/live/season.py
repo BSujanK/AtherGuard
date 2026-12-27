@@ -38,8 +38,8 @@ MONSOON_WORDS = ("June to September: the season the alert levels were built and 
                  "{heldout} held-out landslides).")
 MEASURED_WORDS = ("{label}: a Warning or Emergency is weaker evidence than in June to September. In 2007-2017 a landslide was "
                   "recorded {ratio:.2f} times as often per same-day alert (95% interval {low:.2f} to {high:.2f}, {landslides} "
-                  "landslides). The days were still picked better than chance: October to May, alerts held {timing:.1f} times "
-                  "the landslides that the same places' usual share of alert days would.")
+                  "landslides). Landslides still fell on alert days {timing:.1f} times as often as chance would give (October to "
+                  "May together).")
 
 
 def validated_months(cfg: dict) -> tuple[int, ...]:

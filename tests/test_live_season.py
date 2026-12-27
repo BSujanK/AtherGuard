@@ -89,7 +89,7 @@ def test_the_rest_of_the_year_was_not_checked_on_held_out_years():
     (date(2027, 5, 1), "March to May:", "0.27 times as often per same-day alert (95% interval 0.18 to 0.38, 52 landslides)")])
 def test_outside_the_monsoon_the_words_give_the_rate_measured_for_that_period(day, label, measured):
     words = season.season_record(day, {})["statement"]["0"]["words"]
-    assert words.startswith(label) and measured in words and "1.6 times the landslides" in words
+    assert words.startswith(label) and measured in words and "on alert days 1.6 times as often as chance" in words
 
 
 def test_without_the_measured_report_there_is_no_statement_and_the_flag_stays(tmp_path):
