@@ -3,7 +3,7 @@
     rules = load_rules(path)                                           # data/processed/alerts/post_rules_v3.json
     table = apply_post_rules(features, scores, engine_table, rules, thresholds, scored)   # before the hysteresis
     level = live_hysteresis(table, history, rain_history, thresholds, alert_config, rules)  # instead of run.live_hysteresis
-    leads = apply_lead_rules(frame, scores, level, confidence, causes, rules, thresholds)  # forecast leads, no hysteresis
+    leads = apply_lead_rules(frame, scores, level, confidence, causes, rules, thresholds, scored)  # forecast leads, no hysteresis
 
 Rain trigger (physical consistency). A rain-triggered landslide alert needs recent rain: the rule passes when ANY of its
 IMERG windows reaches its minimum (`irain_acc_<w>` >= minimum_mm[w]; the windows and minima are low quantiles of the
@@ -21,7 +21,7 @@ days without a score, then drops one level per further such day (`levels.apply_h
 Insufficient and carries `held_while_blind` (`mark_blind_holds`). The blind-escalation rule still raises it to Watch
 when any source shows heavy rain.
 
-Forecast leads. The rain cap uses the lead's own rain windows (observed days plus the GFS forecast), there is no
+Forecast leads. The rain cap uses the lead's own rain windows (observed days plus the lead's forecast rain), there is no
 hysteresis and no blind rule, and `uncertain_high` tests the bound `lead_uncertain_bound` names: `widened` (`risk_hi`
 times the forecast-skill widening factor), `unwidened` (the re-centred ensemble `risk_hi`) or `none` (`hardening_leads`
 chose it on the forecast-skill pairs). A forecast day has no observation, so its confidence is never High: a scored lead
@@ -453,7 +453,7 @@ def scenario_certainty(level, dry, wet, scored) -> tuple[np.ndarray, np.ndarray,
 def apply_lead_rules(frame: pd.DataFrame, scores: pd.DataFrame, level, confidence, causes, rules: PostRules,
                      thresholds: lv.Thresholds | lv.RegionThresholds, scored) -> tuple[np.ndarray, np.ndarray, list, list]:
     """The post-model rules on one forecast lead (no hysteresis, no blind rule): the rain cap on the lead's own rain
-    windows (observed days plus the GFS forecast, `frame`) and the ensemble-disagreement cause on its scores. Returns
+    windows (observed days plus the lead's forecast rain, `frame`) and the ensemble-disagreement cause on its scores. Returns
     (level, confidence, causes, extra reason codes per row)."""
     scored = np.asarray(scored, dtype=bool)
     n = len(frame)

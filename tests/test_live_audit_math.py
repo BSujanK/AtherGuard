@@ -45,7 +45,8 @@ def test_probability_flags_each_planted_error():
     table.loc[2, "risk"] = np.inf                                    # not finite
     table.loc[3, "level"] = np.int8(4)                               # level out of range
     table.loc[4, "level_name"] = "Watch"                             # name of another level
-    table.loc[5, "level_min"] = np.int8(0); table.loc[5, "level_max"] = np.int8(2)      # fine
+    table.loc[5, "level_min"] = np.int8(0)
+    table.loc[5, "level_max"] = np.int8(2)      # fine
     table.loc[5, "level_max"] = np.int8(1)                           # level above level_max
     found = _found(table)
     am.check_probability(table, found)
@@ -267,13 +268,17 @@ def test_shap_flags_each_planted_error():
     features, table = _shap_inputs()
     listed = json.loads(table.loc[0, "shap_json"])
     table.loc[0, "shap_json"] = json.dumps(listed[::-1])                                  # not sorted by |contribution|
-    listed = json.loads(table.loc[1, "shap_json"]); listed[0]["feature"] = "not_an_input"
+    listed = json.loads(table.loc[1, "shap_json"])
+    listed[0]["feature"] = "not_an_input"
     table.loc[1, "shap_json"] = json.dumps(listed)
-    listed = json.loads(table.loc[2, "shap_json"]); listed[1]["value"] += 1.0             # value differs from the features
+    listed = json.loads(table.loc[2, "shap_json"])
+    listed[1]["value"] += 1.0             # value differs from the features
     table.loc[2, "shap_json"] = json.dumps(listed)
-    reasons = json.loads(table.loc[3, "reasons_json"]); reasons["risk"]["point"] = 2e-5   # reasons disagree with the row
+    reasons = json.loads(table.loc[3, "reasons_json"])
+    reasons["risk"]["point"] = 2e-5   # reasons disagree with the row
     table.loc[3, "reasons_json"] = json.dumps(reasons)
-    reasons = json.loads(table.loc[4, "reasons_json"]); reasons["level"] = "Warning"
+    reasons = json.loads(table.loc[4, "reasons_json"])
+    reasons["level"] = "Warning"
     table.loc[4, "reasons_json"] = json.dumps(reasons)
     found = _found(table)
     am.check_shap(table, features, COLUMNS, found)

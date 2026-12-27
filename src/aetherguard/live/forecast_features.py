@@ -1,9 +1,9 @@
-"""v3-live features for the forecast leads D+1..D+3: observed IMERG rain through D plus GFS IMD-day totals after D.
+"""v3-live features for the forecast leads D+1..D+3: observed IMERG rain through D plus forecast IMD-day totals after D.
 
 For a run on IMD day D and lead k the feature day is T = D + k. Its IMD-day rain series is
   * observed: IMD days up to D from the IMERG UTC days through D, by the same D5 rule as the training features
     (`imerg_features.imd_day_series`: 0.875 UTC(d-1) + 0.125 UTC(d));
-  * forecast: IMD days D+1..T from the GFS totals for (03:00 UTC d-1, 03:00 UTC d] (`ingest.gfs`), already on the IMD
+  * forecast: IMD days D+1..T from the GFS or ECMWF totals for (03:00 UTC d-1, 03:00 UTC d] (`ingest.gfs`, `ingest.ecmwf`), already on the IMD
     day, so they are taken as they are. Observed rain never enters a day after D and forecast rain never a day up to D
     (the boundary of Review Focus 5): the observed store is read for UTC days up to D only, the forecast array only for
     days D+1..T.

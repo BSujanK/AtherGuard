@@ -8,8 +8,8 @@ For IST date D (run at 11:00 IST) the run writes, under `<live_dir>/<D>/`:
     features_D0.parquet     one row per scored cell: terrain, `irain_/iapi_/inbr_` model inputs, the alert engine's `src_*`/`integ_*`
     risk_D0.parquet ..      risk, interval, level and confidence per cell for lead 0 (D) and leads 1..3 (D+1..D+3); the
                             forecast leads also hold `reason_codes`, `shap_json` and `reasons_json` (the lead's own input contributions)
-    features_D1.parquet ..  forecast leads: the model inputs of that lead's feature day plus `gfs_rain_d1..d<k>`, the GFS
-                            IMD-day rain (mm) at the cell for D+1..D+k (what the dashboard shows as "forecast rain")
+    features_D1.parquet ..  forecast leads: the model inputs of that lead's feature day plus `gfs_rain_d1..d<k>`, the
+                            forecast IMD-day rain (mm) at the cell for D+1..D+k (what the dashboard shows as "forecast rain")
     alerts.parquet          the alert engine's table for lead 0 (hysteresis continued from the previous days' live state)
     run.json                the run summary; written last, so its presence means the day is complete
 plus the bulletin `<report_dir>/<D>.md` and the day's alert table and gauge table (every gauge of the integrity run, with
@@ -26,7 +26,8 @@ Rules the run follows (spec sections 5 and 10)
 * The 00-03 UTC rain of IMD day D comes from the GFS 00Z cycle of D, else the 18Z or 12Z cycle of D-1, else is persisted
   from UTC D-1; persisted, every cell is capped at `Degraded` (cause `nowcast_tail_persisted`) and the blind rule is
   applied again. GFS alone therefore never makes lead 0 Insufficient.
-* Forecast leads D+1..D+3 need the GFS forecast; without it the lead files are absent and the bulletin says why. Their
+* Each forecast lead D+1..D+3 uses the forecast `forecast_selection` names for it, else GFS; with neither, the lead file is absent
+  and the bulletin says why. Their
   interval is widened by the factors of the forecast-skill report when it exists; otherwise confidence is at most
   `Degraded` (cause `forecast_uncertainty_uncalibrated`) and no factor is invented.
 * Idempotent: a day whose run.json exists is skipped unless `--force`, except a day `live.republish.retry_reasons` finds something missing in (its rain
@@ -102,7 +103,7 @@ from . import (adapter, alert_evidence, audit, bulletin, cap, district_warnings,
 from . import lead_intensity as li
 from . import postrules as pr
 from .sources import (PERSIST, SOURCE_NAMES, GfsData, GhcnData, ImergSource, LiveRainView, SourceStatus, default_sources,
-                      fetch_all, freshness_record, imd_due_day, local_tz, make_context, project_path, resolve_day,
+                      describe_error, failed, fetch_all, freshness_record, imd_due_day, local_tz, make_context, project_path, resolve_day,
                       source_state, write_json_atomic)
 from . import year_round as yr
 
@@ -818,14 +819,14 @@ def forecast_codes(table: pd.DataFrame, thresholds, extra_codes=None) -> list[st
             for p, u, x in zip(point, table["uncertain_high"], extra)]
 
 
-def forecast_reasons(table: pd.DataFrame, contributions: list[list[dict]], codes: list[str],
+def forecast_reasons(table: pd.DataFrame, contributions: list[list[dict]], codes: list[str], rain_source: str,
                      annotations: list[dict] | None = None) -> list[str]:
     """`reasons_json` of a forecast lead, built by the same function as lead 0's. A forecast has no rain evidence of the
     target day (no IMD grid, gauges or satellite for a future day) and no stations, so those fields are empty.
-    `codes` are the lead's `forecast_codes`; `annotations` ({median, agreement, ok, capped} per row) add the `ensemble`
+    `codes` are the lead's `forecast_codes`, `rain_source` the forecast it was built from; `annotations` ({median, agreement, ok, capped} per row) add the `ensemble`
     and `rain_rule` entries."""
     evidence = dict.fromkeys(EVIDENCE, np.nan)
-    out = table.assign(raw_level=table["level"], reason_codes=codes, rain_source="gfs", n_stations=0, n_trusted=0,
+    out = table.assign(raw_level=table["level"], reason_codes=codes, rain_source=rain_source, n_stations=0, n_trusted=0,
                        n_flagged_7d=0, n_ood_stations=0, flagged_types="", **evidence)
     details = reason_details(out, contributions)
     if annotations is not None:
@@ -948,7 +949,7 @@ def _write_scenarios(path: Path, frames: dict[str, pd.DataFrame], target: date, 
 
 
 def _explain_lead(table: pd.DataFrame, frame: pd.DataFrame, scores: pd.DataFrame, scorable: np.ndarray, model, thresholds,
-                  rules: pr.PostRules, rule_codes: list[str]) -> None:
+                  rules: pr.PostRules, rule_codes: list[str], rain_source: str) -> None:
     """Add `shap_json`, `reason_codes` and `reasons_json` to the table of a forecast lead."""
     contributions: list[list[dict]] = [[] for _ in range(len(frame))]
     if scorable.any():
@@ -959,7 +960,7 @@ def _explain_lead(table: pd.DataFrame, frame: pd.DataFrame, scores: pd.DataFrame
                    zip(scores["member_median_risk"].to_numpy(), scores["ensemble_agreement"].to_numpy(), ok, rule_codes)]
     table["shap_json"] = [json.dumps(c, allow_nan=False) for c in contributions]
     table["reason_codes"] = forecast_codes(table, thresholds, rule_codes)
-    table["reasons_json"] = forecast_reasons(table, contributions, table["reason_codes"].tolist(), annotations)
+    table["reasons_json"] = forecast_reasons(table, contributions, table["reason_codes"].tolist(), rain_source, annotations)
 
 
 def _forecast_leads(day: date, cfg: dict, deps: LiveDeps, model, thresholds, alert_config: AlertConfig,
@@ -1006,7 +1007,7 @@ def _forecast_leads(day: date, cfg: dict, deps: LiveDeps, model, thresholds, ale
                                        alert_config, rules, factor, extra) for name in ("dry", "wet")}
         certainty = pr.scenario_certainty(level, others["dry"], others["wet"], scorable)
         table = lead_table(day, lead, frame, scores, level, confidence, causes, uncertain, lead_factors is not None, certainty)
-        _explain_lead(table, frame, scores, scorable, model, thresholds, rules, rule_codes)
+        _explain_lead(table, frame, scores, scorable, model, thresholds, rules, rule_codes, field.config.source)
         detail = (frame[["cell_id"]].assign(date=pd.Timestamp(target)).join(frame[["lat", "lon", "region", *model.columns]])
                   .assign(**gfs_rain_columns(frame["cell_id"].to_numpy(), field.days, lead)))
         write_parquet_atomic(table, path, compression="zstd")
@@ -1292,7 +1293,14 @@ def _fetch_inputs(day: date, cfg: dict, deps: LiveDeps, now: datetime, backtest:
     ctx = make_context(day, cfg, now, backtest, run_dir / "raw")
 
     def payload(name: str, empty):
-        return sources[name].load(ctx) if name in statuses and statuses[name].usable and hasattr(sources.get(name), "load") else empty
+        if name not in statuses or not statuses[name].usable or not hasattr(sources.get(name), "load"):
+            return empty
+        try:
+            return sources[name].load(ctx)
+        except Exception as exc:                 # stored a moment ago and unreadable now: a missing source, not a stopped run
+            log.exception("%s could not be read back", name)
+            statuses[name] = failed(name, f"could not be read back: {describe_error(exc)}")
+            return empty
     gfs = payload("gfs", None)
     late, early = (sources[name] if isinstance(sources.get(name), ImergSource) and statuses[name].usable else None
                    for name in ("imerg_late", "imerg_early"))

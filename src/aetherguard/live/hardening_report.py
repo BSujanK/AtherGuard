@@ -1,7 +1,8 @@
 """Report of the alert accuracy hardening: `reports/phase6_accuracy_hardening.{md,json}` (the JSON is the source of truth).
 
-Every number is read from the computed results: the development analysis (`hardening analyze-dev`), the one evaluation
-(`hardening evaluate`), the aspect ablation of the challenger harness and the audit of the live days. Nothing is typed in.
+The tables and the counts come from the computed results: the development analysis (`hardening analyze-dev`), the one evaluation
+(`hardening evaluate`), the aspect ablation of the challenger harness and the audit of the live days. The account of the two
+reported alerts and the verdict sentences were written by hand from them.
 """
 from __future__ import annotations
 
@@ -268,7 +269,7 @@ def _agreement_and_rain_section(dev: dict, rules: dict) -> list[str]:
         f"{post_rain['minimum_7_mm']:.2f} mm and fail the rule on their own day (every positive below the minimum is such "
         f"a post-rain case: {post_rain['all_below_minimum']}). On the June-September alert levels the gate loses "
         f"{interval['new_bound']['detected_at_least']['Watch']['hits'] - dev['after']['detected_at_least']['Watch']['hits']}"
-        " Watch+ detections of the 636 in-season events.", "",
+        f" Watch+ detections of the {interval['new_bound']['n_events']} in-season events.", "",
     ]
 
 

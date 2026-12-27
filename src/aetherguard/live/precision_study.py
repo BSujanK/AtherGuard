@@ -612,6 +612,8 @@ def run_dev(cfg: dict, directory: Path, say=print) -> dict:
 
 def run_heldout(cfg: dict, directory: Path, say=print) -> dict:
     """The one 2018 evaluation of the conditions the development run chose; the adoption decision of spec 14.6."""
+    if (Path(directory) / HELDOUT_FILE).is_file():
+        raise ValueError(f"{Path(directory) / HELDOUT_FILE} exists: 2018 was evaluated once and is not evaluated again")
     started = time.perf_counter()
     dev = json.loads((Path(directory) / DEV_FILE).read_text(encoding="utf-8"))
     candidates = {n: Candidate.from_dict(c) for n, c in dev["conditions"].items()}
@@ -740,8 +742,7 @@ def run_replay(cfg: dict, directory: Path, say=print) -> dict:
     thresholds = live_run.card_thresholds(model, regions)
     by_region = {r: thresholds.of(r) for r in np.unique(regions)}
     stamps = pd.DatetimeIndex(pd.to_datetime(days)).to_numpy()
-    base_ok = D.rain_ok_arrays(data["rain"], base_rules.rain) if hasattr(D, "rain_ok_arrays") else \
-        base_rules.rain.passes_arrays({w: data["rain"][w] for w in base_rules.rain.minimum_mm})
+    base_ok = base_rules.rain.passes_arrays({w: data["rain"][w] for w in base_rules.rain.minimum_mm})
     levels = {}
     for name, candidate in candidates.items():
         flat = flat_cells(last, last, candidate)
@@ -978,7 +979,8 @@ def markdown(report: dict) -> str:
     lines += _replay_section(replay)
     lines += _diagnosis_section(dev["diagnosis"])
     lines += ["## Limits", "",
-              "* The development evaluation is in-sample for the floors; only 2018 decides, and it is one season with 56 events.",
+              "* The development evaluation is in-sample for the floors; only 2018 decides, and it is one season with "
+              f"{held['protocol']['events']} events.",
               "* The universe is limited to cells with a mean slope above the frozen floor, so the dev and 2018 counts of 'cells below "
               "the terrain floor' describe that universe, not the whole grid.",
               "* Alert cell-days are a false-alarm proxy (events are rare), not a verified count of false alarms.",

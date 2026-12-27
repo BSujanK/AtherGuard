@@ -74,7 +74,7 @@ def unexplained(model, rows):
     return H.score_rows(model, rows, explain=False)
 
 
-def card_sha(cfg: dict) -> str:
+def card_sha() -> str:
     directory = hm.configured_model_dir(hm.hazard_config(live_run.project_path(P.V4_MODEL_CONFIG)))
     return sha256_file(directory / hm.CARD_FILE)
 
@@ -122,7 +122,7 @@ def score(years, window: str, cfg: dict, directory: Path, say, root: Path | None
         dev = v4_int.load_development(study, None, lag)
         return burden.fold_models(model, study["base"], progress=say, dev=dev)
 
-    models, check = cached_fold_models(directory, card_sha(cfg), fit)
+    models, check = cached_fold_models(directory, card_sha(), fit)
     say(json.dumps(check))
     if abs(check["oof_recall_at_watch"] - check["card_oof_recall_at_watch"]) > 1e-12:
         raise ValueError(f"the refitted v4 fold models do not reproduce the card's out-of-fold recall: {check}")

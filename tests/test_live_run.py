@@ -957,3 +957,13 @@ def test_a_lead_that_is_not_published_leaves_no_detail_files(tmp_path):
     live_run.run_day(H.DAY, cfg, force=True, deps=H.make_deps(sources))
     assert (run_dir(cfg) / "features_D1.parquet").is_file() and not (run_dir(cfg) / "features_D2.parquet").exists()
     assert (run_dir(cfg) / "features_D3.parquet").is_file()
+
+
+def test_a_source_that_cannot_be_read_back_is_a_missing_source_and_the_run_goes_on(tmp_path):
+    class Unreadable(H.FakeGfs):
+        def load(self, ctx):
+            raise OSError("truncated file")
+    cfg = H.make_cfg(tmp_path)
+    summary = live_run.run_day(H.DAY, cfg, deps=H.make_deps({**H.healthy_sources(), "gfs": Unreadable()}))
+    assert summary["sources"]["gfs"]["state"] == "failed" and "could not be read back" in summary["sources"]["gfs"]["error"]
+    assert (run_dir(cfg) / "risk_D0.parquet").is_file() and not (run_dir(cfg) / "risk_D1.parquet").exists()

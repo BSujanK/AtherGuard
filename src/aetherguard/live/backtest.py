@@ -107,7 +107,7 @@ def archive_tail(root: Path, bbox: dict, latency_h: float) -> Callable[[date, Fe
     return tail
 
 
-def default_clim(cfg: dict, store, flat_pixels: np.ndarray, cache: Path) -> ClimTable:
+def default_clim(store, flat_pixels: np.ndarray, cache: Path) -> ClimTable:
     """Train-range IMERG climatology of the pixels (the training pipeline's own definition), cached in `cache`."""
     window = imerg_build.build_config()["climatology"]
     pixels = np.unique(flat_pixels[flat_pixels >= 0])
@@ -137,7 +137,7 @@ def build_stores(cells: pd.DataFrame, cfg: dict | None = None, root: Path | None
     early = ImergSource("early", early_store, latency_h=latency["early"], window_days=cfg["imerg"]["late_window_days"],
                         mapping=mapping)
     bbox = load_config("live")["domain_bbox"]
-    clim = default_clim(cfg, late_store, F.cell_pixels(cells["cell_id"].to_numpy(dtype=np.int64)),
+    clim = default_clim(late_store, F.cell_pixels(cells["cell_id"].to_numpy(dtype=np.int64)),
                         root / "processed" / "live_backtest" / "imerg_climatology.npz")
     return Stores(cfg, late, early, clim, archive_tail(root, bbox, cfg["gfs"]["first_hours_latency_h"]))
 
@@ -286,7 +286,7 @@ def configured_percentiles(*alert_configs) -> tuple[float, ...]:
 def rule_levels(panel: Panel, cells: pd.DataFrame, days: list[date], model, alert_config, mode: str) -> dict[str, np.ndarray]:
     """Level matrices (cells, days) of the decision rules of one variant: `raw_watch` (0/1: the frozen raw-score Watch
     threshold, the rule of the test evaluation) and `engine` (risk levels with hysteresis; `mode` `region` uses each
-    region's risk thresholds, `pooled` compares every cell with the pooled ones as the live runner does)."""
+    region's risk thresholds, `pooled` compares every cell with the pooled ones)."""
     card = model.card
     watch_raw = float(card["alert_levels"]["watch"]["raw"])
     with np.errstate(invalid="ignore"):
@@ -583,7 +583,7 @@ def run_set(spec: BacktestSet, model, stores: Stores, alert_config, progress=Non
         packs[variant] = {"levels": {m: {r: lev[:, keep] for r, lev in rules.items()} for m, rules in by_mode.items()},
                           "scored": np.isfinite(kept.risk), "panel": kept}
         result["variants"][variant] = variant_summary(spec, days, packs[variant], watch_raw)
-    result["gap"] = gap_summary(spec, days, packs, result["variants"], day_records)
+    result["gap"] = gap_summary(spec, packs, result["variants"], day_records)
     result["seconds"] = time.perf_counter() - started
     return result
 
@@ -662,7 +662,7 @@ def wayanad_series(cells: pd.DataFrame, days: list[date], panel: Panel, level: n
     return {"metrics": metrics, "series": series.to_dict("records")}
 
 
-def gap_summary(spec: BacktestSet, days: list[date], packs: dict, variants: dict, day_records: list[dict]) -> dict:
+def gap_summary(spec: BacktestSet, packs: dict, variants: dict, day_records: list[dict]) -> dict:
     """The train/live gap: operational minus training-style on the same cells and days."""
     out = {"modes": {}}
     both = packs[OPERATIONAL]["scored"] & packs[TRAINING_STYLE]["scored"]

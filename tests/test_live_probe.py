@@ -645,3 +645,12 @@ def test_imd_probe_fails_when_neither_recent_day_can_be_read(ctx, monkeypatch):
     probe.probe_imd_realtime(result, time.monotonic() + 100, ctx)
     assert result["reachable"] is False and result["decision"] == "drop"
     assert [a["day"] for a in result["details"]["attempts"]] == ["2026-10-13", "2026-10-12"]
+
+
+def test_a_probe_of_some_sources_does_not_replace_the_full_report(tmp_path, monkeypatch):
+    monkeypatch.setenv("AETHERGUARD_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setattr(probe, "build_probes", lambda ctx: {"src": lambda: fake_probe(), "other": lambda: fake_probe("other")})
+    full = tmp_path / f"{probe.REPORT_STEM}.json"
+    full.write_text("{}", encoding="utf-8")
+    probe.run({"src"}, 5.0, tmp_path)
+    assert full.read_text(encoding="utf-8") == "{}" and (tmp_path / f"{probe.REPORT_STEM}_partial.json").is_file()

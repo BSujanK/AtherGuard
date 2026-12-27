@@ -29,12 +29,12 @@ def check(live_dir: Path, day: date, now: datetime | None = None, laptop: bool =
         late.append(f"no run for {day}")
     else:
         summary = json.loads(path.read_text(encoding="utf-8"))
-        absent = [f"D+{k}" if k != "0" else "D" for k, v in sorted(summary["leads"].items()) if not v["published"]]
+        absent = [republish.lead_label(k) for k, v in sorted(summary["leads"].items()) if not v["published"]]
         if absent:
             late.append(f"no forecast for {', '.join(absent)}")
         if summary["imd_day_inputs"]["D"]["product"] == "missing":
             late.append("the rain of the day could not be assembled")
-        blind = [f"D+{k}" if k != "0" else "D" for k, v in sorted(summary["leads"].items()) if v["published"] and not v["n_scored"]]
+        blind = [republish.lead_label(k) for k, v in sorted(summary["leads"].items()) if v["published"] and not v["n_scored"]]
         if blind:
             late.append(f"no cell has a score for {', '.join(blind)}")
         if (summary.get("audit") or {}).get("total_violations"):

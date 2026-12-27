@@ -43,6 +43,7 @@ from ..hazard import model as hm
 from ..hazard.freeze import FrozenMismatchError, default_external_files, verify_freeze
 from ..hazard.jsonio import dump_json
 from ..ingest import imerg
+from ..manifest import sha256_file
 from . import forecast_choice as fc
 from . import forecast_features as FF
 from . import forecast_map as fm
@@ -109,7 +110,8 @@ def build_setup(cfg: dict, maps_path: Path, n_cells: int, seed: int) -> Setup:
 
 
 def published(setup: Setup, frame: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """(point risk, published level, scored) of `frame`: the level of a forecast row of the daily run (unwidened bound, rain cap)."""
+    """(point risk, published level, scored) of `frame` by the study's model (`model_config`, v3) under the daily run's lead rules
+    (unwidened bound, rain cap). The daily run has scored its leads with v4-static since leads v5; the factors were not derived again."""
     scorable = live_run.scorable_mask(frame, setup.model.columns)
     scores, level, _ = live_run.lead_scores(setup.model, frame, scorable, setup.thresholds, setup.alert_config, setup.rules, None)
     ok = pr.rain_ok(frame, setup.rules) | ~scorable
@@ -202,24 +204,34 @@ def _save_checkpoint(path: Path, state: dict) -> None:
     os.replace(part, path)
 
 
-def evaluate_year(setup: Setup, year: int, progress=None, checkpoint: Path | None = None) -> dict:
+def _resume(path: Path | None, made_from: str, fresh: dict) -> dict:
+    """The saved state of an interrupted run on the same inputs (`made_from`), else `fresh`."""
+    if path is not None and path.is_file():
+        with path.open("rb") as handle:
+            state = pickle.load(handle)
+        if state.get("made_from") == made_from:
+            return state
+    return {"made_from": made_from, **fresh}
+
+
+def digest_of(n_cells: int, seed: int, files) -> str:
+    """Names the inputs of an evaluation: the sample and the content of `files` (model card, forecast maps, choice, factors)."""
+    return json.dumps({"cells": n_cells, "seed": seed, "files": {Path(f).name: sha256_file(Path(f)) for f in files}}, sort_keys=True)
+
+
+def evaluate_year(setup: Setup, year: int, progress=None, checkpoint: Path | None = None, made_from: str = "") -> dict:
     """Per (lead, candidate): per-day count rows, rain accumulators and risk ratios for the issue days of `year`.
 
-    With a `checkpoint` file the running state is saved every few issue days and picked up again when the file exists, so an
-    interrupted evaluation resumes with the same result as an uninterrupted one (days are independent and the state is exact).
+    With a `checkpoint` file the running state is saved every few issue days and picked up again when the file was made from the
+    same inputs (`made_from`), so an interrupted evaluation resumes with the same result as an uninterrupted one (days are
+    independent and the state is exact).
     """
     imd, first = season_observed(setup, year)
     days = fm.season_days(year)
-    state = None
-    if checkpoint is not None and Path(checkpoint).is_file():
-        with Path(checkpoint).open("rb") as handle:
-            state = pickle.load(handle)
-    if state is None:
-        state = {"done": 0,
-                 "counts": {(k, key(c)): [] for k in LEADS for c in CANDIDATES},
-                 "rain": {(k, key(c)): {g: FS.SkillAccumulator(thresholds=(50.0,)) for g in setup.groups}
-                          for k in LEADS for c in CANDIDATES},
-                 "ratios": {(k, key(c)): [] for k in LEADS for c in CANDIDATES}, "used": {k: [] for k in LEADS}}
+    state = _resume(checkpoint, made_from, {
+        "done": 0, "counts": {(k, key(c)): [] for k in LEADS for c in CANDIDATES},
+        "rain": {(k, key(c)): {g: FS.SkillAccumulator(thresholds=(50.0,)) for g in setup.groups} for k in LEADS for c in CANDIDATES},
+        "ratios": {(k, key(c)): [] for k in LEADS for c in CANDIDATES}, "used": {k: [] for k in LEADS}})
     counts, rain, ratios, used = state["counts"], state["rain"], state["ratios"], state["used"]
     for i, day in enumerate(days):
         if i < state["done"]:
@@ -372,7 +384,8 @@ def _progress(year: int, done: int, total: int) -> None:
 
 def run_select(cfg: dict, maps_path: Path, reports_dir: Path, n_cells: int, seed: int, n_boot: int) -> int:
     setup = build_setup(cfg, maps_path, n_cells, seed)
-    results = {year: evaluate_year(setup, year, _progress, rain_dir_of(cfg) / f"forecast_select_{year}.ckpt")
+    made_from = digest_of(n_cells, seed, (model_card(cfg), maps_path))
+    results = {year: evaluate_year(setup, year, _progress, rain_dir_of(cfg) / f"forecast_select_{year}.ckpt", made_from)
                for year in (PRIMARY_YEAR, SECONDARY_YEAR)}
     tables = {str(year): table_of(result, n_boot, seed) for year, result in results.items()}
     decision = decide(tables[str(PRIMARY_YEAR)])
@@ -409,6 +422,10 @@ def run_select(cfg: dict, maps_path: Path, reports_dir: Path, n_cells: int, seed
     return 0
 
 
+def model_card(cfg: dict) -> Path:
+    return hm.configured_model_dir(hm.hazard_config(project_path(cfg["model_config"]))) / hm.CARD_FILE
+
+
 def rain_dir_of(cfg: dict) -> Path:
     return project_path(cfg["imerg"]["processed_dir"])
 
@@ -418,10 +435,8 @@ def run_scenarios(cfg: dict, maps_path: Path, reports_dir: Path, n_cells: int, s
     choice = fc.load_choice(project_path(cfg["forecast_selection"]))
     factors = live_run.load_widening(cfg, live_run.LiveDeps())[0]
     checkpoint = rain_dir_of(cfg) / "forecast_select_scenarios.ckpt"
-    state = {"done": 0, "rows": {k: [] for k in LEADS}}      # rows: per issue day, certainty_counts
-    if checkpoint.is_file():
-        with checkpoint.open("rb") as handle:
-            state = pickle.load(handle)
+    made_from = digest_of(n_cells, seed, (model_card(cfg), maps_path, project_path(cfg["forecast_selection"]), project_path(cfg["forecast_widening"])))
+    state = _resume(checkpoint, made_from, {"done": 0, "rows": {k: [] for k in LEADS}})      # rows: per issue day, certainty_counts
     rows = state["rows"]
     for i, day in enumerate(fm.season_days(PRIMARY_YEAR)):
         if i < state["done"]:

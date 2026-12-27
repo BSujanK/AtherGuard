@@ -2,6 +2,7 @@
 Late days, the Early day D and the GFS forecast days, the fallback to the incumbent, and the ensemble expected risk."""
 from __future__ import annotations
 
+import json
 from datetime import date, datetime, timedelta, timezone
 
 import numpy as np
@@ -139,6 +140,9 @@ def test_expected_risk_is_the_weighted_mean_over_the_ensemble_scenarios(tmp_path
     summary = live_run.run_day(H.DAY, cfg, deps=deps)
     run_dir = live_run.live_root(cfg) / H.DAY.isoformat()
     assert summary["leads"]["1"]["expected_risk"] is None                         # GFS: one deterministic field
+    for lead, source in ((1, "gfs"), (2, "ecmwf_ens_mean"), (3, "ecmwf_ens_mean")):   # the evidence names the lead's own forecast
+        reasons = pd.read_parquet(run_dir / f"risk_D{lead}.parquet")["reasons_json"].map(json.loads)
+        assert {r["sources"]["rain_source"] for r in reasons} == {source}
     info = summary["leads"]["2"]["expected_risk"]
     assert info["scenarios"] == ["p10", "p50", "p90"] and info["weights"] == [0.3, 0.4, 0.3]
     scenarios = pd.read_parquet(run_dir / "scenarios_D2.parquet")

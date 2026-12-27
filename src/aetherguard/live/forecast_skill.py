@@ -712,6 +712,15 @@ def default_widening_path(cfg: dict) -> Path:
     return project_path(cfg["forecast_widening"])
 
 
+def beside_selection(path: Path, widening: dict) -> dict:
+    """What `path` holds after this measurement of raw GFS on every lead: `widening` itself, or, once `live.forecast_select` has
+    written the factors of the chosen forecasts there, that file with only its GFS `fallback` block renewed."""
+    stored = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    if "configuration" not in stored:
+        return widening
+    return {**stored, "fallback": {"leads": widening["leads"], "source": f"gfs raw, {widening['generated_utc'][:10]}"}}
+
+
 def issue_days_of_archive() -> list[date]:
     archive = load_config("live")["gfs"]["archive"]
     return gfs.archive_days(date.fromisoformat(archive["start"]), date.fromisoformat(archive["end"]), archive)
@@ -769,7 +778,7 @@ def run_hazard(cfg: dict, model_dir: Path, hazard_config: Path, rain_dir: Path, 
                 "floor_fraction_of_watch": hazard["floor"]["fraction_of_watch"], "issue_days": hazard["issue_days"],
                 "labels": hazard["labels"], "report": f"reports/{REPORT_STEM}.md",
                 "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
-    write_json(widening_path, widening)
+    write_json(widening_path, beside_selection(widening_path, widening))
     write_report(reports_dir, hazard=hazard)
     print(f"[forecast_skill] wrote {widening_path} and {reports_dir / (REPORT_STEM + '.md')}", flush=True)
     return 0

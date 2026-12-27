@@ -257,3 +257,21 @@ def test_markdown_reports_name_every_decision_and_the_gefs_reason():
                             "gfs_raw_2024": {"leads": {k: {"n": 5, "lo": 0.2, "hi": 4.0} for k in "123"}}}}
     text = "\n".join(sel.selection_markdown(payload))
     assert "not used: test reason" in text and "| D+1 | gfs | none | none |" in text and "### Lead D+1 (3 issue days)" in text
+
+
+def test_a_checkpoint_of_other_inputs_is_not_resumed(tmp_path, monkeypatch):
+    days = [date(2024, 7, 15)]
+    write_products(tmp_path, days[0], gfs_mm=4.0, ecmwf_mm=H.LIGHT_MM)
+    setup, ckpt = make_setup(tmp_path, monkeypatch, days), tmp_path / "year.ckpt"
+    monkeypatch.setattr(sel, "CHECKPOINT_EVERY_DAYS", 1)
+
+    def computed(made_from):
+        seen = []
+        sel.evaluate_year(setup, 2024, lambda y, d, t: seen.append(d), ckpt, made_from)
+        return seen
+    maps = tmp_path / "maps.json"
+    maps.write_text("1", encoding="utf-8")
+    old = sel.digest_of(50, 1, [maps])
+    assert computed(old) == [1] and computed(old) == []
+    maps.write_text("2", encoding="utf-8")
+    assert sel.digest_of(50, 1, [maps]) != old and computed(sel.digest_of(50, 1, [maps])) == [1]
