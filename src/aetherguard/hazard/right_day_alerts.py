@@ -5,6 +5,7 @@ the running score (docs/superpowers/specs/2026-12-27-aetherguard-right-day.md se
 """
 from __future__ import annotations
 
+import copy
 import sys
 from pathlib import Path
 
@@ -24,6 +25,7 @@ from .right_day_report import BET, BOOT_SEED, N_BOOT, STORM_MONTHS, WARNING_SHAR
 BURDENS = (0.02, 0.05, 0.10, WARNING_SHARE)
 DAY_SHARES = (0.1, 0.2, 1 / 3, 0.5, 1.0)
 DECLARED_SHARE = 1 / 3
+SEASON = range(4, 11)                   # April to October: the days WARNING_SHARE is a share of in the published comparison
 ODDS = (1, 3, 10, 50)
 HISTORIES, REPORTS = 200, 1000
 NULL_HISTORIES, EVIDENCE_LIMIT = 2000, 20.0
@@ -93,6 +95,19 @@ class Panel:
         """Share of all scored place-days under `alert`."""
         return float(self.weight @ alert.mean(axis=1) / self.weight.sum())
 
+    def season(self) -> Panel:
+        """The same panel with the days and slides of April to October only."""
+        out = copy.copy(self)
+        keep = self.days.month.isin(SEASON)
+        out.days, out.pooled = self.days[keep], self.pooled[:, keep]
+        out.month_index = (out.days.year - rd.FIRST_DAY.year) * len(SEASON) + out.days.month - SEASON[0]
+        out.month_starts = np.flatnonzero(np.r_[True, np.diff(out.month_index) > 0])
+        out.month_length = np.diff(np.r_[out.month_starts, len(out.days)])
+        inside = keep[self.event_day]
+        out.events, out.event_place = self.events[inside].reset_index(drop=True), self.event_place[inside]
+        out.event_day = np.searchsorted(np.flatnonzero(keep), self.event_day[inside])
+        return out
+
 
 def cut_for(score: np.ndarray, weight: np.ndarray, share: float) -> float:
     """The score that `share` of the total weight reaches or exceeds."""
@@ -107,7 +122,7 @@ def alert_summary(p: Panel, alert: np.ndarray, draws: np.ndarray) -> dict:
     hit = alert[p.event_place, p.event_day].astype(float)
     counts = np.add.reduceat(alert, p.month_starts, axis=1, dtype=np.int32)
     chance = counts[p.event_place, p.month_index[p.event_day]] / p.month_length[p.month_index[p.event_day]]
-    yearly = counts.reshape(len(alert), len(rp.YEARS), 12).sum(axis=2)[p.event_place, p.month_index[p.event_day] // 12]
+    yearly = counts.reshape(len(alert), len(rp.YEARS), -1).sum(axis=2)[p.event_place, p.days.year.to_numpy()[p.event_day] - rp.YEARS[0]]
     return {"burden": p.burden(alert), "hits": int(hit.sum()), "hits_by_chance_date": float(chance.sum()), "excess": cc.mean_interval(hit - chance, draws),
             "days_a_year_at_hit_places": float(yearly[hit == 1].mean()), "hit": hit, "chance": chance}
 
@@ -240,9 +255,26 @@ def running_score(p: Panel, alert: np.ndarray) -> dict:
         nulls = np.array([e[rng.integers(len(e), size=NULL_HISTORIES)] for e in by_day]).T
         crossed = (np.cumprod(nulls, axis=1) >= EVIDENCE_LIMIT).any(axis=1).mean()
         reached = np.flatnonzero(real >= EVIDENCE_LIMIT)
+        first_months = sorted(months)
         result[region] = {"months": len(by_day), "storms": sum(len(c) for c in months.values()), "final": float(real[-1]), "false_crossings": float(crossed),
-                          "months_to_limit": int(reached[0]) + 1 if len(reached) else None}
+                          "months_to_limit": int(reached[0]) + 1 if len(reached) else None,
+                          "limit_reached_in": f"{p.days[p.month_starts[first_months[reached[0]]]]:%Y-%m}" if len(reached) else None}
     return {"regions": result, "supported": max(r["false_crossings"] for r in result.values()) <= 0.05}
+
+
+def season_alerts(p: Panel) -> dict:
+    """The pooled alert on a share of the place-days of April to October, and its running score."""
+    season = p.season()
+    sampled = season.weight > 0
+    ranked, weight = season.pooled[sampled].ravel(), np.repeat(season.weight[sampled], season.pooled.shape[1])
+    draws = cc.cluster_draws(season.events["storm"].to_numpy(), N_BOOT, BOOT_SEED)
+    rows = []
+    for share in BURDENS:
+        alert = season.pooled >= cut_for(ranked, weight, share)
+        row = alert_summary(season, alert, draws)
+        del row["hit"], row["chance"]
+        rows.append({**row, "share": share, "running_score": running_score(season, alert)["regions"]})
+    return {"events": len(season.events), "days_in_season": int(season.month_length[:len(SEASON)].sum()), "rows": rows}
 
 
 # --------------------------------------------------------------------------------------------- report
@@ -280,6 +312,16 @@ def markdown(r: dict) -> str:
               "| place-days | region | histories without skill that reach the limit | evidence at the end of 2017 | months needed to reach the limit |", "|---|---|---|---|---|"]
     lines += [f"| {float(share):.2%} | {k} | {e['false_crossings']:.2%} | {e['final']:.3g} | {e['months_to_limit'] or 'not reached'} |"
               for share, regions in r["running_score_by_burden"].items() for k, e in regions.items()]
+    season = r["season"]
+    lines += ["", "## The pooled alert on a share of season days (added 2026-12-27, a correction)", "",
+              (f"The {WARNING_SHARE:.2%} of the published comparison is a share of the place-days of April to October. The tables above took it of all "
+               f"days of the year, which is a heavier alert. Here every share is of the {season['days_in_season']} season days, for the {season['events']} slides of those months."), "",
+              "| season place-days | hits | at a random date | excess share | days a season at hit places | region | months with a slide needed to reach the limit | reached in | false crossings |",
+              "|---" * 9 + "|"]
+    for e in season["rows"]:
+        for k, score in e["running_score"].items():
+            lines.append(f"| {e['share']:.2%} | {e['hits']} | {e['hits_by_chance_date']:.0f} | {_ci(e['excess'], True)} | {e['days_a_year_at_hit_places']:.0f} | {k} | "
+                         f"{score['months_to_limit'] or 'not reached'} of {score['months']} | {score['limit_reached_in'] or ''} | {score['false_crossings']:.2%} |")
     return "\n".join(lines) + "\n"
 
 
@@ -291,7 +333,8 @@ def main() -> int:
     scores = {share: running_score(p, p.pooled >= cut_for(ranked, weight, share)) for share in BURDENS}
     result = {"events": len(p.events), "sampled": int(sampled.sum()), "two_statements": two_statements(p, draws),
               "C4": known_hazard(simulation_blocks(p)), "C5": scores[WARNING_SHARE],
-              "running_score_by_burden": {f"{share:.4f}": e["regions"] for share, e in scores.items()}}
+              "running_score_by_burden": {f"{share:.4f}": e["regions"] for share, e in scores.items()},
+              "season": season_alerts(p)}
     stem = Path(PROJECT_ROOT) / "reports" / "phase11_right_day_alerts"
     dump_json(stem.with_suffix(".json"), result)
     stem.with_suffix(".md").write_text(markdown(result), encoding="utf-8", newline="\n")

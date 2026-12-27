@@ -72,3 +72,17 @@ def test_running_score_grows_on_good_days_and_not_on_an_alert_that_never_ends():
     alert[0, [9, 30]], alert[1, 10] = True, True
     good = ra.running_score(SmallPanel, alert)["regions"]["himalaya"]
     assert good["final"] > 5 and good["months"] == 1 and good["storms"] == 2
+
+
+def test_the_season_view_keeps_april_to_october_and_the_slides_of_those_days():
+    p = object.__new__(ra.Panel)
+    p.days = pd.date_range("2007-01-01", "2008-12-31")
+    p.pooled = np.tile(np.arange(len(p.days), dtype=float), (2, 1))
+    dates = pd.to_datetime(["2007-02-10", "2007-04-01", "2008-10-31"])
+    p.events = pd.DataFrame({"date": dates})
+    p.event_place, p.event_day = np.array([0, 1, 0]), (dates - p.days[0]).days.to_numpy()
+    season = p.season()
+    assert len(season.days) == 2 * 214 and season.month_length.tolist() == [30, 31, 30, 31, 31, 30, 31] * 2
+    assert season.days[season.event_day].tolist() == dates[1:].tolist() and season.event_place.tolist() == [1, 0]
+    assert season.month_index[season.event_day].tolist() == [0, 13]
+    assert season.pooled[0, season.event_day].tolist() == p.event_day[1:].tolist()

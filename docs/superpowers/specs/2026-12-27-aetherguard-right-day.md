@@ -155,3 +155,31 @@ rain that falls after our 08:30 IST cut. Both favour LHASA.
 - L2: T-AUC of LHASA minus T-AUC of `conditional`, and minus `rain1`, with 95% intervals; the sign of an interval off 0 is the finding.
 
 P-AUC uses the same sampled places and the same days for every scorer. LHASA one day earlier and one day later are described.
+
+## 12. Amendment of 2026-12-27 after an independent review of stage two
+
+Corrections of what was already computed:
+
+- The 16.44% of the published comparison is a share of the place-days of April to October (214 days). Section 10.2 took it of all days
+  of the year, a heavier alert. D1 stays as declared and computed; the operating point is described on season days.
+- C1 compares P-AUC gains, and gains do not add up: `rain1`, which knows no place, reaches 84% of the pooled model's gain. The 94% of the map
+  is always shown beside it. The same holds for L1, which is shown beside the gain of `rain1`.
+- With the 142 BIPAD records C2 and C3 lose their support (one seed). The run is repeated with the five seeds and stated beside C2 and C3.
+- C5 holds by construction: its histories draw the date from the same uniform law that the score assumes. Slides and alerts both lean to the
+  same part of some months (June: 53 slides before the 16th, 135 after), and a review test that swaps the alerts between years crossed the
+  limit in 6 to 10% of histories at 16.44%. C5 as declared stays reported, with this beside it.
+- The tree settings and the input list were chosen for the pooled recipe on all seven year blocks; folds are clean for rows, labels,
+  tree counts and cuts. `after` is a perfect forecast of the next day's total, not of its intensity.
+
+New, declared before any number below:
+
+- The running score, second form. A storm is the set of places with a slide on its first day; later slides of the storm are not used. Under the
+  null the storm's date within its month follows a calendar law w, not a uniform one. w for a region is the density of the first days of the
+  storms of the other years over the day of the year, Gaussian kernel with a standard deviation of 7 days, plus a uniform part worth 5 storms a
+  month, normalised within the month. For a live service w comes from records older than the service. The month's bet pays
+  `1 - b + b S(d*) / sum_d w(d) S(d)`, averaged over the month's storms, b = 0.5, limit 20.
+- C6: under the year-swap null (real slides; the alerts of a month and its places are taken from the same calendar month of another year drawn at
+  random, all places together), the second form reaches 20 in at most 5% of 2,000 histories, in both regions, at 2, 5, 10 and 16.44% of
+  season place-days. The first form is put through the same null for comparison.
+- An alert that knows only the calendar (at each place, the share of the other years on alert within 7 days of the date, cut to the same season
+  place-days) must end below 20 in both regions.

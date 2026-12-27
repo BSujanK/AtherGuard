@@ -67,3 +67,18 @@ The same score for pooled alerts on fewer place-days (added after C5 was read):
 | 10.00% | western_ghats | 3.45% | 6.66e+07 | 12 |
 | 16.44% | himalaya | 2.20% | 20 | 86 |
 | 16.44% | western_ghats | 2.60% | 1.76e+03 | 22 |
+
+## The pooled alert on a share of season days (added 2026-12-27, a correction)
+
+The 16.44% of the published comparison is a share of the place-days of April to October. The tables above took it of all days of the year, which is a heavier alert. Here every share is of the 214 season days, for the 1097 slides of those months.
+
+| season place-days | hits | at a random date | excess share | days a season at hit places | region | months with a slide needed to reach the limit | reached in | false crossings |
+|---|---|---|---|---|---|---|---|---|
+| 2.00% | 557 | 319 | +0.217 [+0.192, +0.245] | 60 | himalaya | 11 of 74 | 2008-09 | 3.20% |
+| 2.00% | 557 | 319 | +0.217 [+0.192, +0.245] | 60 | western_ghats | 15 of 47 | 2010-09 | 2.20% |
+| 5.00% | 774 | 527 | +0.226 [+0.199, +0.252] | 85 | himalaya | 19 of 74 | 2009-10 | 2.20% |
+| 5.00% | 774 | 527 | +0.226 [+0.199, +0.252] | 85 | western_ghats | 6 of 47 | 2008-09 | 3.30% |
+| 10.00% | 898 | 709 | +0.172 [+0.151, +0.194] | 115 | himalaya | 31 of 74 | 2011-09 | 2.40% |
+| 10.00% | 898 | 709 | +0.172 [+0.151, +0.194] | 115 | western_ghats | 11 of 47 | 2009-10 | 3.00% |
+| 16.44% | 966 | 841 | +0.114 [+0.096, +0.132] | 141 | himalaya | 47 of 74 | 2014-04 | 2.40% |
+| 16.44% | 966 | 841 | +0.114 [+0.096, +0.132] | 141 | western_ghats | 15 of 47 | 2010-09 | 2.65% |

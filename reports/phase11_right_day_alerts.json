@@ -942,14 +942,16 @@
         "storms": 752,
         "final": 19.97252821084272,
         "false_crossings": 0.022,
-        "months_to_limit": 86
+        "months_to_limit": 86,
+        "limit_reached_in": "2017-01"
       },
       "western_ghats": {
         "months": 55,
         "storms": 111,
         "final": 1755.47027850074,
         "false_crossings": 0.026,
-        "months_to_limit": 22
+        "months_to_limit": 22,
+        "limit_reached_in": "2011-09"
       }
     },
     "supported": true
@@ -961,14 +963,16 @@
         "storms": 752,
         "final": 902240190.5332406,
         "false_crossings": 0.0235,
-        "months_to_limit": 22
+        "months_to_limit": 22,
+        "limit_reached_in": "2009-09"
       },
       "western_ghats": {
         "months": 55,
         "storms": 111,
         "final": 224996485108.65518,
         "false_crossings": 0.0275,
-        "months_to_limit": 11
+        "months_to_limit": 11,
+        "limit_reached_in": "2009-10"
       }
     },
     "0.0500": {
@@ -977,14 +981,16 @@
         "storms": 752,
         "final": 270548194.82657987,
         "false_crossings": 0.0205,
-        "months_to_limit": 16
+        "months_to_limit": 16,
+        "limit_reached_in": "2008-12"
       },
       "western_ghats": {
         "months": 55,
         "storms": 111,
         "final": 247100180784.35028,
         "false_crossings": 0.029,
-        "months_to_limit": 8
+        "months_to_limit": 8,
+        "limit_reached_in": "2009-06"
       }
     },
     "0.1000": {
@@ -993,14 +999,16 @@
         "storms": 752,
         "final": 32480.370612669794,
         "false_crossings": 0.0245,
-        "months_to_limit": 23
+        "months_to_limit": 23,
+        "limit_reached_in": "2009-10"
       },
       "western_ghats": {
         "months": 55,
         "storms": 111,
         "final": 66550692.55590172,
         "false_crossings": 0.0345,
-        "months_to_limit": 12
+        "months_to_limit": 12,
+        "limit_reached_in": "2009-11"
       }
     },
     "0.1644": {
@@ -1009,15 +1017,147 @@
         "storms": 752,
         "final": 19.97252821084272,
         "false_crossings": 0.022,
-        "months_to_limit": 86
+        "months_to_limit": 86,
+        "limit_reached_in": "2017-01"
       },
       "western_ghats": {
         "months": 55,
         "storms": 111,
         "final": 1755.47027850074,
         "false_crossings": 0.026,
-        "months_to_limit": 22
+        "months_to_limit": 22,
+        "limit_reached_in": "2011-09"
       }
     }
+  },
+  "season": {
+    "events": 1097,
+    "days_in_season": 214,
+    "rows": [
+      {
+        "burden": 0.020000108831531065,
+        "hits": 557,
+        "hits_by_chance_date": 318.59247311827954,
+        "excess": {
+          "mean": 0.21732682486938962,
+          "low": 0.1916194196088334,
+          "high": 0.2448292455596971,
+          "n": 1097
+        },
+        "days_a_year_at_hit_places": 59.94793536804309,
+        "share": 0.02,
+        "running_score": {
+          "himalaya": {
+            "months": 74,
+            "storms": 713,
+            "final": 68902793072.83316,
+            "false_crossings": 0.032,
+            "months_to_limit": 11,
+            "limit_reached_in": "2008-09"
+          },
+          "western_ghats": {
+            "months": 47,
+            "storms": 102,
+            "final": 248307.59762226333,
+            "false_crossings": 0.022,
+            "months_to_limit": 15,
+            "limit_reached_in": "2010-09"
+          }
+        }
+      },
+      {
+        "burden": 0.05000011408084996,
+        "hits": 774,
+        "hits_by_chance_date": 526.6064516129032,
+        "excess": {
+          "mean": 0.22551827564913104,
+          "low": 0.19919693634361432,
+          "high": 0.25157744425345996,
+          "n": 1097
+        },
+        "days_a_year_at_hit_places": 85.0219638242894,
+        "share": 0.05,
+        "running_score": {
+          "himalaya": {
+            "months": 74,
+            "storms": 713,
+            "final": 1527079020.8755825,
+            "false_crossings": 0.022,
+            "months_to_limit": 19,
+            "limit_reached_in": "2009-10"
+          },
+          "western_ghats": {
+            "months": 47,
+            "storms": 102,
+            "final": 65943099408.53183,
+            "false_crossings": 0.033,
+            "months_to_limit": 6,
+            "limit_reached_in": "2008-09"
+          }
+        }
+      },
+      {
+        "burden": 0.10000013939061622,
+        "hits": 898,
+        "hits_by_chance_date": 709.252688172043,
+        "excess": {
+          "mean": 0.17205771360798267,
+          "low": 0.15114873830518374,
+          "high": 0.19396440791974967,
+          "n": 1097
+        },
+        "days_a_year_at_hit_places": 114.92538975501114,
+        "share": 0.1,
+        "running_score": {
+          "himalaya": {
+            "months": 74,
+            "storms": 713,
+            "final": 258076.92650434893,
+            "false_crossings": 0.024,
+            "months_to_limit": 31,
+            "limit_reached_in": "2011-09"
+          },
+          "western_ghats": {
+            "months": 47,
+            "storms": 102,
+            "final": 1134168037.8765666,
+            "false_crossings": 0.03,
+            "months_to_limit": 11,
+            "limit_reached_in": "2009-10"
+          }
+        }
+      },
+      {
+        "burden": 0.16440008040881104,
+        "hits": 966,
+        "hits_by_chance_date": 841.094623655914,
+        "excess": {
+          "mean": 0.11386087178129993,
+          "low": 0.09603466648822735,
+          "high": 0.13230229146239172,
+          "n": 1097
+        },
+        "days_a_year_at_hit_places": 140.555900621118,
+        "share": 0.1644,
+        "running_score": {
+          "himalaya": {
+            "months": 74,
+            "storms": 713,
+            "final": 366.737537056087,
+            "false_crossings": 0.024,
+            "months_to_limit": 47,
+            "limit_reached_in": "2014-04"
+          },
+          "western_ghats": {
+            "months": 47,
+            "storms": 102,
+            "final": 1781841.383682981,
+            "false_crossings": 0.0265,
+            "months_to_limit": 15,
+            "limit_reached_in": "2010-09"
+          }
+        }
+      }
+    ]
   }
 }
