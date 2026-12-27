@@ -94,7 +94,7 @@ def build(warnings: dict, live_dir: Path, rule: DistrictRule, reference: dict, p
 
 def load(cfg: dict) -> tuple[dict, pd.Series]:
     block = cfg["alert_evidence"]
-    people = pd.read_parquet(project_path(block["people"])).set_index("cell_id")["people"]
+    people = pd.read_csv(project_path(block["people"])).set_index("cell_id")["people"]
     return json.loads(project_path(block["reference"]).read_text(encoding="utf-8")), people
 
 

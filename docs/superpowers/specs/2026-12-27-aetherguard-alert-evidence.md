@@ -56,5 +56,5 @@ rates give 69; 2017 had 99 against 49. Reporting grew over the years, so a rate 
 - The bulletin prints counts, not a chance ("20 of 22,228 district-days at Emergency"), and names the failed check beside them.
 - The place's share is printed with it: June to September 393 of 498 landslide days in the Himalaya fell at Warning or above, and the same districts'
   usual share of such days explains 316 (ratio 1.25). Most of the skill is the place, some of it the day.
-- The people in a cell come from WorldPop 2020 (1 km, UN adjusted, CC BY 4.0), summed per cell and kept in `configs/cell_population.parquet`.
+- The people in a cell come from WorldPop 2020 (1 km, UN adjusted, CC BY 4.0), summed per cell and kept in `configs/cell_population.csv`.
 - The CAP drafts of a district get two sentences, on its usual share of days and on residents.

@@ -35,8 +35,8 @@ def cfg(tmp_path):
     cfg = H.make_cfg(tmp_path)
     write_district_files(tmp_path, cfg)
     (tmp_path / "reference.json").write_text(json.dumps(reference()), encoding="utf-8")
-    pd.DataFrame({"cell_id": CELLS["cell_id"], "people": [1000, 200, 30, 4]}).to_parquet(tmp_path / "people.parquet", index=False)
-    cfg["alert_evidence"] = {"reference": str(tmp_path / "reference.json"), "people": str(tmp_path / "people.parquet")}
+    pd.DataFrame({"cell_id": CELLS["cell_id"], "people": [1000, 200, 30, 4]}).to_csv(tmp_path / "people.csv", index=False)
+    cfg["alert_evidence"] = {"reference": str(tmp_path / "reference.json"), "people": str(tmp_path / "people.csv")}
     return cfg
 
 

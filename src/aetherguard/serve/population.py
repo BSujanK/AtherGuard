@@ -17,7 +17,7 @@ from ..config import PROJECT_ROOT
 from ..grid import cell_center, latlon_to_cell
 from . import districts as DI
 
-FILE = PROJECT_ROOT / "configs" / "cell_population.parquet"
+FILE = PROJECT_ROOT / "configs" / "cell_population.csv"
 COUNTRIES = ("ind", "npl", "btn", "pak", "chn", "bgd", "mmr")
 ATTRIBUTION = "population: WorldPop 2020, 1 km, UN adjusted (CC BY 4.0, doi:10.5258/SOTON/WP00671)"
 
@@ -54,7 +54,7 @@ def build(folder: Path, cells: np.ndarray) -> pd.DataFrame:
 def main() -> int:
     cells = pd.read_parquet(DI.out_dir() / "cell_districts.parquet", columns=["cell_id"])["cell_id"].to_numpy()
     table = build(Path(sys.argv[1]), cells)
-    table[["cell_id", "people"]].round().astype("int32").to_parquet(FILE, index=False)
+    table[["cell_id", "people"]].round().astype("int32").to_csv(FILE, index=False, lineterminator="\n")
     print(f"{len(table)} cells, {table['people'].sum() / 1e6:.1f} million people, {int(table['people'].isna().sum())} cells without data, "
           f"pixels per cell {table['pixels'].min()}-{table['pixels'].max()}")
     return 0

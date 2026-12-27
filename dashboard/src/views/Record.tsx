@@ -4,6 +4,7 @@ import EmptyState from '../components/EmptyState'
 import {
   type AccountRecord,
   districtRows,
+  type Evidence,
   type DistrictRow,
   type Health,
   type ServiceDay,
@@ -43,7 +44,35 @@ function columnNote(day: WarningDay): string {
   return day.carried ? `From the run of ${formatIst(day.issued_utc)}` : `Issued ${formatIst(day.issued_utc)}`
 }
 
-function DistrictTable({ days }: { days: WarningDay[] }) {
+const REGION: Record<string, string> = { himalaya: 'Himalaya', western_ghats: 'Western Ghats' }
+const percent = (share: number): string => (share > 0 && share < 0.01 ? 'under 1%' : `${Math.round(share * 100)}%`)
+
+/** How far the warnings of the day can be trusted, from the same levels in 2007-2017. */
+function Behind({ evidence }: { evidence: Extract<Evidence, { available: true }> }) {
+  return (
+    <>
+      {evidence.volume.map((v) => (
+        <p key={v.region} className={v.outside ? styles.problem : styles.fine}>
+          {REGION[v.region] ?? v.region}: {percent(v['Warning+'].share)} of cells at Warning or above. At this time of year in 2007-2017 it was usually{' '}
+          {percent(v['Warning+'].median)}, and up to {percent(v['Warning+'].limit)} on 99 of 100 days.
+          {v.outside && ' Today is above the range the system was tested in, so the levels may be less reliable than their record.'}
+        </p>
+      ))}
+      {evidence.track_record.map((r) => (
+        <p key={r.region} className={styles.fine}>
+          {REGION[r.region] ?? r.region}, this season in 2007-2017: a landslide was recorded on{' '}
+          {['Emergency', 'Warning', 'below Warning']
+            .map((level) => `${r.levels[level]!.landslide_days} of ${r.levels[level]!.district_days.toLocaleString('en-IN')} district-days ${level === 'below Warning' ? level : `at ${level}`}`)
+            .join(', ')}
+          . Most landslides are never recorded, so this is no chance of one today.
+          {r.same_place && r.same_place.ci[0] <= 1 && ' For this season it is not shown that a warning picks the day and not only the place.'}
+        </p>
+      ))}
+    </>
+  )
+}
+
+function DistrictTable({ days, evidence }: { days: WarningDay[]; evidence: Extract<Evidence, { available: true }> | null }) {
   const [all, setAll] = useState(false)
   const rows = districtRows(days)
   const known = days.filter((d) => d.available)
@@ -78,6 +107,7 @@ function DistrictTable({ days }: { days: WarningDay[] }) {
                   </th>
                   {days.map((day) => {
                     const said = byDay.get(day.date)
+                    const behind = evidence?.days.find((d) => d.date === day.date)?.districts[row.district_id]
                     const known = day.available && !day.unassessed.includes(row.district_id)
                     if (!said) {
                       return (
@@ -96,6 +126,12 @@ function DistrictTable({ days }: { days: WarningDay[] }) {
                           {said.mostly_snow ? (
                             <small className="num">
                               Mostly snow in {said.mostly_snow} of {said.warning + said.emergency} raised cells
+                            </small>
+                          ) : null}
+                          {behind ? (
+                            <small className="num">
+                              {behind.usual !== null && `Usual here on ${percent(behind.usual)} of days. `}
+                              {behind.people.toLocaleString('en-IN')} residents in raised cells
                             </small>
                           ) : null}
                         </div>
@@ -136,10 +172,15 @@ function Warnings() {
   if (query.isPending) return <p role="status">Loading the district warnings</p>
   if (query.isError) return <Failed what="The district warnings" message={query.error.message} queryKey={['warnings']} />
   if (!query.data.available) return <p className={styles.lead}>No district warnings to show: {query.data.reason}.</p>
+  const evidence = query.data.evidence?.available ? query.data.evidence : null
   return (
     <>
-      <DistrictTable days={query.data.days} />
-      <p className={styles.fine}>{query.data.attribution}</p>
+      <DistrictTable days={query.data.days} evidence={evidence} />
+      {evidence && <Behind evidence={evidence} />}
+      <p className={styles.fine}>
+        {query.data.attribution}
+        {evidence && '. Residents: WorldPop 2020 (CC BY 4.0)'}
+      </p>
     </>
   )
 }

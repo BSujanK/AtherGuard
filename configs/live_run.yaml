@@ -56,7 +56,7 @@ district_warnings:                   # live.district_warnings: one level per dis
 
 alert_evidence:                      # live.alert_evidence: what stands behind the warnings; changes no level (spec 2026-12-27)
   reference: reports/phase12_alert_evidence.json                   # python -m aetherguard.verify.alert_evidence (2007-2017)
-  people: configs/cell_population.parquet                          # python -m aetherguard.serve.population (WorldPop 2020, CC BY 4.0)
+  people: configs/cell_population.csv                          # python -m aetherguard.serve.population (WorldPop 2020, CC BY 4.0)
 
 cap:                                 # live.cap: district warnings as CAP 1.2 files beside the issue log; nothing is sent
   status: Draft                      # Draft, Test or Exercise. `Actual` is refused in code: warning the public is the authority's act.

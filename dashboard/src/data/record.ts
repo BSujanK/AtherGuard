@@ -34,7 +34,30 @@ export interface WarningDay {
 }
 
 export type Unavailable = { available: false; reason: string }
-export type Warnings = Unavailable | { available: true; date: string; attribution: string; days: WarningDay[] }
+
+interface Volume {
+  share: number
+  median: number
+  limit: number
+}
+
+/** What stands behind the warnings of a run (live/alert_evidence.py). */
+export type Evidence =
+  | Unavailable
+  | {
+      available: true
+      /** Per target day, by district: the share of days it is usually at its level or above, and residents of its raised cells. */
+      days: { date: string; districts: Record<string, { usual: number | null; people: number }> }[]
+      volume: { region: string; outside: boolean; 'Warning+': Volume; Emergency: Volume }[]
+      track_record: {
+        region: string
+        enough: boolean
+        levels: Record<string, { district_days: number; landslide_days: number }>
+        same_place?: { of: number; hits: number; expected: number; ci: [number, number] }
+      }[]
+    }
+
+export type Warnings = { evidence?: Evidence } & (Unavailable | { available: true; date: string; attribution: string; days: WarningDay[] })
 
 export interface ServiceDay {
   date: string
