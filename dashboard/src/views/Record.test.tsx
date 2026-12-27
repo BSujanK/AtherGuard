@@ -108,7 +108,8 @@ it('says what stands behind the warnings, and warns only in the region above its
   }
   server.use(http.get('*/api/warnings', () => HttpResponse.json({ ...warnings, evidence })))
   show()
-  expect(await screen.findByText('Usual here on 38% of days. 1,82,992 residents in raised cells')).toBeInTheDocument()
+  expect(await screen.findByText('This high on 38% of days here')).toBeInTheDocument()
+  expect(screen.getByText('1,82,992 residents in raised cells')).toBeInTheDocument()
   expect(screen.getAllByText(/above the range the system was tested in/)).toHaveLength(1)
   expect(screen.getByText(/^Himalaya: 12% of cells/)).toHaveTextContent('usually under 1%, and up to 9% on 99 of 100 days. Today is above')
   expect(screen.getByText(/20 of 22,228 district-days at Emergency/)).toHaveTextContent('not shown that a warning picks the day')

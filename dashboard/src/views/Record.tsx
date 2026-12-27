@@ -51,6 +51,10 @@ const percent = (share: number): string => (share > 0 && share < 0.01 ? 'under 1
 function Behind({ evidence }: { evidence: Extract<Evidence, { available: true }> }) {
   return (
     <>
+      <p className={styles.fine}>
+        "This high on 38% of days here" means: in 2007-2017 the district was at that level or above on 38% of the days at this time of year. The larger the
+        share, the less the level says about this day.
+      </p>
       {evidence.volume.map((v) => (
         <p key={v.region} className={v.outside ? styles.problem : styles.fine}>
           {REGION[v.region] ?? v.region}: {percent(v['Warning+'].share)} of cells at Warning or above. At this time of year in 2007-2017 it was usually{' '}
@@ -129,10 +133,10 @@ function DistrictTable({ days, evidence }: { days: WarningDay[]; evidence: Extra
                             </small>
                           ) : null}
                           {behind ? (
-                            <small className="num">
-                              {behind.usual !== null && `Usual here on ${percent(behind.usual)} of days. `}
-                              {behind.people.toLocaleString('en-IN')} residents in raised cells
-                            </small>
+                            <>
+                              {behind.usual !== null && <small className="num">This high on {percent(behind.usual)} of days here</small>}
+                              <small className="num">{behind.people.toLocaleString('en-IN')} residents in raised cells</small>
+                            </>
                           ) : null}
                         </div>
                       </td>
