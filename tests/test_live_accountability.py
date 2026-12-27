@@ -217,6 +217,13 @@ def test_the_bulletin_prints_the_hash_of_the_last_closed_month(cfg):
     assert f"last closed month 2026-06: sha256 `{line['hash']}`" in text
 
 
+def test_closed_months_that_cannot_be_read_do_not_look_like_a_failed_issue(cfg):
+    issue_log.closed_file(live(cfg)).parent.mkdir(parents=True)
+    issue_log.closed_file(live(cfg)).write_text("torn", encoding="utf-8")
+    summary = run(cfg)
+    assert summary["issue"]["status"] == "ok" and "closed_month" not in summary["issue"]
+
+
 # ------------------------------------------------------------------------------------------------------- CAP drafts
 
 def warnings_of(level, day="2026-08-13", lead=1, carried=False):

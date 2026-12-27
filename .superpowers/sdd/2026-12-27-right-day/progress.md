@@ -29,3 +29,7 @@
 - Second review of the running score (on 038d41c): archive approved, C7 and C8 reproduced independently; live score and paper section approved with fixes. Correction: "21 of 21 mutations caught" covered my own list only; the reviewer found four more that survived. Now 31 of 31 on the joint list.
 - Spec section 15: known hosts only, months closed only by `write` on the real day, late reports cannot move a landslide into a closed month, log heads checked, torn line repaired, closed head on the bulletin.
 - Resume the suite: `sh <scratchpad>/suite.sh` from this worktree, or `.venv/Scripts/python -m pytest -W error`.
+- Full suite on 7716b96: 3,512 passed, 2 skipped, 391 s.
+- Third review (on 7716b96): findings 1, 2, 4 to 7 closed; new A, B, C (reports were kept by name only) fixed by keeping whole reports in the closed line; D (page sentence), E (false failure on the bulletin), F (second open weakness) fixed. The reviewer's game3.py rerun by the lead: 3b, 3c, 4, 5 now equal the honest score. 34 of 34 mutations caught.
+- Open by design: reports added or re-dated before closing; the closed file or a host's log replaced as a whole with no copy of its hash elsewhere.
+- Merge to `main` needs the user's yes. First closing 31 January 2027 if merged by then.

@@ -303,16 +303,38 @@ def test_a_late_report_cannot_pull_a_miss_into_a_closed_month(live, tmp_path):
     assert late["slides"] == 2
 
 
-def test_a_counted_landslide_is_not_counted_again(live, tmp_path):
-    august(live, {9})
-    counted = (day(30), 11.55, 76.15, "end", 1)
-    ghats(live, tmp_path, [counted])
-    second = september(live, tmp_path, [counted, (day(31), 11.55, 76.15, "next day", 1)])
-    assert second["slides"] == 1
-    moved = tmp_path / "moved"
-    august(moved, {9})
-    ghats(moved, tmp_path, [counted])
-    assert september(moved, tmp_path, [(day(40), *counted[1:])])["slides"] == 1
+END = (day(30), 11.55, 76.15, "end", 1)
+MISS = (day(31), 11.55, 76.15, "miss", 1)
+
+
+def close_august(live, tmp_path, rows):
+    august(live, {9, 20})
+    ghats(live, tmp_path, rows)
+
+
+@pytest.mark.parametrize("changed", [[(day(40), *END[1:])], [(day(30), 11.55, 76.15, "end/", 1)], [END]], ids=["re-dated", "renamed", "as it was"])
+def test_a_counted_landslide_is_not_counted_again(live, tmp_path, changed):
+    close_august(live, tmp_path, [END])
+    companion = [] if changed[0][0] == day(40) else [(day(31), 11.55, 76.15, "next day", 1)]
+    assert september(live, tmp_path, changed + companion)["slides"] == 1
+
+
+@pytest.mark.parametrize(("counted", "corrected"), [((day(9), 11.55, 76.15, "a", 1), (day(30), 11.55, 76.15, "a", 1)),
+                                                    ((day(30), 12.55, 75.75, "a", 1), (day(30), 11.55, 76.15, "a", 1))], ids=["re-dated", "moved"])
+def test_a_correction_in_a_closed_month_cannot_take_in_a_miss_of_the_next(live, tmp_path, counted, corrected):
+    close_august(live, tmp_path, [counted])
+    assert september(live, tmp_path, [corrected, MISS])["slides"] == 2
+
+
+def test_another_landslide_with_the_same_source_and_place_name_counts(live, tmp_path):
+    close_august(live, tmp_path, SLIDE)
+    assert september(live, tmp_path, [*SLIDE, (day(45), *SLIDE[0][1:])])["slides"] == 2
+
+
+def test_a_report_without_an_accuracy_is_kept_as_it_was(live, tmp_path):
+    close_august(live, tmp_path, [(*SLIDE[0][:4], "")])
+    assert issue_log.closed_months(live)[0]["reports"][0]["accuracy_km"] is None
+    assert september(live, tmp_path, [(*SLIDE[0][:4], ""), MISS])["slides"] == 2
 
 
 def test_the_page_says_when_a_month_was_closed_and_who_collects_the_reports(live, tmp_path):
@@ -320,7 +342,7 @@ def test_the_page_says_when_a_month_was_closed_and_who_collects_the_reports(live
     result = judge(live, tmp_path, SLIDE, CLOSED, close=True)
     page = A.markdown(result)
     assert "Closed: 2026-08 on 2026-10-01." in page and result["running_score"]["head"] in page
-    assert "two regions are two chances" in page and "collects the reports itself" in page
+    assert "two regions are two chances" in page and "collects the reports itself" in page and "can be replaced as a whole" in page
 
 
 def test_imported_lines_do_not_count_and_the_score_starts_with_the_first_line_written_in_time(live, tmp_path, monkeypatch):

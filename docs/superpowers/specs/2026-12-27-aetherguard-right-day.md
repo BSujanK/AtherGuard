@@ -232,9 +232,9 @@ The third form, C7 and C8 stand as reported. No live month has closed, so no liv
 
 - Only the logs of the two known hosts, `local` and `cloud`, count.
 - A month is closed only by `write` run on the real day. A report made for another day (`--today`) or a call of `build` closes nothing.
-- A closed line keeps the source and place of every report on file at that moment. A report of a closed month that arrives later is left out when
-  reports are grouped into landslides, so it cannot pull a landslide of an open month back into a closed one. A report already on file in a
-  closed month is not counted again when it is re-dated.
+- A closed line keeps every report of its month as it was on file at that moment. The landslides of an open month are grouped against those copies:
+  a report added to a closed month later, or corrected, re-dated or moved there, changes nothing. A kept report whose date is later moved into an
+  open month does not count there again; another landslide with the same source and place name does. (Third review, before any month closed.)
 - A closed line names the heads of the issue logs. No score is given when such a head is no longer in its log.
 - Closed lines are written like lines of the issue log: flushed to disk, and a torn last line is completed or set aside.
 - The daily bulletin prints the hash of the last closed month; the page prints the date on which each month was closed.

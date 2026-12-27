@@ -1431,11 +1431,15 @@ def record_issue(day: date, cfg: dict, summary: dict, live_dir: Path, issued: da
             summary["cap"] = {"status": "withheld" if why else "ok", "reason": why, "messages": [m["identifier"] for m in messages]}
         entry = issue_log.append(live_dir, issuer, summary, issued, messages=messages, commit=issue_log.code_commit())
         summary["issue"] = {"status": "ok", **{k: entry[k] for k in ("issuer", "seq", "issued_utc", "hash", "previous")}}
-        if closed := issue_log.closed_months(live_dir):
-            summary["issue"]["closed_month"] = {k: closed[-1][k] for k in ("month", "hash")}
     except Exception as exc:
         log.exception("the issue log was not extended")
         summary["issue"] = {"status": "failed", "reason": f"{type(exc).__name__}: {str(exc)[:200]}"}
+        return
+    try:
+        if closed := issue_log.closed_months(live_dir):
+            summary["issue"]["closed_month"] = {k: closed[-1][k] for k in ("month", "hash")}
+    except issue_log.IssueLogError:
+        log.exception("the closed months of the running score cannot be read")
 
 
 def post_rule_counts(codes, causes) -> dict:

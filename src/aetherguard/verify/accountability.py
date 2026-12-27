@@ -250,17 +250,26 @@ def month_bets(record: Record, slides: pd.DataFrame, calendar: dict, month: pd.P
     return out
 
 
-def report_keys(reports: pd.DataFrame) -> pd.Series:
-    """What names a report whatever is done to its date or coordinates."""
-    return reports["source_url"] + " | " + reports["location_text"]
+def frozen(reports: pd.DataFrame) -> list[dict]:
+    """The reports as a closed line keeps them."""
+    rows = reports.assign(date=reports["date"].dt.strftime("%Y-%m-%d"), accuracy_km=reports["accuracy_km"].astype(object).where(reports["accuracy_km"].notna(), None))
+    return rows.sort_values(["date", "source_url", "location_text"]).to_dict("records")
 
 
 def for_open_months(reports: pd.DataFrame, closed: list[dict]) -> pd.DataFrame:
-    """The reports that make up the landslides of the open months: a report of a closed month that arrived later is left out, or it
-    could pull a landslide back into that month; one that was on file in a closed month is not moved into an open one."""
-    in_closed = reports["date"].dt.strftime("%Y-%m").isin([line["month"] for line in closed])
-    known = report_keys(reports).isin({key for line in closed for key in line["reports"]})
-    return reports[in_closed == known].reset_index(drop=True)
+    """The reports that make up the landslides of the open months: those of the closed months as they were on file at the closing,
+    whatever was added or corrected since, and those of the open months now. A frozen report whose date was moved into an open month
+    does not count there again."""
+    if not closed:
+        return reports
+    old = pd.DataFrame([r for line in closed for r in line["reports"]], columns=list(reports.columns))
+    old = old.astype({"date": "datetime64[ns]", "accuracy_km": "float64", "cell_id": "int64"})
+    named = lambda frame: list(zip(frame["source_url"], frame["location_text"], frame["date"]))
+    on_file = set(named(reports))
+    moved = {(url, place) for url, place, day in named(old) if (url, place, day) not in on_file}
+    new = reports[~reports["date"].dt.strftime("%Y-%m").isin([line["month"] for line in closed])]
+    new = new[[(url, place) not in moved for url, place, _ in named(new)]]
+    return pd.concat([f for f in (old, new) if len(f)] or [new], ignore_index=True)
 
 
 def running_score(live_dir: Path, events_folder: Path, cells: pd.DataFrame, reports: pd.DataFrame, chain: list[dict], today: date,
@@ -299,9 +308,9 @@ def running_score(live_dir: Path, events_folder: Path, cells: pd.DataFrame, repo
             of_month = reports[reports["date"].dt.to_period("M") == month]
             line = {"month": str(month), "closed_on": today.isoformat(),
                     "regions": month_bets(record, landslides(for_open_months(reports, lines)), calendar, month),
-                    "reports": sorted(set(report_keys(of_month))),
+                    "reports": frozen(of_month),
                     "events_sha256": {f.name: sha256_file(f) for f in sorted(Path(events_folder).glob("*.csv"))},
-                    "calendar_sha256": sha256_file(CALENDAR_FILE), "log_heads": {c["issuer"]: c["head"] for c in chain},
+                    "calendar_sha256": sha256_file(CALENDAR_FILE), "log_heads": {c["issuer"]: c["head"] for c in chain if logged[c["issuer"]]},
                     "previous": lines[-1]["hash"] if lines else issue_log.GENESIS}
             lines.append({**line, "hash": issue_log.entry_hash(line)})
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -342,11 +351,12 @@ def running_score_lines(r: dict) -> list[str]:
     if r["score"] is None:
         return [f"No score: {r['why']}."]
     lines = [("Does an alert issued the day before know the day? Each landslide is a bet on its date against the usual dates of past storms, settled day by day with what "
-              "had been said by then. The score starts at 1. A landslide on a day under alert raises it, one on a day without an alert usually lowers it. "
+              "had been said by then. The score starts at 1. A landslide soon after an alert begins raises it; one without an alert, or late in a long alert, usually lowers it. "
               f"Alerts without skill reach {cc.EVIDENCE_LIMIT:.0f} in at most 1 of 20 services, if such landslides follow the past calendar. That holds for each region by itself; "
               "two regions are two chances."), "",
              ("Two things can raise the score without skill: an alert can lead to a report, and the service collects the reports itself, "
-              "so until a month is closed it could add or re-date one with the alerts known."), "",
+              "so until a month is closed it could add or re-date one with the alerts known. And the file of closed months can be replaced as a whole; "
+              "only a copy of its last hash kept elsewhere shows that."), "",
              ("On 2007-2017, with the alerts of another year in place of the real ones, at most 1.0% of histories reached the limit "
               "(`reports/phase11_right_day_alerts.md`, C7)."), "",
              (f"Only what was logged at the time of issue counts, from {r['since']} on. A month is closed {CLOSING_DAYS} days after its end and not computed again. "
@@ -354,7 +364,7 @@ def running_score_lines(r: dict) -> list[str]:
              "| Region | Closed months | Landslides counted | On file now for those months | Score | Highest so far |", "|---|---|---|---|---|---|"]
     lines += [f"| {k} | {e['months']} | {e['slides']} | {e['slides_on_file_now']} | {e['score']:.2f} | {e['highest']:.2f} |" for k, e in r["score"].items()]
     if r["head"]:
-        lines += ["", "Closed: " + ", ".join(f"{c['month']} on {c['closed_on']}" for c in r["closed"]) + f". Hash of the last closed month: `{r['head']}`; the daily bulletin prints it too."]
+        lines += ["", "Closed: " + ", ".join(f"{c['month']} on {c['closed_on']}" for c in r["closed"]) + f". Hash of the last closed month: `{r['head']}`; the daily bulletin of the laptop prints it too."]
     return lines
 
 
