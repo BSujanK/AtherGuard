@@ -60,6 +60,8 @@ def write_run(live_dir, day, leads=(0, 1), freshness=None, rain_column="rain_acc
     `extra` maps additional alerts.parquet column names to their three values."""
     folder = live_dir / day
     folder.mkdir(parents=True, exist_ok=True)
+    if not (folder / "run.json").is_file():
+        (folder / "run.json").write_text("{}", encoding="utf-8")
     for lead in leads:
         frame = pd.DataFrame({"cell_id": [20_000_005, 10_000_003, 30_000_001], "date": pd.Timestamp(day),
                               "risk": [0.2 + lead, 0.1, 0.3], "risk_hi": [0.4, 0.2, 0.5], "level": np.int8([2, 0, 3]),
@@ -102,6 +104,7 @@ def test_mode_is_live_when_a_run_directory_exists(built, tmp_path):
     write_run(tmp_path / "live", "2024-07-10")
     (tmp_path / "live" / "not-a-date").mkdir()
     (tmp_path / "live" / "2024-07-11").mkdir()                         # a run still fetching: no alerts.parquet yet
+    (write_run(tmp_path / "live", "2024-07-12") / "run.json").unlink()   # a run that died before its last file
     assert mode_of(client) == {"mode": "live", "set": "live", "latest_date": "2024-07-10",
                                "dates": ["2024-07-09", "2024-07-10"]}
 
@@ -1462,3 +1465,26 @@ def test_the_record_joins_the_report_and_the_health_check(built, tmp_path):
     body = client.get("/api/record").json()
     assert body["record"] == {"available": True, "today": "2024-07-11", "slides": [], "gain": None}
     assert body["health"]["available"] is False and str(tmp_path) not in body["health"]["reason"]
+
+
+def test_documents_of_the_run_reach_the_browser_without_a_local_path(built, tmp_path):
+    client, live = make_client(built[1], tmp_path), tmp_path / "live"
+    where = r"C:\Users\someone\data\live\2024-07-09\alerts.parquet"
+    folder = write_run(live, "2024-07-09", freshness={"available": True, "sources": [{"error": f"cannot read {where}"}]})
+    (folder / "district_warnings.json").write_text(json.dumps({"reason": where}), encoding="utf-8")
+    (live / "health.json").write_text(json.dumps({"failures": [where]}), encoding="utf-8")
+    for route in ("/api/record", "/api/warnings", "/api/sources/status"):
+        text = client.get(route).text
+        assert "someone" not in text and "alerts.parquet" in text
+
+
+def test_the_stream_sees_the_files_written_after_the_alert_table(built, tmp_path):
+    live = tmp_path / "live"
+    folder = write_run(live, "2024-07-09")
+    store = dash_api.ReplayStore(built[1])
+    seen = dash_api._snapshot(store, live)
+    for path in (folder / "run.json", live / "health.json", live / "accountability.json"):
+        path.write_text(json.dumps({"written": path.name}), encoding="utf-8")
+        now = dash_api._snapshot(store, live)
+        assert now[0] != seen[0], path.name
+        seen = now

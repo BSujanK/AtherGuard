@@ -1,4 +1,4 @@
-"""Pydantic response models of the AetherGuard API (read-only, replay data)."""
+"""Pydantic response models of the AetherGuard API (read-only)."""
 from __future__ import annotations
 
 from pydantic import BaseModel

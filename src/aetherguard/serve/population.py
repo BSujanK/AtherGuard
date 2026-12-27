@@ -53,7 +53,7 @@ def build(folder: Path, cells: np.ndarray) -> pd.DataFrame:
 def main() -> int:
     cells = pd.read_parquet(DI.out_dir() / "cell_districts.parquet", columns=["cell_id"])["cell_id"].to_numpy()
     table = build(Path(sys.argv[1]), cells)
-    table[["cell_id", "people"]].round().astype("int32").to_csv(FILE, index=False, lineterminator="\n")
+    table[["cell_id", "people"]].round().astype("Int32").to_csv(FILE, index=False, lineterminator="\n")
     print(f"{len(table)} cells, {table['people'].sum() / 1e6:.1f} million people, {int(table['people'].isna().sum())} cells without data, "
           f"pixels per cell {table['pixels'].min()}-{table['pixels'].max()}")
     return 0

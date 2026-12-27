@@ -29,7 +29,7 @@ import threading
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from huggingface_hub import CommitOperationAdd, HfApi, snapshot_download
+from huggingface_hub import CommitOperationAdd, CommitOperationDelete, HfApi, snapshot_download
 
 from aetherguard.live import lock
 
@@ -141,15 +141,23 @@ def settings() -> tuple[str, str]:
     return values[TOKEN_VARIABLE], values[REPO_VARIABLE]
 
 
-def commit(api: HfApi, repo: str, token: str, root: Path, files: list[str], message: str) -> None:
+def download(repo: str, token: str, folder, patterns: list[str]) -> None:
+    """`snapshot_download` of the newest revision. When the Hub cannot be reached it returns the folder as it is, without an error;
+    asking for the revision first makes that a failure."""
+    revision = HfApi().repo_info(repo, repo_type=REPO_TYPE, token=token).sha
+    snapshot_download(repo, repo_type=REPO_TYPE, local_dir=folder, allow_patterns=patterns, token=token, revision=revision)
+
+
+def commit(api: HfApi, repo: str, token: str, root: Path, files: list[str], message: str, gone: tuple | list = ()) -> None:
     operations = [CommitOperationAdd(path_in_repo=path, path_or_fileobj=root / path) for path in files]
+    operations += [CommitOperationDelete(path_in_repo=path) for path in gone]
     api.create_commit(repo, operations, repo_type=REPO_TYPE, commit_message=message, token=token)
 
 
 def pull(root: Path, day: date) -> int:
     token, repo = settings()
     patterns = state_patterns(day)
-    snapshot_download(repo, repo_type=REPO_TYPE, local_dir=root, allow_patterns=patterns, token=token)
+    download(repo, token, root, patterns)
     pulled = {path: sha256_of(root / path) for path in local_files(root, patterns)}
     record = root / PULLED_RECORD
     record.parent.mkdir(parents=True, exist_ok=True)
@@ -159,19 +167,21 @@ def pull(root: Path, day: date) -> int:
 
 
 def push(root: Path, day: date, scratch: str | None = None) -> int:
-    """Upload what the run of `day` created or changed. A backtest writes to `data/<scratch>` and `reports/<scratch>`
+    """Upload what the run of `day` created or changed, and remove the files of that day which it deleted (a lead or an evidence file
+    of an earlier run of the day would otherwise come back with the next pull). A backtest writes to `data/<scratch>` and `reports/<scratch>`
     instead of the live directories (a configuration override); those are uploaded too and its status is read there."""
     token, repo = settings()
     record = root / PULLED_RECORD
     pulled = json.loads(record.read_text(encoding="utf-8")) if record.is_file() else {}
     patterns = state_patterns(day) + ([f"data/{scratch}/*", f"reports/{scratch}/*"] if scratch else [])
     files = changed_files(root, patterns, pulled)
-    if not files:
+    gone = sorted(path for path in pulled if path.startswith(f"{LIVE_DIR}/{day.isoformat()}/") and not (root / path).exists())
+    if not files and not gone:
         print(f"nothing to push for {day}")
         return 0
     status = run_status(root, day, f"data/{scratch}" if scratch else LIVE_DIR)
-    commit(HfApi(), repo, token, root, files, f"{day}: {'backtest, ' if scratch else ''}{status}")
-    print(f"pushed {len(files)} files for {day}")
+    commit(HfApi(), repo, token, root, files, f"{day}: {'backtest, ' if scratch else ''}{status}", gone)
+    print(f"pushed {len(files)} files for {day}" + (f", removed {len(gone)}" if gone else ""))
     return 0
 
 
@@ -237,10 +247,28 @@ def stop_after(seconds: float, live_dir: Path) -> threading.Timer:
     return timer
 
 
-def pull_live(live_dir: Path, since: date | None, missing: bool = False, before: date | None = None) -> int:
+def publish_gauges(source: Path, replay_dir: Path, day: date) -> None:
+    """Add a copied day to the `live` set of the replay store at `replay_dir`, which answers the cell detail and the gauges of the
+    dashboard. `source` holds the dataset's store; a day it lacks is left out and stays visible on the map."""
+    alerts, manifest = source / "live" / "alerts" / f"{day}.parquet", source / "store_manifest.json"
+    if not (alerts.is_file() and manifest.is_file()):
+        return
+    import pandas as pd
+    from aetherguard.live.run import publish_replay_day
+    theirs = json.loads(manifest.read_text(encoding="utf-8"))["sets"]["live"]
+    ours = replay_dir / "store_manifest.json"
+    held = json.loads(ours.read_text(encoding="utf-8"))["sets"].get("live") if ours.is_file() else None
+    about = {key: value for key, value in (held or theirs).items() if key in ("source", "thresholds", "thresholds_by_region")}
+    sensors = source / "live" / "sensors" / f"{day}.parquet"
+    publish_replay_day(replay_dir, "live", pd.read_parquet(alerts), about, pd.read_parquet(sensors) if sensors.is_file() else None,
+                       None if sensors.is_file() else theirs.get("sensor_gaps", {}).get(day.isoformat()))
+
+
+def pull_live(live_dir: Path, since: date | None, missing: bool = False, before: date | None = None,
+              replay_dir: Path | None = None) -> int:
     """Copy finished days (those with a run.json) of the dataset's `data/live` into `live_dir`: the ones newer than `since`, or with `missing`
     every one `live_dir` has no finished run of; `before` leaves out that day and later ones. A day is copied whole under a temporary name and
-    renamed, so a reader never sees half a day. New lines of the cloud run's issue log come with them."""
+    renamed, so a reader never sees half a day, and added to the replay store at `replay_dir`. New lines of the cloud run's issue log come with them."""
     token, repo = settings()
     days = []
     for entry in HfApi().list_repo_tree(repo, path_in_repo=LIVE_DIR, repo_type=REPO_TYPE, token=token):
@@ -255,13 +283,14 @@ def pull_live(live_dir: Path, since: date | None, missing: bool = False, before:
     held, copied, lines = live_dir / "issued" / "cloud", [], 0
     with tempfile.TemporaryDirectory(prefix=SCRATCH_PREFIX) as scratch:
         def fetch(*patterns: str) -> None:
-            snapshot_download(repo, repo_type=REPO_TYPE, local_dir=scratch, token=token, allow_patterns=list(patterns))
+            download(repo, token, scratch, list(patterns))
         issued = Path(scratch) / ISSUE_LOG_DIR
         fetch(f"{ISSUE_LOG_DIR}/log.jsonl")
         log = (issued / "log.jsonl").read_bytes() if (issued / "log.jsonl").is_file() else b""
         files = new_log_files(log, held) if log else []
         for d in days:                                      # one at a time: a copy that is stopped keeps the days it has
-            fetch(f"{LIVE_DIR}/{d.isoformat()}/*")
+            fetch(f"{LIVE_DIR}/{d.isoformat()}/*", f"{REPLAY_DIR}/store_manifest.json",
+                  *(f"{REPLAY_DIR}/live/{kind}/{d.isoformat()}.parquet" for kind in ("alerts", "sensors")))
             source, target = Path(scratch) / LIVE_DIR / d.isoformat(), live_dir / d.isoformat()
             with lock.writing(live_dir):
                 if not (source / "run.json").is_file() or not wanted(d):         # a local run may have finished meanwhile
@@ -269,6 +298,8 @@ def pull_live(live_dir: Path, since: date | None, missing: bool = False, before:
                 staged = target.with_name(target.name + ".part")
                 shutil.rmtree(staged, ignore_errors=True)
                 shutil.copytree(source, staged)
+                if replay_dir is not None:                                       # first, so that a day whose tables fail is tried again
+                    publish_gauges(Path(scratch) / REPLAY_DIR, replay_dir, d)
                 shutil.rmtree(target, ignore_errors=True)
                 staged.rename(target)
             copied.append(d)
@@ -304,6 +335,7 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     which.add_argument("--missing", action="store_true", help="every day the live directory has no finished run of")
     live.add_argument("--before", type=date.fromisoformat, default=None, help="only days before this one, YYYY-MM-DD")
     live.add_argument("--live-dir", type=Path, default=REPO_ROOT / LIVE_DIR)
+    live.add_argument("--replay-dir", type=Path, default=REPO_ROOT / REPLAY_DIR, help="the replay store the days are added to")
     live.add_argument("--time-limit", type=float, default=None, help="give up after this many seconds")
     return parser.parse_args(argv)
 
@@ -316,7 +348,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "pull-live":
             timer = stop_after(args.time_limit, args.live_dir) if args.time_limit else None
             try:
-                return pull_live(args.live_dir, args.since, args.missing, args.before)
+                return pull_live(args.live_dir, args.since, args.missing, args.before, args.replay_dir)
             finally:
                 if timer:
                     timer.cancel()

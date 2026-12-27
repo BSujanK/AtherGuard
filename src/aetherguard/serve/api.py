@@ -1,4 +1,4 @@
-"""AetherGuard read-only API over the replay store (replay data only; no live inputs, no secrets, local only).
+"""AetherGuard read-only API over the replay store and the published live runs (it fetches nothing, holds no secrets, local only).
 
     python -m aetherguard.serve.api [--port 8000]        # binds 127.0.0.1 only
     uvicorn aetherguard.serve.api:app --host 127.0.0.1
@@ -119,7 +119,7 @@ def _freeze_status() -> tuple[str, str | None, str | None]:
     try:
         return "verified", verify_freeze().get("created_utc"), None
     except FrozenMismatchError as error:
-        return "mismatch", None, str(error)
+        return "mismatch", None, dash_api.scrub(str(error))
 
 
 def _package_versions() -> dict[str, str]:
@@ -309,7 +309,7 @@ def create_app(store_dir: Path | None = None, *, live_dir: Path | None = None, d
     live runs under `live_dir` (default data/live). `dist_dir` (default dashboard/dist) is served at / when it holds an
     index.html; `poll_interval` and `heartbeat_interval` pace the /api/stream events."""
     app = FastAPI(title="AetherGuard API", version=__version__,
-                  description="Read-only replay API of the AetherGuard prototype. Not for issuing real warnings.",
+                  description="Read-only API over the published runs and replay sets of AetherGuard. Not an official warning service.",
                   default_response_class=NullNaNJSONResponse)
     app.state.store = ReplayStore(Path(store_dir or os.environ.get(STORE_ENV) or default_store_dir()))
     app.state.dash = dash_api.DashConfig.default(live_dir, poll_interval=poll_interval,
