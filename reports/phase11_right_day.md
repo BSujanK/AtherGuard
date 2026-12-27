@@ -50,6 +50,16 @@ T-AUC: share of the other days of the month at the same place scored below the s
 | two_part | 1050 of 1153 | 979 | +0.061 [+0.046, +0.077] |
 | rain1 | 874 of 1153 | 548 | +0.282 [+0.253, +0.310] |
 
+## Roads (added after the first results)
+
+77% of the slides lie in the half of the scored cells with more roads. T-AUC by third of the slides:
+
+| third | pooled | conditional | rain1 |
+|---|---|---|---|
+| fewest roads | 0.709 [0.674, 0.740] | 0.728 [0.696, 0.757] | 0.719 [0.686, 0.749] |
+| middle | 0.749 [0.717, 0.778] | 0.747 [0.715, 0.776] | 0.733 [0.701, 0.762] |
+| most roads | 0.745 [0.717, 0.772] | 0.747 [0.719, 0.773] | 0.744 [0.717, 0.771] |
+
 ## T-AUC by seed
 
 | seed | calendar_map | pooled | within_bce | conditional | clogit |

@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 
 from ..config import PROJECT_ROOT
+from ..features import static_w5 as sw
 from ..verify import case_crossover as cc
 from . import right_day as rd
 from .jsonio import dump_json
@@ -117,6 +118,16 @@ def sensitivities(s: Scores, best_rain: str) -> dict:
     return out
 
 
+def by_roads(s: Scores, best_rain: str) -> dict:
+    """Added after the first results: T-AUC in thirds of the events by road density, and how far reports lean to roads."""
+    roads = sw.static_table().set_index("cell_id")["road_density"]
+    own = roads.loc[s.events["terrain_cell_id"]].to_numpy()
+    third = np.digitize(own, np.quantile(own, [1 / 3, 2 / 3]))
+    thirds = {name: {m: cc.mean_interval(np.where(third == k, s.time_shares(m), np.nan), s.draws) for m in ("pooled", "conditional", best_rain)}
+              for k, name in enumerate(("fewest roads", "middle", "most roads"))}
+    return {"events_in_the_half_with_more_roads": float((own > roads.loc[rd.scored_cells()["cell_id"]].median()).mean()), "thirds": thirds}
+
+
 def day_or_day_before(s: Scores, best_rain: str) -> dict:
     """Every day scored by the higher of its own and the previous day's score, for events and referents alike."""
     frame, out, values = s.month[["event", "gap", "label"]], {}, {}
@@ -189,6 +200,10 @@ def markdown(r: dict) -> str:
               "| model | slides hit | hits its own alert days would give a random date in the month | excess share |", "|---|---|---|---|"]
     for m, e in r["alerts"].items():
         lines.append(f"| {m} | {e['hits']} of {e['events']} | {e['hits_by_chance_date']:.0f} | {_ci(e['excess_share'], True)} |")
+    lines += ["", "## Roads (added after the first results)", "",
+              f"{r['roads']['events_in_the_half_with_more_roads']:.0%} of the slides lie in the half of the scored cells with more roads. T-AUC by third of the slides:", "",
+              f"| third | pooled | conditional | {rain} |", "|---|---|---|---|",
+              *(f"| {name} | {_ci(e['pooled'])} | {_ci(e['conditional'])} | {_ci(e[rain])} |" for name, e in r["roads"]["thirds"].items())]
     lines += ["", "## T-AUC by seed", "", "| seed | " + " | ".join(rd.FITTED) + " |", "|---" * (len(rd.FITTED) + 1) + "|"]
     lines += [f"| {i} | " + " | ".join(f"{e[m]:.4f}" for m in rd.FITTED) + " |" for i, e in enumerate(r["t_auc_by_seed"])]
     return "\n".join(lines) + "\n"
@@ -201,7 +216,7 @@ def build(tag: str = "") -> dict:
     return {"events": len(s.events), "storms": int(s.events["storm"].nunique()), "sources": s.events["source"].value_counts().to_dict(),
             "seeds": s.n_seeds, "headline": table, "claims": claim, "sensitivities": sensitivities(s, claim["best_rain"]),
             "alerts": {m: alert_days(s, m) for m in ("calendar_map", "pooled", "two_part", claim["best_rain"])},
-            "t_auc_by_seed": s.seed_tauc, "trees": s.trees}
+            "roads": by_roads(s, claim["best_rain"]), "t_auc_by_seed": s.seed_tauc, "trees": s.trees}
 
 
 def main() -> int:

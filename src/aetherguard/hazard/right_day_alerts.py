@@ -177,7 +177,9 @@ def simulation_blocks(p: Panel) -> dict:
     if np.isnan(rain).any():
         raise ValueError("the simulation needs complete rain")
     static = pd.read_parquet(rp.folder() / "inputs_2007.parquet", columns=["stat_relief", "stat_slope_mean"]).iloc[::365].iloc[keep]
-    roads = sw.static_table().reindex(p.places["terrain_cell_id"].iloc[keep])["road_density"].fillna(0.0)
+    roads = sw.static_table().set_index("cell_id")["road_density"].loc[p.places["terrain_cell_id"].iloc[keep]]
+    if roads.isna().any():
+        raise ValueError("a sampled place has no road density")
     return {"rain1": standard(rain[..., 0]), "rain30": standard(rain[..., 1]),
             "place": standard(static["stat_relief"].to_numpy(np.float64)) + standard(static["stat_slope_mean"].to_numpy(np.float64)),
             "road_rank": roads.rank(method="average", pct=True).to_numpy()}
