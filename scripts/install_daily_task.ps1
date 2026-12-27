@@ -6,7 +6,7 @@
   The task runs  <project>\.venv\Scripts\python.exe -m aetherguard.live run --date today  with the project as the working
   directory and appends all output to  data\live\logs\<yyyy-MM-dd>.log.
   It starts after a missed time as soon as the laptop is available (StartWhenAvailable). Further triggers 30, 60 and 90
-  minutes later, at 18:00 and 10 minutes after logon start it again: a day that is complete is skipped, one that ended with
+  minutes later, hourly from 13:00 to 23:00 and 10 minutes after logon start it again: a complete day is skipped, one that ended with
   an error (exit code 1) or incomplete (3: the rain of the IMD day or a forecast is missing, or the audit failed) is run again.
   The time is the laptop's local time; the live run itself works on the IST date, so the laptop clock must be on IST.
 

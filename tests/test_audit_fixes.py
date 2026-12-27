@@ -51,11 +51,13 @@ def test_the_stream_watches_only_the_newest_run_days(tmp_path):
     for day in range(1, 31):
         folder = live / f"2026-10-{day:02d}"
         folder.mkdir(parents=True)
-        (folder / "alerts.parquet").write_bytes(b"x")
+        for name in dash_api.RUN_FILES if day < 30 else ("alerts.parquet",):      # the run of the 30th is still going on
+            (folder / name).write_bytes(b"x")
     from aetherguard.alerts.store import ReplayStore
     runs, _, _ = dash_api._snapshot(ReplayStore(tmp_path / "no-store"), live)
-    assert len(runs) == dash_api.WATCHED_RUN_DAYS + 1                 # the newest days, plus how many days there are
-    assert runs[0] == 30 and str(runs[-1][0]).endswith(os.path.join("2026-10-30", "alerts.parquet"))
+    # how many days there are, both files of the newest ones, then the record and the health check
+    assert len(runs) == 1 + dash_api.WATCHED_RUN_DAYS * len(dash_api.RUN_FILES) + 2
+    assert runs[0] == 29 and str(runs[-3][0]).endswith(os.path.join("2026-10-29", "run.json"))
 
 
 def test_the_daily_task_wakes_the_laptop_and_tries_again_every_hour():

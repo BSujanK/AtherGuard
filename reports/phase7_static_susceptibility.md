@@ -11,7 +11,7 @@ v4 is the frozen v3-live configuration plus the six rain-intensity inputs of W3 
 | all eleven columns, as first declared | 37 | 0.1062 | -0.0894 [-0.1233, -0.0619] | passed |
 | the nine physical columns (amendment) | 35 | 0.1674 | -0.0282 [-0.0572, -0.0007] | passed |
 
-FA@90 is a false-alarm share, so lower is better; v3's is 0.1955. Nearly all of the eleven-column gain came from the built-up share (v3 plus roads and built-up alone: 0.1138, as recorded in the spec, section 6). The catalogues place a slide where it was reported, which is where people and roads are, so those two columns predict that a slide gets recorded at least as much as that the ground fails, and the held-out events carry the same bias. They were left out of the hazard model before any held-out look; the cost is that the real effect of road cuts goes with them.
+FA@90 is a false-alarm share, so lower is better; v3's is 0.1955. Nearly all of the eleven-column gain came from the built-up share (v3 plus roads and built-up alone: 0.1138). The catalogues place a slide where it was reported, which is where people and roads are, so those two columns predict that a slide gets recorded at least as much as that the ground fails, and the held-out events carry the same bias. They were left out of the hazard model before any held-out look; the cost is that the real effect of road cuts goes with them.
 
 ## W6: v4 on development
 
