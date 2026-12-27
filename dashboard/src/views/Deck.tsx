@@ -267,12 +267,12 @@ function Sources() {
 const LEDGER = [
   { label: 'Cells assessed each day', value: 36792 },
   { label: 'Landslide cell-days the model learned from, 2007–2017', value: 789 },
-  { label: 'Non-landslide cell-days it learned against', value: 399272 },
+  { label: 'Random cell-days its false alarms were counted on, 2007–2017', value: 399272 },
   { label: 'Independent landslides held back to test it, 2018–2025', value: 87 },
   { label: '…caught at Warning or above, within 10 km and a day', value: 79 },
   { label: '…caught at Emergency, within 10 km and a day', value: 67 },
   { label: 'Integrity checks on every published day', value: 19 },
-  { label: 'Automated tests guarding the code', value: 3542 },
+  { label: 'Automated tests guarding the code', value: 3585 },
 ]
 
 function Numbers() {

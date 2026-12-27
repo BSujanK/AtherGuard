@@ -20,6 +20,7 @@ nothing is sent.
 | Landslide cell-days | 789, from 2007 to 2017 |
 | Matched negatives | 8,240 |
 | Random cell-days standing for the whole domain | 20,000, with a total weight of 8,240 |
+| Random cell-days its false alarms are measured on | 399,272 |
 | Records | NASA Global Landslide Catalog, COOLR, NSIDC High Mountain Asia |
 | Inputs | v4: 41 (rain, rain intensity, terrain, land cover, soil); v4-static: 35 (the same without rain intensity) |
 | Trees | v4: 438; v4-static: 413; 7 leaves, at least 40 rows in a leaf |
