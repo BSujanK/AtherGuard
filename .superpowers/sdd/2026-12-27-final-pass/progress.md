@@ -30,3 +30,13 @@ Fixes and checks, evening of 27 December (commits 5610a2a to the newest on this 
 - Independent review of the code diff: approved with fixes. Done: a copy of the cloud days into another folder no longer writes this
   tree's replay store; the integ stage of the pipeline reuses its verified tables again; the bulletin and health.json are written
   completely or not at all. Left: one day whose gauge tables fail stops the later days of a cloud copy (it is reported and retried).
+
+Merge and laptop update, 27 December:
+
+- The calibration's top step is exactly 1 (every development case there was a slide), so the dashboard showed "1 in 1". `run.json` now
+  records `measured_max` per region, and the dashboard and the bulletin write "more than" it. Runs before this one do not have it.
+- 26 December replayed with the merged code: every probability, level and feature identical to the replay before it; 99 s.
+- `main` fast-forwarded f629d12 -> 20bb958 -> 5919e06. The checks passed on 20bb958.
+- The laptop moved b865d72 -> 666ed30 at 22:53 IST (branch `hide-task-windows`: `main` plus the tasks without a console window).
+  Its three models load. To go back: `git revert -m 1 666ed30 973cbe0` on that branch, then `npm run build` in `dashboard`.
+- Not run: the 62 `realdata` tests, because some open the 2018 files.
