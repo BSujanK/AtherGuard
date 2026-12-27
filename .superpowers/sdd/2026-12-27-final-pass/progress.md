@@ -49,3 +49,8 @@ Final test on 2018-2025 (approved by the user on 28 December 2026; one look):
   rain's share beside the map's) and guards (F3 needs F1, F2 needs v4 P-AUC above 0.5, input tolerance, commit and data checksums). Made before the look. Development and rehearsal rerun, unchanged.
 - Next: preflight, look. A failed start is handled as in section 5 of the spec.
 - Preflight at a52d826 stopped before any slide was read: the slide loader looked for the data tree inside the worktree. Its locations are now passed in, and an empty table of reported events is an error.
+- Preflight at c2a3688 passed: 91 licence-clean slides in 71 storm clusters, 1,421 with Nepal's register in 703; largest score difference 3e-8. The plan said 72: one record lies in a cell that is
+  not scored. One 2018 record (16 and 17 August, same cell) is a duplicate in the wider table and kept in the deciding one; both days are in one storm cluster. Known before the look, nothing changed.
+- LOOK started from c2a3688: `python -m aetherguard.hazard.final_test look`, log `final_look.txt` in the session scratchpad.
+- LOOK finished, exit 0, 28 December 00:43 IST: F1, F4, F5 supported; F2 (0.860 [0.774, 0.956]) and F3 (-0.026 [-0.060, +0.006]) not supported. `reports/phase14_final_test.md`. These years are
+  spent for these questions; no second form of a claim. Next: documents, memory.
