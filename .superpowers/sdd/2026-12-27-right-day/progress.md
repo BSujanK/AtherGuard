@@ -23,3 +23,6 @@
 - C7 supported: at most 1.0% in all eight cases. C8 failed as declared: 7 of 8, Western Ghats at 16.44% ends at 4.96.
 - Alert withdrawn after the slide: second form crosses in 100% of no-skill histories, third form in 0%.
 - Live score: only lines logged at issue time, months closed once into `issued/running_score/closed.jsonl`, no score on a broken chain. 21 of 21 mutations caught.
+- Full suite on 038d41c: 3,499 passed, 2 skipped, 345 s (4 workers).
+- 24 Dec, first cloud issue (seq 18, 05:59 UTC): n_scored 0 for all leads, D+1 to D+3 held at Normal with confidence Insufficient; the retry (seq 19, 12:50 UTC) scored 36,788 cells. The dashboard strip, bulletin, district warnings and record all treat such a lead as not scored. No code change.
+- Paper section 6, claims table, abstract and figure rewritten for the third form. Second look by the reviewer is running.
