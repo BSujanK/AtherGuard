@@ -58,3 +58,10 @@ def test_month_e_value_has_mean_one_over_the_days_for_dependent_storms():
 
 def test_running_evidence_multiplies_months():
     assert cc.running_evidence([2.0, 0.5, 3.0]).tolist() == [2.0, 1.0, 3.0]
+
+
+def test_the_calendar_law_leans_to_the_dates_of_past_storms_and_is_even_without_any():
+    june = np.arange(152, 182)
+    law = cc.calendar_law(june, np.full(200, 175))
+    assert law.sum() == pytest.approx(1) and june[law.argmax()] == 175 and law.min() > 0
+    assert np.allclose(cc.calendar_law(june, np.array([])), 1 / 30)

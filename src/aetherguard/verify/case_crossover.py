@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import numpy as np
 
+BET, EVIDENCE_LIMIT = 0.5, 20.0
+LAW_SD_DAYS, LAW_UNIFORM_STORMS = 7.0, 5.0
+
 
 def rank_shares(score: np.ndarray, label: np.ndarray, group: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """For each group (one row with label 1): the share of its other rows scored below that row, ties counted half. Returns
@@ -75,6 +78,14 @@ def month_e_value(shares: list[np.ndarray], event_days: list[int], bet: float, l
         average = float(np.average(share, weights=law))
         values.append(1.0 if average == 0 else 1 - bet + bet * float(share[day]) / average)
     return float(np.mean(values)) if values else 1.0
+
+
+def calendar_law(days: np.ndarray, storms: np.ndarray) -> np.ndarray:
+    """Probability of each of `days` (days of the year, one month) for a storm: a kernel density over the days of the year of past
+    `storms`, plus a uniform part worth LAW_UNIFORM_STORMS storms."""
+    kernel = np.exp(-0.5 * ((np.asarray(days)[:, None] - np.asarray(storms)) / LAW_SD_DAYS) ** 2)
+    weight = kernel.sum(axis=1) / (LAW_SD_DAYS * np.sqrt(2 * np.pi)) + LAW_UNIFORM_STORMS / len(days)
+    return weight / weight.sum()
 
 
 def running_evidence(month_values: list[float]) -> np.ndarray:

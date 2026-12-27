@@ -183,3 +183,13 @@ New, declared before any number below:
   season place-days. The first form is put through the same null for comparison.
 - An alert that knows only the calendar (at each place, the share of the other years on alert within 7 days of the date, cut to the same season
   place-days) must end below 20 in both regions.
+
+## 13. The running score of the live service (declared 2026-12-27, before it was computed on the live record)
+
+- Read from the issue log by the rules of the accountability report: the first publication of a run day, issued before the target day began.
+- Alert: Warning or above at D+1, at any assessed cell within 10 km. A day without a statement in time counts as no alert.
+- Storm: one independent landslide of the accountability report. Its month is reduced to the days since the log began.
+- Calendar law: section 12, second form, from the 2007-2017 storms of the region (`configs/storm_calendar.json`, day of the year of each storm's
+  first day, written by `right_day_alerts`). It is older than the service and does not change while the service runs.
+- One e-value a region and month, bet 0.5, limit 20. A month enters 30 days after it ends, so that late reports are in.
+- The score is reported with the number of storms behind it. It triggers nothing: no alert level depends on it.

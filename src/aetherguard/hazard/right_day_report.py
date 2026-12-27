@@ -23,7 +23,6 @@ TOP_DAYS = (1, 3, 5)
 FAR_DAYS = 3
 NEAR_DAYS = 10
 WARNING_SHARE = 0.1644                  # the Warning+ share of cell-days of the published comparison
-BET = 0.5
 MODELS = (*rd.RAIN_RULES, *rd.FITTED, "two_part")
 STORM_MONTHS = (6, 7, 8, 9)
 

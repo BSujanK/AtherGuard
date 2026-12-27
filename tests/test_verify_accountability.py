@@ -151,3 +151,40 @@ def test_a_landslide_far_from_every_assessed_cell_stays_in_the_count(live, tmp_p
     result = judge(live, tmp_path, [(day(0), 11.55, 76.15, "near", 1), (day(0), 10.05, 77.05, "far", 1)], day(0))
     row = next(r for r in result["skill"] if r["lead"] == 0 and r["level"] == "Emergency")
     assert (row["hits"], row["slides"]) == (1, 2)
+
+
+SLIDE = [(day(9), 11.55, 76.15, "a", 1)]
+CLOSED = date(2026, 10, 1)
+
+
+def western_ghats(live, tmp_path, rows, today=CLOSED):
+    return judge(live, tmp_path, rows, today)["running_score"]["western_ghats"]
+
+
+def test_an_alert_only_the_day_before_the_slide_raises_the_running_score(live, tmp_path):
+    for k in range(31):
+        publish(live, day(k), {1: 3 if k == 8 else 0})
+    result = western_ghats(live, tmp_path, SLIDE)
+    assert result["storms"] == 1 and result["months"][0]["alert_days"] == [1]
+    assert 10 < result["score"] < 25                 # about half of the month's 31 days
+
+
+def test_an_alert_on_the_wrong_day_or_an_outage_at_the_slide_halves_it(live, tmp_path):
+    for k in range(31):
+        if k != 8:
+            publish(live, day(k), {1: 3 if k == 20 else 0})
+    assert western_ghats(live, tmp_path, SLIDE)["score"] == 0.5
+
+
+def test_an_alert_that_always_stands_earns_nothing(live, tmp_path):
+    publish(live, START - timedelta(days=1), {1: 3})
+    for k in range(31):
+        publish(live, day(k), {1: 3})
+    assert western_ghats(live, tmp_path, SLIDE)["score"] == pytest.approx(1)
+
+
+def test_a_month_enters_thirty_days_after_it_ends(live, tmp_path):
+    for k in range(31):
+        publish(live, day(k), {1: 3 if k == 8 else 0})
+    early, late = (western_ghats(live, tmp_path, SLIDE, today) for today in (date(2026, 9, 30), CLOSED))
+    assert early == {"months": [], "storms": 0, "score": 1.0, "limit_reached": False} and len(late["months"]) == 1
