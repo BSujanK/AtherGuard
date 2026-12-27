@@ -3,7 +3,7 @@
 
     python -m aetherguard.hazard.right_day tables             # events, place-month referents, same-day cells; reads no score
     python -m aetherguard.hazard.right_day fit --seed 0       # out-of-fold scores of every model for one seed (resumable)
-    python -m aetherguard.hazard.right_day report             # reports/phase11_right_day.{md,json}
+    python -m aetherguard.hazard.right_day_report             # reports/phase11_right_day.{md,json}
 
 A stratum is one event with the other days of its calendar month at the same cell. Each table row carries the 41 inputs of v4,
 built by the code that built v4's training rows. No row dated outside 2007-2017 is read.
@@ -47,6 +47,10 @@ RIDGES = (0.1, 1.0, 10.0, 100.0, 1000.0)
 
 def output_dir() -> Path:
     return data_root() / "processed" / "hazard" / "right_day"
+
+
+def booster_path(name: str, seed: int, fold: int, tag: str = "") -> Path:
+    return output_dir() / "boosters" / f"{name}{tag}_seed{seed}_fold{fold}.txt"
 
 
 # --------------------------------------------------------------------------------------------- events and referents
@@ -335,6 +339,9 @@ def fit_seed(seed: int, sources=("frozen", "gfld"), tag: str = "", say=print) ->
             chosen = boost(train, inner, cols, cons, selected["hp"], model_seed, settings, conditional, settings["max_rounds"]).best_iteration
             booster = boost(make(outer, FULL_MIX), None, cols, cons, selected["hp"], model_seed, settings, conditional, chosen)
             trees[name].append(chosen)
+            path = booster_path(name, seed, k, tag)
+            path.parent.mkdir(exist_ok=True)
+            booster.save_model(path)
             for f, index in rows.items():
                 scores[name, f][index] = booster.predict(hm.feature_matrix(frames[f].iloc[index], cols), raw_score=True)
         train = month_rows(outer, None)
