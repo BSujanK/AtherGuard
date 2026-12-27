@@ -21,13 +21,20 @@ T-AUC: share of the other days of the month at the same place scored below the s
 ## Declared claims
 
 - C1, most measured skill is place and season: calendar_map reaches 94% of the pooled model's P-AUC gain over chance (declared 80%): **supported**.
+  Gains do not add up: rain1, which knows neither place nor month, reaches 84% of the same gain (comparison added after review).
 - C2, training at the day helps: T-AUC conditional - pooled +0.006 [+0.001, +0.012]: **supported**.
 - C3, the model beats rain on the day: conditional - rain1 +0.008 [+0.002, +0.015]: **supported**.
 - Described, not declared: pooled - best rain +0.002 [-0.006, +0.010].
 - Described, not declared: conditional - within_bce +0.003 [-0.001, +0.006].
 - Described, not declared: conditional - clogit +0.001 [-0.004, +0.007].
 
+## With the 142 BIPAD records (declared sensitivity, decides nothing)
+
+1295 slides, 5 seeds. C2 +0.004 [-0.001, +0.009]: not supported. C3 +0.005 [-0.001, +0.012]: not supported. C1: 94%.
+
 ## Other referents and subsets
+
+`added records only` was not declared.
 
 | case | events | pooled | conditional | rain1 | conditional - pooled | conditional - rain1 |
 |---|---|---|---|---|---|---|
@@ -41,7 +48,9 @@ T-AUC: share of the other days of the month at the same place scored below the s
 | added records only | 364 | 0.737 [0.703, 0.769] | 0.743 [0.711, 0.774] | 0.741 [0.712, 0.771] | +0.006 [-0.003, +0.015] | +0.001 [-0.010, +0.013] |
 | best of the day and the day before | 1153 | 0.706 [0.686, 0.726] | 0.712 [0.692, 0.731] | 0.704 [0.685, 0.724] | +0.006 [+0.001, +0.012] | +0.008 [+0.001, +0.015] |
 
-## Alerts on 16.4% of all place-days
+## Alerts on 16.4% of all place-days of the year (not declared)
+
+The published comparison takes this share of April to October only, so the alert here is heavier; see the season table of `phase11_right_day_alerts.md`.
 
 | model | slides hit | hits its own alert days would give a random date in the month | excess share |
 |---|---|---|---|
