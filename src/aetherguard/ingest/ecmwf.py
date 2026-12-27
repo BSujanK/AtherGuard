@@ -127,8 +127,12 @@ def stream_name(kind: str, cycle: datetime) -> str:
 # --------------------------------------------------------------------------------------------- index and stats
 
 def parse_index(text: str) -> list[dict]:
-    """The JSON-lines `.index` of an ECMWF open-data file as a list of records (blank lines skipped)."""
-    return [json.loads(line) for line in text.splitlines() if line.strip()]
+    """The JSON-lines `.index` of an ECMWF open-data file as a list of records (blank lines skipped). A body that is not one (an
+    error page served with status 200) is a `DownloadError`, so the next copy is tried."""
+    try:
+        return [json.loads(line) for line in text.splitlines() if line.strip()]
+    except ValueError as exc:
+        raise DownloadError(f"not an .index file: {exc}") from exc
 
 
 def tp_ranges(records: list[dict], stream: str) -> dict[int, tuple[int, int]]:

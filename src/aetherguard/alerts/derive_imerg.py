@@ -182,7 +182,7 @@ def build(root: Path | None = None, live_dir: Path | None = None, run_cfg: dict 
     return config, record
 
 
-def markdown(config: AlertConfig, record: dict) -> str:
+def markdown(record: dict) -> str:
     v = record["validity"]
     live = v["live_share_outside_range"]
     lines = ["# Alert-engine parameters on IMERG-era data (phase 8, development only)", "",
@@ -212,7 +212,7 @@ def markdown(config: AlertConfig, record: dict) -> str:
               "keeps alert_config_v3.json until that effect has passed its gate; the scratch replays that measure it are in "
               "the live-chain ledger.", "", "## Caveats", "",
               "- IMD final has more gauges than IMD real-time; the live pair can disagree more often than the proxy.",
-              "- The live check covers the few published days with a day-D IMD file (afternoon runs), October-November only.",
+              "- The live check covers the few published days with a day-D IMD file (afternoon runs), 2026 only.",
               "- Development data only; nothing here was evaluated on held-out years.", ""]
     return "\n".join(lines)
 
@@ -231,7 +231,7 @@ def main(argv=None) -> int:
     save_config(out, config, record)
     args.report_dir.mkdir(parents=True, exist_ok=True)
     dump_json(args.report_dir / f"{REPORT_STEM}.json", {"parameters": config.to_dict(), **record})
-    (args.report_dir / f"{REPORT_STEM}.md").write_text(markdown(config, record), encoding="utf-8")
+    (args.report_dir / f"{REPORT_STEM}.md").write_text(markdown(record), encoding="utf-8")
     print(f"wrote {out} and {args.report_dir / REPORT_STEM}.{{json,md}}")
     for k, pair in record["side_by_side"].items():
         print(f"  {k}: v3 {pair['v3']:.4g} -> v4 {pair['v4']:.4g}")

@@ -116,7 +116,8 @@ def verdicts(ev: dict) -> list[str]:
     exc = ev["exceedance"]["methods"]
     for name in ("corrector", "corrector_with_imd", "linear_scaling"):
         a, b = exc[name], exc["raw_chirps"]
-        word = "above" if a["pr_auc_ci"][0] > b["pr_auc"] else ("below" if a["pr_auc_ci"][1] < b["pr_auc"] else "not separable from")
+        word = ("above" if a["pr_auc_ci"][0] > b["pr_auc_ci"][1] else "below" if a["pr_auc_ci"][1] < b["pr_auc_ci"][0]
+                else "not separable (the intervals overlap) from")
         lines.append(f"exceedance PR-AUC: {name} {_f(a['pr_auc'], 3)}{_ci(a['pr_auc_ci'])} is {word} raw CHIRPS "
                      f"{_f(b['pr_auc'], 3)}{_ci(b['pr_auc_ci'])}")
     return lines

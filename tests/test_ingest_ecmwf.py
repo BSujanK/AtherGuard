@@ -205,6 +205,16 @@ def fake_decoder(monkeypatch):
 
 # ------------------------------------------------------------------------------------------------ one stream
 
+def test_an_index_that_is_an_error_page_sends_the_fetch_to_the_next_copy():
+    class ErrorPage(FakeHttp):
+        def text(self, url):
+            return "<html>busy</html>" if len(self.texts) == 0 and not self.texts.append(url) else super().text(url)
+    urls = ecmwf.archive_urls(CYCLE, 81, "oper", CFG, "grib2")
+    assert len(urls) > 1 and ecmwf._first_index(ErrorPage(), urls, "oper")[0] == urls[1]
+    with pytest.raises(DownloadError, match="not an .index file"):
+        ecmwf.parse_index("<html>busy</html>")
+
+
 ISSUE = date(2024, 7, 15)
 CYCLE = utc(2024, 7, 14, 18)
 

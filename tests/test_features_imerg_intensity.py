@@ -357,6 +357,13 @@ def test_freeze_reuse_verify_and_force(tables):
     assert not reused and I.verify_iint_tables(out, inputs, root, panels)["ok"]
 
 
+def test_verify_fails_when_the_content_is_wrong(tables, monkeypatch):
+    inputs, out, root, panels = tables
+    build(tables)
+    monkeypatch.setattr(I, "_content_problems", lambda *a: ["wrong keys"])
+    assert I.verify_iint_tables(out, inputs, root, panels) == {"ok": False, "problems": ["wrong keys"]}
+
+
 def test_verify_detects_a_changed_day_file_panel_or_config(tables):
     inputs, out, root, panels = tables
     build(tables)

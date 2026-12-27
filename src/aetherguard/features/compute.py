@@ -57,7 +57,9 @@ def feature_names() -> dict[str, list[str]]:
 # ------------------------------------------------------------------------------------------ pure numerics
 
 def aligned_chirps(utc: np.ndarray) -> np.ndarray:
-    """(n, 31) UTC days D-30..D -> (n, 30) IMD-day totals D-29..D, 0.875 * UTC(d-1) + 0.125 * UTC(d); NaN-propagating."""
+    """(n, 31) UTC days D-30..D -> (n, 30) IMD-day totals D-29..D, 0.875 * UTC(d-1) + 0.125 * UTC(d); NaN-propagating.
+    Daily products cannot be cut at 03:00 UTC, so an eighth of the whole UTC day d stands for its first three hours: the total of
+    IMD day d holds a little rain that fell after the day ended (08:30 IST)."""
     utc = np.asarray(utc, dtype=np.float64)
     return IMD_SHARE_OF_PREVIOUS_UTC_DAY * utc[:, :-1] + IMD_SHARE_OF_CURRENT_UTC_DAY * utc[:, 1:]
 

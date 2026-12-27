@@ -406,9 +406,8 @@ def verify_iint_tables(out_dir, inputs: B.ImergInputs | None = None, root=None, 
             panel = panel_path(panels_dir, int(year))
             if not panel.is_file() or sha256_file(panel) != entry["sha256"]:
                 problems.append(f"input changed after freezing: {panel.name}")
-    if problems:
-        return {"ok": False, "problems": problems}
-    return {"ok": True, "problems": _content_problems(out_dir, manifest, inputs, panels_dir, lag_days)}
+    problems = problems or _content_problems(out_dir, manifest, inputs, panels_dir, lag_days)
+    return {"ok": not problems, "problems": problems}
 
 
 def _content_problems(out_dir: Path, manifest: dict, inputs, panels_dir, lag_days: int = 0) -> list[str]:

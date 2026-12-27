@@ -200,7 +200,7 @@ def test_build_cell_regions_writes_table_and_report_with_agreement(countries, ge
     report = regions.build_cell_regions(tmp_path / "terrain.parquet", geojson_path, tmp_path / "positives.parquet",
                                         out, cfg)
     stored = pd.read_parquet(out / regions.CELL_REGIONS_NAME)
-    assert list(stored["cell_id"]) == list(ids) and list(stored.columns) == regions.CELL_REGION_COLUMNS
+    assert list(stored["cell_id"]) == list(ids) and list(stored.columns) == ["cell_id", "country_code", "region"]
     assert json.loads((out / regions.CELL_REGIONS_REPORT_NAME).read_text(encoding="utf-8")) == report
     assert report["per_region"] == {"himalaya": 2, "out_of_scope": 1, "western_ghats": 1}
     assert report["terrain_cells_by_region_box"]["western_ghats"]["per_region"] == {"western_ghats": 1}

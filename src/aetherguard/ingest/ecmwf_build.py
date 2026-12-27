@@ -1,7 +1,7 @@
 """CLI: python -m aetherguard.ingest.ecmwf_build (--live | --archive [--start D --end D] | --publication) [--workers N].
 
 --live         newest published ECMWF cycle of each product -> data/processed/rain/ecmwf_imdday_<today IST>.npz
---archive      the 18Z run of D-1 for every issue day of the configured windows (June-September 2023 and 2024 by default)
+--archive      the 12Z run of D-1 for every issue day of the configured windows (June-September 2023 and 2024 by default)
                from the public buckets (Google Cloud copy first, AWS copy second), one ecmwf_imdday_<day>.npz per issue day; rerun the same command to
                resume after an interruption
 --publication  measure when the bucket received the last needed step of each cycle (Last-Modified minus the cycle time) on a

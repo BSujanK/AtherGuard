@@ -102,7 +102,6 @@ stages:
   - name: integ_features
     module: aetherguard.integrity.hazard_features
     args: []
-    frozen_manifest: {path: "{data}/processed/features/integ/integ_manifest.json", dir: "{data}/processed/features/integ"}
     outputs: ["{data}/processed/features/integ/integ_manifest.json"]
   - name: corrector
     module: aetherguard.corrector.report

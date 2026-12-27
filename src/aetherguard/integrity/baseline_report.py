@@ -174,7 +174,7 @@ def coverage(inputs: Inputs, tables: dict[str, pd.DataFrame]) -> dict:
     return out
 
 
-def _delay_summary(delays: pd.DataFrame, types: pd.Series, stations: list[str], n_boot: int, seed: int) -> dict:
+def _delay_summary(delays: pd.DataFrame, types: pd.Series, n_boot: int, seed: int) -> dict:
     out = {}
     data = delays.assign(fault_type=delays["episode_id"].map(types))
     for name in inject.FAULT_TYPES:
@@ -202,8 +202,7 @@ def evaluate_method(score: np.ndarray, mats: evaluate.FaultMatrices, cols: np.nd
         recall["per_type"][name]["recall_ci"] = list(evaluate.bootstrap_ci(hits, np.mean, n_boot, BOOTSTRAP_SEED))
         recall["per_type"][name]["pr_auc"] = None if binary else evaluate.pr_auc(s, truth == name, clean)
     delays = evaluate.detection_delay(flag, episode, truth_mask=truth != "")
-    recall["delay"] = _delay_summary(delays, evaluate.episode_types(truth, episode),
-                                     [mats.stations[c] for c in cols], n_boot, BOOTSTRAP_SEED)
+    recall["delay"] = _delay_summary(delays, evaluate.episode_types(truth, episode), n_boot, BOOTSTRAP_SEED)
     recall["retention"] = {}
     for setting, found in extremes.items():
         ext = found[:, cols]

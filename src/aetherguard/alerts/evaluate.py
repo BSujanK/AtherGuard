@@ -179,7 +179,8 @@ def universe_operating_view(universe_alerts: pd.DataFrame, positive_alerts: pd.D
             "alerts_per_1000_cell_days": float(1000 * weight[(negatives["level"] >= k).to_numpy()].sum() / weight.sum()),
             "recall_in_domain": float((positive_alerts["level"] >= k).mean()),
             "recall_all": float((positive_alerts["level"] >= k).sum() / n_pos)}
-    table = cl.cost_loss_table(positive_alerts["risk"].to_numpy(), negatives["risk"].to_numpy(), weight, base_rate,
+    risk_pos = np.append(positive_alerts["risk"].to_numpy(dtype=np.float64), np.full(n_out_of_domain, -np.inf))     # never alerted
+    table = cl.cost_loss_table(risk_pos, negatives["risk"].to_numpy(), weight, base_rate,
                                {"watch": thresholds.watch, "warning": thresholds.warning,
                                 "emergency": thresholds.emergency}, ratios)
     return {"n_positives_in_domain": int(len(positive_alerts)), "n_out_of_domain": int(n_out_of_domain),

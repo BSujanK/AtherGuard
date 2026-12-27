@@ -1,7 +1,7 @@
 """Case-study inputs (Kerala 2018, Wayanad 2024): one tidy table per case from the frozen feature files, the integrity
 and corrector tables, the nearest station observation (out-of-fold engine trust) and the ERA5 point series.
 
-    python -m aetherguard.cases.series [--fetch/--no-fetch]
+    python -m aetherguard.cases.series
 
 Outputs in data/processed/cases/: `<case>_inputs.parquet`, `wayanad_2024_focus_table.parquet`,
 `era5_<point>_<model>_daily.parquet`, and reports/phase3e_case_inputs.md/.json (ERA5 numbers, D5 approximation error,
@@ -172,7 +172,7 @@ def _station_inputs(raw_dir=None):
     return window, hf.station_days(oof, window.values, window.meta)
 
 
-def build_all(raw_dir=None, fetch=True, directory=None, station_data=None, fetch_fn=None, manifest=None,
+def build_all(raw_dir=None, directory=None, station_data=None, fetch_fn=None, manifest=None,
               chirps_series=None) -> dict:
     """Fetch (or reuse) the ERA5 series, write both input tables, the focus table and the ERA5 summary."""
     started = time.perf_counter()

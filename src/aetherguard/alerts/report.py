@@ -42,7 +42,7 @@ def _test_2018(store: ReplayStore, thresholds: lv.Thresholds, settings: dict) ->
     positives = samples[samples["kind"] == "positive"]
     in_domain = positives[positives["in_domain"].astype(bool)]
     events = in_domain[["cell_id", "date"]]
-    _, detection = ev.event_detection(samples, events, settings["evaluation"]["lead_days"])
+    _, detection = ev.event_detection(in_domain, events, settings["evaluation"]["lead_days"])
     return {
         "universe_set": TEST_UNIVERSE, "samples_set": TEST_SAMPLES,
         "operating_view": ev.universe_operating_view(universe, in_domain, int(len(positives) - len(in_domain)),
@@ -228,7 +228,7 @@ def _saturation_markdown(sat: dict) -> list[str]:
              f"Emergency {where} the {n} days. {spread}The calibrated risk takes {sat['distinct_risk_values']} distinct "
              f"values over the {n} days and its maximum ({_n(sat['max_risk'], 3)}) is reached on "
              f"{', '.join(sat['max_risk_days'])}{tie}.{event}", "",
-             "So the level cannot rank the days of this event, and the risk ordering gives no unique top day. This is a reported limitation of the model and the alert levels, not something tuned away: Wayanad "
+             "So the level cannot rank the days of this event, and the risk ordering gives no unique top day. Nothing was tuned to remove this: Wayanad "
              "is a never-tuned case study with no label, and no threshold or rule was changed after seeing it.", ""]
     lines += _table(["date", "level", "risk", "risk rank (1 = highest)"],
                     [[d, sat["level_by_day"][d], _n(sat["risk_by_day"][d], 3), str(sat["risk_rank_by_day"][d])]

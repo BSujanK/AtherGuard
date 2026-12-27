@@ -52,7 +52,6 @@ DEFAULT_PARAMS = {
     "min_source_positive": 3,
     "max_source_tries": 200,
 }
-_STATION_KEYS = ("wet_p50", "wet_p90")
 
 
 class InjectionImpossible(ValueError):

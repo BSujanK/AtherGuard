@@ -276,7 +276,7 @@ def gate_assessment(report_eval: dict, diagnosis: dict) -> dict:
     return {"primary": primary, "secondary_model_score": secondary, "oracle_matched": oracle, "statement": statement}
 
 
-def false_flag_diagnosis(engine: IntegrityEngine, data: Data, scores: dict, evaluation: dict) -> dict:
+def false_flag_diagnosis(engine: IntegrityEngine, data: Data, scores: dict) -> dict:
     """Why the realised TEST false-flag rate differs from the target (numbers, no tuning on TEST)."""
     mats, ids, meta = data.mats, data.ids, data.window.meta
     clean = mats.clean
@@ -439,7 +439,7 @@ def build_report(data: Data, n_boot: int, retrain_note: str = "") -> tuple[dict,
     timings["train_ablations_s"] = round(time.monotonic() - t0 - timings["train_main_s"], 1)
     pred, scores, model_if = _predict_and_score(engine, ablation_engines, data)
     evaluation, thresholds, extremes = _evaluate_scores(engine, data, scores, n_boot)
-    diagnosis = false_flag_diagnosis(engine, data, scores, evaluation)
+    diagnosis = false_flag_diagnosis(engine, data, scores)
     neighbours = reference_arrays(feats, data.refs)["neighbours"]
     for p in pred.values():
         p["_nbr"] = neighbours

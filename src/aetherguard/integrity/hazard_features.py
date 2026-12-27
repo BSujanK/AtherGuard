@@ -92,7 +92,8 @@ def causal_flags(oof: pd.DataFrame) -> pd.Series:
     reason = frame["l1_reason"].to_numpy()
     confirm = np.where(pd.Series(reason).str.contains("duplicate_block", regex=False).to_numpy(), DUPLICATE_CONFIRM_DAYS,
                        np.where(pd.Series(reason).str.contains("stuck", regex=False).to_numpy(), STUCK_CONFIRM_DAYS, 1))
-    causal = frame["flagged"].to_numpy() & (~only | (position >= confirm))
+    causal = frame["flagged"].to_numpy() & (~only | (position >= confirm))      # such a day keeps the engine's trust of 0, so its
+    # weight is MIN_TRUST before the run is confirmed: a small look ahead of the frozen `integ_` tables (docs/model-card.md)
     return pd.Series(causal, index=frame.index).reindex(oof.index)
 
 
@@ -100,7 +101,7 @@ def station_days(oof: pd.DataFrame, values: pd.DataFrame, meta: pd.DataFrame) ->
     """Matrices from the OOF engine outputs (real series) and the station values."""
     flagged = oof.assign(causal=causal_flags(oof))
 
-    def wide(column, fill=None):
+    def wide(column):
         out = flagged.pivot(index="date", columns="station", values=column)
         return out.reindex(index=values.index, columns=list(values.columns))
 
