@@ -97,20 +97,32 @@ it('says why there is nothing to show before the first run with warnings', async
   expect(await screen.findByText('No record to show: the daily run has not written the record yet.')).toBeInTheDocument()
 })
 
-it('says what stands behind the warnings, and warns only in the region above its tested range', async () => {
-  const share = (value: number) => ({ share: value, median: 0.003, limit: 0.09 })
-  const volume = (region: string, value: number, outside: boolean) => ({ region, outside, 'Warning+': share(value), Emergency: share(0) })
-  const levels = { Emergency: { district_days: 22228, landslide_days: 20 }, Warning: { district_days: 34675, landslide_days: 2 }, 'below Warning': { district_days: 379269, landslide_days: 7 } }
+it('says what stands behind the warnings: the size of the day, the month before, and the check that failed', async () => {
+  const share = (value: number) => ({ share: value, median: 0.003, limit: 0.09, highest: 0.1 })
+  const volume = (date: string, region: string, value: number, unusual: boolean, unseen: boolean) => ({
+    date, region, unusual, unseen, 'Warning+': share(value), Emergency: share(0),
+  })
+  const levels = { Emergency: { district_days: 2306, landslide_days: 0 }, Warning: { district_days: 3998, landslide_days: 0 }, 'below Warning': { district_days: 140667, landslide_days: 0 } }
   const evidence = {
-    available: true, days: [{ date: '2026-07-01', districts: { a: { usual: 0.38, people: 182992 } } }],
-    volume: [volume('himalaya', 0.12, true), volume('western_ghats', 0.02, false)],
-    track_record: [{ region: 'himalaya', enough: true, levels, same_place: { of: 29, hits: 22, expected: 19, ci: [0.95, 1.31] } }],
+    available: true, days: [{ date: '2026-07-01', districts: { a: { usual: 0.38, people: 180000 } } }, { date: '2026-07-02', districts: { b: { usual: 0, people: null } } }],
+    volume: [
+      volume('2026-07-01', 'himalaya', 0.06, false, false), volume('2026-07-01', 'western_ghats', 0.095, true, false),
+      volume('2026-07-02', 'himalaya', 0.13, true, true), volume('2026-07-02', 'western_ghats', 0.02, false, false),
+    ],
+    track_record: [{ region: 'himalaya', month: 12, enough: false, levels, same_season: null }],
+    failed_checks: [{ check: 'A3', text: '' }], attribution: 'Residents: WorldPop 2020',
   }
   server.use(http.get('*/api/warnings', () => HttpResponse.json({ ...warnings, evidence })))
   show()
   expect(await screen.findByText('This high on 38% of days here')).toBeInTheDocument()
-  expect(screen.getByText('1,82,992 residents in raised cells')).toBeInTheDocument()
-  expect(screen.getAllByText(/above the range the system was tested in/)).toHaveLength(1)
-  expect(screen.getByText(/^Himalaya: 12% of cells/)).toHaveTextContent('usually under 1%, and up to 9% on 99 of 100 days. Today is above')
-  expect(screen.getByText(/20 of 22,228 district-days at Emergency/)).toHaveTextContent('not shown that a warning picks the day')
+  expect(screen.getByText('About 1,80,000 residents in raised cells')).toBeInTheDocument()
+  expect(screen.getByText('Residents not known')).toBeInTheDocument()
+  expect(screen.getByText(/^1 Jul, Himalaya: 6% of cells/)).not.toHaveTextContent('large')
+  expect(screen.getByText(/^1 Jul, Western Ghats/)).toHaveTextContent('This is unusually large.')
+  expect(screen.getByText(/^2 Jul, Himalaya: 13% of cells/)).toHaveTextContent('not tested on a day like this')
+  expect(screen.queryByText(/^2 Jul, Western Ghats/)).not.toBeInTheDocument()
+  expect(screen.getByText(/^Himalaya, December 2007-2017/)).toHaveTextContent('0 of 2,306 district-days at Emergency')
+  expect(screen.getByText(/^Himalaya, December 2007-2017/)).toHaveTextContent('Too few landslides in this month')
+  expect(screen.getByText(/declared check A3 failed/)).toBeInTheDocument()
+  expect(screen.getByText(/Residents: WorldPop 2020/)).toBeInTheDocument()
 })

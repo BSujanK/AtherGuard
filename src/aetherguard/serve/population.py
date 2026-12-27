@@ -19,7 +19,6 @@ from . import districts as DI
 
 FILE = PROJECT_ROOT / "configs" / "cell_population.csv"
 COUNTRIES = ("ind", "npl", "btn", "pak", "chn", "bgd", "mmr")
-ATTRIBUTION = "population: WorldPop 2020, 1 km, UN adjusted (CC BY 4.0, doi:10.5258/SOTON/WP00671)"
 
 
 def cell_sums(values: np.ndarray, lat: np.ndarray, lon: np.ndarray, cells: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

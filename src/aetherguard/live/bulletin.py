@@ -222,8 +222,8 @@ def post_rules_section(summary: dict) -> list[str]:
 def _evidence_cells(behind: dict | None) -> str:
     if not behind:
         return " - | - |"
-    usual = "-" if behind["usual"] is None else f"{behind['usual']:.0%} of days"
-    return f" {usual} | {behind['people']:,} |"
+    people = "not known" if behind["people"] is None else f"{behind['people']:,}"
+    return f" {alert_evidence.share_text(behind['usual'])} | {people} |"
 
 
 def district_section(summary: dict) -> list[str]:
@@ -248,7 +248,7 @@ def district_section(summary: dict) -> list[str]:
         if day["districts"]:
             snow = "mostly_snow" in day["districts"][0]
             lines += ["| district | level | cells at Emergency | at Warning | at Watch | cells |" + (" raised cells with mostly snow |" if snow else "")
-                      + (" usually at this level or above | people in raised cells |" if evidence else ""),
+                      + (" at this level or above, share of days at this time of year 2007-2017 | residents of raised cells |" if evidence else ""),
                       "|---|---|---|---|---|---|" + ("---|" if snow else "") + ("---|---|" if evidence else "")]
             for d in day["districts"]:
                 name = ", ".join(str(p) for p in (d["district"], d["state"], d["country"]) if p)

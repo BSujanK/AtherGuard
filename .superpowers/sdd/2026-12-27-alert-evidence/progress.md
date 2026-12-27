@@ -5,3 +5,8 @@
   bulletin, CAP sentences, health, outage figures, dashboard. A1, A2, A4 passed; A3 failed (6 of 11 years), so counts are printed and no chance.
 - Held-out years 2018-2025: not read. No level, risk or threshold changed.
 - Full suite (resumable, two workers): `ls -S tests/test_*.py | xargs -P 2 -n 4 python -m pytest -W error -q`.
+
+## After the independent review (2026-12-27)
+
+Verdict: approve with fixes, 12 findings, all taken (spec section 5). Declared checks unchanged: A1, A2, A4 pass, A3 fails.
+Full suite, resumable: `ls -S tests/test_*.py | xargs -P 2 -n 4 python -m pytest -q -W error -p no:cacheprovider`

@@ -1409,6 +1409,7 @@ def record_issue(day: date, cfg: dict, summary: dict, live_dir: Path, issued: da
         issue_log.finish_last_line(issue_log.log_dir(live_dir, issuer) / issue_log.LOG_FILE)
     except OSError as exc:
         log.warning("the last line of the issue log could not be checked (%s)", type(exc).__name__)
+    (live_dir / day.isoformat() / alert_evidence.FILE).unlink(missing_ok=True)      # that of an earlier run would stand beside other levels
     if cfg.get("district_warnings"):
         try:
             built = district_warnings.build(day, summary, live_dir, district_warnings.DistrictRule.load(cfg), issued)

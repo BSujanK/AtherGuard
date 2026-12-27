@@ -356,7 +356,7 @@ def _p(value: float | None, form: str = ".0%") -> str:
 
 
 def outage_line(o: dict) -> str:
-    text = f"Complete service on {o['available']:.0%} of the days, {o['count']} outages"
+    text = f"Complete service on {o['available']:.0%} of the days, {o['count']} outage{'' if o['count'] == 1 else 's'}"
     if o["count"]:
         text += f" (mean {o['mean_days']:.1f} days, longest {o['longest_days']}), {o['days_between']:.1f} days of complete service per outage"
     return text + ". An outage is a run of days without all four days issued in time."

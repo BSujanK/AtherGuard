@@ -20,13 +20,12 @@ from ..alerts import frequency_levels as FL
 from ..config import PROJECT_ROOT
 from ..hazard.jsonio import jsonable
 from ..live import burden
-from ..live.alert_evidence import BANDS, VOLUMES, calendar_day
+from ..live.alert_evidence import BANDS, FEW, MONTHS, VOLUMES, calendar_day
 from . import district_cap as DC
 from . import operating_options as oo
 
 REPORT_STEM = "phase12_alert_evidence"
 HALF_WINDOW = 15                    # days either side in the calendar
-FEW = 20                            # landslide days under which a stratum gives counts only
 QUANTILE = 0.99
 DRAWS, SEED = 2000, 20261227
 A3_FACTOR, A3_YEARS, A4_SHARE = 2.0, 8, 0.05
@@ -87,9 +86,11 @@ class History:
             out[int(year)] = np.array([[(band == b).sum(), (slide & (band == b)).sum()] for b in range(len(BANDS))])
         return out
 
-    def usual(self, district: int, centre: int) -> list[float | None]:
-        """The share of the district's days in the window at Warning or above, and at Emergency."""
-        band = self.band[district, in_window(self.calendar, centre)]
+    def usual(self, district: int, centre: int, season: int | None = None) -> list[float | None]:
+        """The share of the district's days in the window at Warning or above, and at Emergency; only those of `season` if given,
+        because the district rule has other shares in each season."""
+        days = in_window(self.calendar, centre)
+        band = self.band[district, days if season is None else days & (self.season == season)]
         band = band[band >= 0]
         return [float((band >= b).mean()) for b in (1, 2)] if len(band) else [None, None]
 
@@ -116,16 +117,28 @@ def track_record(h: History) -> list[dict]:
                 if enough and n:
                     row["levels"][name] |= {"rate": hits / n, "ci": resampled(stacked[:, b], lambda t: t[:, 1] / t[:, 0])}
             if enough:
-                row["same_place"] = same_place(h, region, season)
+                row["same_place"], row["same_season"] = same_place(h, region, season), same_place(h, region, season, within=True)
             rows.append(row)
     return rows
 
 
-def same_place(h: History, region: str, season: str) -> dict:
-    """Landslide days at Warning or above, over the number expected from how often the same districts are there at that time of year."""
+def by_month(h: History) -> dict[str, list[list[list[int]]]]:
+    """{region: per month, per band, [district-days, landslide days]}: a season can owe its record to one of its months."""
+    month = np.array([d.month for d in h.days])
+    out = {}
+    for region in oo.REGIONS:
+        blocks = [np.ix_(h.region == region, month == m) for m in range(1, 13)]
+        out[region] = [[[int((h.band[b] == k).sum()), int((h.slide[b] & (h.band[b] == k)).sum())] for k in range(len(BANDS))] for b in blocks]
+    return out
+
+
+def same_place(h: History, region: str, season: str, within: bool = False) -> dict:
+    """Landslide days at Warning or above, over the number expected from how often the same districts are there at that time of year.
+    `within`: count only days of the same season, whose district rule is the same. Check A2 was declared without it."""
+    only = FL.SEASON_NAMES.index(season) if within else None
     district, day = np.nonzero(h.slide & (h.region == region)[:, None] & (h.season == FL.SEASON_NAMES.index(season))[None, :] & (h.band >= 0))
     hit = h.band[district, day] >= 1
-    chance = np.array([h.usual(d, h.calendar[t])[0] for d, t in zip(district, day)])
+    chance = np.array([h.usual(d, h.calendar[t], only)[0] for d, t in zip(district, day)])
     years = np.unique(h.year)
     per_year = np.array([[hit[h.year[day] == y].sum(), chance[h.year[day] == y].sum()] for y in years], dtype=np.float64)
     return {"hits": int(hit.sum()), "of": len(hit), "expected": float(chance.sum()), "ratio": float(hit.sum() / chance.sum()),
@@ -177,17 +190,18 @@ def checks(record: list[dict], years: list[dict], marked: list[dict]) -> list[di
              "of warned days explains (interval above 1)", "found": f"{sum(timing)} of {len(timing)}", "passed": all(timing) and bool(timing)},
             {"check": "A3", "text": f"landslide days at Warning or above within a factor of {A3_FACTOR:g} of what the other years' rates give, in at "
              f"least {A3_YEARS} years", "found": f"{within} of {len(years)} years", "passed": within >= A3_YEARS},
-            {"check": "A4", "text": f"at most {A4_SHARE:.0%} of days marked as outside the tested range when each year is judged by the others",
+            {"check": "A4", "text": f"at most {A4_SHARE:.0%} of days marked as unusually large when each year is judged by the others",
              "found": f"{mean:.1%}", "passed": mean <= A4_SHARE}]
 
 
 def build(h: History, district_ids: list[str]) -> dict:
     record, years, marked = track_record(h), unseen_years(h), marked_share(h)
+    season_of = [int(FL.season_index([m])[0]) for m in range(1, 13) for _ in range(2)]
     return {"schema": "aetherguard.alert_evidence/1", "years": [int(h.year.min()), int(h.year.max())], "half_window_days": HALF_WINDOW,
-            "track_record": record, "unseen_years": years, "marked_by_year": marked, "checks": checks(record, years, marked),
+            "track_record": record, "by_month": by_month(h), "unseen_years": years, "marked_by_year": marked, "checks": checks(record, years, marked),
             "volume": {r: volume_limits(v, h.calendar) for r, v in zip(oo.REGIONS, h.volume)},
             "volume_columns": [f"{v} {q}" for v in VOLUMES for q in ("median", "limit", "highest")],
-            "districts": {i: {"region": str(h.region[d]), "usual": [h.usual(d, c) for c in HALF_MONTH_CENTRES]}
+            "districts": {i: {"region": str(h.region[d]), "usual": [h.usual(d, c, s) for c, s in zip(HALF_MONTH_CENTRES, season_of)]}
                           for d, i in enumerate(district_ids)},
             "attribution": DC.DI.ATTRIBUTION}
 
@@ -208,18 +222,26 @@ def markdown(r: dict) -> str:
             lines.append(f"| {row['region']}, {row['season']} | {name} | {v['district_days']:,} | {v['landslide_days']} | {rate} |")
     lines += ["", "## Is it the day, or only the place?", "",
               "Landslide days at Warning or above, against the number expected from how often the same districts are at that level at that time of year.", "",
-              "| Region and season | At Warning or above | Expected | Ratio (95% interval) |", "|---|---|---|---|"]
+              "The last column counts only days of the same season, because the district rule changes with the season; "
+              "check A2 was declared on the one before.", "",
+              "| Region and season | At Warning or above | Expected | Ratio (95% interval) | Within the season |", "|---|---|---|---|---|"]
     for row in r["track_record"]:
         if row["enough"]:
-            s = row["same_place"]
-            lines.append(f"| {row['region']}, {row['season']} | {s['hits']} of {s['of']} | {s['expected']:.0f} | {s['ratio']:.2f} ({s['ci'][0]:.2f} to {s['ci'][1]:.2f}) |")
-    lines += ["", "## Years the rates had not seen", "", "| Year | Landslide days expected at Warning or above | Recorded | Days outside the range of the other years |",
+            s, w = row["same_place"], row["same_season"]
+            lines.append(f"| {row['region']}, {row['season']} | {s['hits']} of {s['of']} | {s['expected']:.0f} | {s['ratio']:.2f} ({s['ci'][0]:.2f} to {s['ci'][1]:.2f}) | "
+                         f"{w['ratio']:.2f} ({w['ci'][0]:.2f} to {w['ci'][1]:.2f}) |")
+    lines += ["", "## Month by month", "",
+              "Landslide days of district-days. A season can owe its record to one month, so the daily bulletin prints the month.", "",
+              "| Region | Month | " + " | ".join(BANDS) + " |", "|---|---|---|---|---|"]
+    lines += [f"| {region} | {MONTHS[m]} | " + " | ".join(f"{k} of {n:,}" for n, k in bands) + " |" for region, months in r["by_month"].items()
+              for m, bands in enumerate(months)]
+    lines += ["", "## Years the rates had not seen", "", "| Year | Landslide days expected at Warning or above | Recorded | Days unusually large by the other years |",
               "|---|---|---|---|"]
     lines += [f"| {y['year']} | {y['expected']:.0f} | {y['recorded']}{'' if y['within'] else ' (outside)'} | {m['share']:.1%} |"
               for y, m in zip(r["unseen_years"], r["marked_by_year"])]
     if not all(y["within"] for y in r["unseen_years"]):
-        lines += ["", "The number recorded depends on how many landslides were reported that year, so the rates above are no forecast of how many will be "
-                  "recorded, and the daily bulletin gives the counts instead of a chance."]
+        lines += ["", "The recorded rate is not stable from year to year, so the rates above are no forecast, and the daily bulletin gives counts instead of a "
+                  "chance. More complete reporting in later years would fit the rise; nothing here tests that."]
     return "\n".join([*lines, "", f"District boundaries: {r['attribution']}.", ""])
 
 

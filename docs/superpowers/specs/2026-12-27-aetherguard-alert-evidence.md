@@ -51,10 +51,25 @@ A failed check is printed with the evidence and in the report. No second version
 ## 4. Result, and what it changed (2026-12-27, after the checks ran)
 
 A1 4 of 4, A2 2 of 2 and A4 2.3% passed. **A3 failed: 6 of 11 years.** 2007 had 6 recorded landslide days at Warning or above where the other years'
-rates give 69; 2017 had 99 against 49. Reporting grew over the years, so a rate from them is no chance of a landslide today. Therefore:
+rates give 69; 2017 had 99 against 49. The recorded rate is not stable, so it is no chance of a landslide today (more complete reporting in later years
+would fit; not tested). Therefore:
 
 - The bulletin prints counts, not a chance ("20 of 22,228 district-days at Emergency"), and names the failed check beside them.
 - The place's share is printed with it: June to September 393 of 498 landslide days in the Himalaya fell at Warning or above, and the same districts'
   usual share of such days explains 316 (ratio 1.25). Most of the skill is the place, some of it the day.
 - The people in a cell come from WorldPop 2020 (1 km, UN adjusted, CC BY 4.0), summed per cell and kept in `configs/cell_population.csv`.
 - The CAP drafts of a district get two sentences, on its usual share of days and on residents.
+
+## 5. Changes after an independent review (2026-12-27)
+
+The checks, their definitions and their results are unchanged. What a reader is told was wrong in places:
+
+- **Month, not season.** 20 of the 22 October-December landslide days at Warning or above in the Himalaya fell in October at Emergency, 2 at Warning, and
+  none in November or December. A December warning now stands beside the December counts.
+- **E3 wording.** "Less reliable" had no evidence: on marked days in the Himalaya landslides were recorded at least as often, and 17-19 June 2013 are
+  among them. A day is now called unusually large above the 99th percentile, and untested only above every reference day. Forecast days are judged too.
+- **Season boundary.** The district rule has other shares in each season, so E2 counts only days of the same season. The same-place ratio shown to
+  readers does the same; within the season it is 1.08 (0.86 to 1.26) for October-December and 1.13 (1.00 to 1.20) for January-May. A2 keeps its
+  declared form (June-September: 1.25 and 1.20; within the season 1.26 and 1.19).
+- Residents are rounded to two digits, called residents and not people in danger, credited to WorldPop, and "not known" where a cell has no figure.
+- A failed evidence step removes the file of an earlier run of the day. The failed check A3 is on the dashboard too.
