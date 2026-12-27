@@ -617,3 +617,9 @@ def test_overlapping_windows_at_one_place_merge(tmp_path):
 def test_located_rows_of_one_slide_merge_by_the_existing_rule(tmp_path):
     admitted, report, _ = build_located(tmp_path, located(), located(date="2024-08-02", lat="27.71000", place="W", record="x:2"))
     assert len(admitted) == 1 and admitted["date"].iloc[0] == "2024-08-01"
+
+
+def test_a_corrected_point_does_not_admit_a_slide_that_rain_did_not_trigger(tmp_path):
+    write_corrections(tmp_path, correction(place="Ward 3", state="Nepal", lat="27.7", lon="85.3"))
+    with pytest.raises(ValueError, match="non_rain_trigger"):
+        build_located(tmp_path, located(trigger="earthquake"))

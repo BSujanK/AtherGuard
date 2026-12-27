@@ -14,7 +14,7 @@ Development years 2007-2017, out of fold, every scored cell (`data/processed/ale
 | criterion | observed | limit | result |
 |---|---|---|---|
 | monsoon (Jun-Sep): at most 0 development slide(s) lost at any level and tolerance | 1 | 0 | FAIL |
-| post-monsoon (Oct-Dec): at most 1 development slide(s) lost at any level and tolerance | 0 | 1 | PASS |
+| post-monsoon (Oct-Dec): at most 1 development slide(s) lost at any level and tolerance | 1 | 1 | PASS |
 | rest of year (Jan-May): at most 2 development slide(s) lost at any level and tolerance | 4 | 2 | FAIL |
 | Himalaya: Warning+ published cell-days fall in October-May | -181974 | below 0 | PASS |
 | Western Ghats: Warning+ published cell-days fall in October-May | 2155 | below 0 | FAIL |
@@ -24,7 +24,7 @@ The same criteria with the minimum derived on all eleven years (not the deciding
 | criterion | observed | limit | result |
 |---|---|---|---|
 | monsoon (Jun-Sep): at most 0 development slide(s) lost at any level and tolerance | 1 | 0 | FAIL |
-| post-monsoon (Oct-Dec): at most 1 development slide(s) lost at any level and tolerance | 0 | 1 | PASS |
+| post-monsoon (Oct-Dec): at most 1 development slide(s) lost at any level and tolerance | 1 | 1 | PASS |
 | rest of year (Jan-May): at most 2 development slide(s) lost at any level and tolerance | 3 | 2 | FAIL |
 | Himalaya: Warning+ published cell-days fall in October-May | -177774 | below 0 | PASS |
 | Western Ghats: Warning+ published cell-days fall in October-May | 2234 | below 0 | FAIL |
@@ -53,7 +53,7 @@ The live rule is the 5th percentile of the 7-day rain at the 789 in-domain devel
 
 ## Burden and detection by season (leave one year out)
 
-Published cell-days at the level or above, as a share of scored cell-days; slides are independent slides (records within 10 km and a day merged), detected at the level by the published levels.
+Published cell-days at the level or above, as a share of scored cell-days; slides are independent slides (records within 10 km and a day merged), detected at the level by the published levels. Lost: detected today and not by the treatment, whatever it gains elsewhere.
 
 | season | region | Watch+ today | Watch+ treatment | Warning+ today | Warning+ treatment | Emergency today | Emergency treatment |
 |---|---|---|---|---|---|---|---|
@@ -69,13 +69,13 @@ Published cell-days at the level or above, as a share of scored cell-days; slide
 | monsoon (Jun-Sep) | 585 | Watch+, tolerant | 584 | 583 | 1 |
 | monsoon (Jun-Sep) | 585 | Warning+, tolerant | 566 | 565 | 1 |
 | monsoon (Jun-Sep) | 585 | Emergency, tolerant | 509 | 508 | 1 |
-| monsoon (Jun-Sep) | 585 | Watch+, cell_exact | 568 | 570 | -2 |
-| monsoon (Jun-Sep) | 585 | Warning+, cell_exact | 485 | 486 | -1 |
-| monsoon (Jun-Sep) | 585 | Emergency, cell_exact | 349 | 350 | -1 |
-| post-monsoon (Oct-Dec) | 42 | Watch+, tolerant | 37 | 38 | -1 |
+| monsoon (Jun-Sep) | 585 | Watch+, cell_exact | 568 | 570 | 1 |
+| monsoon (Jun-Sep) | 585 | Warning+, cell_exact | 485 | 486 | 1 |
+| monsoon (Jun-Sep) | 585 | Emergency, cell_exact | 349 | 350 | 0 |
+| post-monsoon (Oct-Dec) | 42 | Watch+, tolerant | 37 | 38 | 1 |
 | post-monsoon (Oct-Dec) | 42 | Warning+, tolerant | 33 | 33 | 0 |
 | post-monsoon (Oct-Dec) | 42 | Emergency, tolerant | 27 | 27 | 0 |
-| post-monsoon (Oct-Dec) | 42 | Watch+, cell_exact | 34 | 35 | -1 |
+| post-monsoon (Oct-Dec) | 42 | Watch+, cell_exact | 34 | 35 | 0 |
 | post-monsoon (Oct-Dec) | 42 | Warning+, cell_exact | 27 | 27 | 0 |
 | post-monsoon (Oct-Dec) | 42 | Emergency, cell_exact | 20 | 20 | 0 |
 | rest of year (Jan-May) | 93 | Watch+, tolerant | 87 | 87 | 0 |

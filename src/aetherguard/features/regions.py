@@ -27,7 +27,6 @@ from ..http import download
 from ..manifest import Manifest
 
 OUT_OF_SCOPE = "out_of_scope"
-CELL_REGION_COLUMNS = ["cell_id", "country_code", "region"]
 CELL_REGIONS_NAME = "cell_regions.parquet"
 CELL_REGIONS_REPORT_NAME = "cell_regions_report.json"
 _NO_CODE = ("", "-99")

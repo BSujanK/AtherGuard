@@ -122,7 +122,7 @@ def build_cell_files(model: CorrectorModel, features_dir, out_dir, model_dir, fo
         table.to_parquet(out_dir / corr_name(name), index=False)
         rows[corr_name(name)] = len(table)
         shares[corr_name(name)] = {c: float(table[c].isna().mean()) for c in CORR_COLUMNS}
-    (out_dir / COLUMNS_NAME).write_text(json.dumps({c: "corr" for c in CORR_COLUMNS}, indent=2) + "\n", encoding="utf-8")
+    (out_dir / COLUMNS_NAME).write_text(json.dumps(dict.fromkeys(CORR_COLUMNS, "corr"), indent=2) + "\n", encoding="utf-8")
     entries = {n: {"sha256": sha256_file(out_dir / n), "size_bytes": (out_dir / n).stat().st_size, "n_rows": rows.get(n)}
                for n in (*rows, COLUMNS_NAME)}
     manifest = {"created_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "frozen": True,

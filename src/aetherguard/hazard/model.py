@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import math
 from pathlib import Path
 
 import lightgbm as lgb
@@ -209,6 +210,11 @@ def ensemble_agreement(point_risk, member_risk, threshold_rows) -> np.ndarray:
     return (member_level >= point_level[:, None]).mean(axis=1)
 
 
+def largest_contributions(contributions: np.ndarray, top: int) -> np.ndarray:
+    """(rows, top) column numbers of the largest |contribution| of every row, largest first, ties in column order."""
+    return np.argsort(-np.abs(contributions), axis=1, kind="stable")[:, :top]
+
+
 # ----------------------------------------------------------------------------------------- model object
 
 class HazardModel:
@@ -314,14 +320,11 @@ class HazardModel:
         value None when the input is missing). Built-in LightGBM SHAP of the point model."""
         matrix = feature_matrix(frame, self.columns)
         contributions = self.booster.predict(matrix, num_iteration=self.best_iteration, pred_contrib=True)[:, :-1]
-        values = matrix.to_numpy()
-        out = []
-        for row in range(len(matrix)):
-            order = np.argsort(-np.abs(contributions[row]), kind="stable")[:top]
-            out.append([{"feature": self.columns[j],
-                         "value": None if np.isnan(values[row, j]) else float(values[row, j]),
-                         "contribution": float(contributions[row, j])} for j in order])
-        return out
+        order = largest_contributions(contributions, top)
+        values = np.take_along_axis(matrix.to_numpy(), order, axis=1).tolist()
+        sizes = np.take_along_axis(contributions, order, axis=1).tolist()
+        return [[{"feature": self.columns[j], "value": None if math.isnan(v) else v, "contribution": c}
+                 for j, v, c in zip(*row)] for row in zip(order.tolist(), values, sizes)]
 
     def save(self, directory: Path) -> None:
         directory = Path(directory)

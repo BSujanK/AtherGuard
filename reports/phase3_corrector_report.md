@@ -83,9 +83,9 @@ On 2024-07-30 the IMD value is 179.2 mm; aligned CHIRPS gives 0.29 of it. The CH
 - pinball alpha 0.9: corrector_with_imd ties (CI of the paired loss difference contains 0) the linear quantile scaling (paired diff -0.592 [-1.31, 0.17])
 - pinball alpha 0.99: corrector beats the linear quantile scaling (paired diff -0.150 [-0.20, -0.05])
 - pinball alpha 0.99: corrector_with_imd ties (CI of the paired loss difference contains 0) the linear quantile scaling (paired diff -0.026 [-0.10, 0.22])
-- exceedance PR-AUC: corrector 0.071 [0.05, 0.25] is not separable from raw CHIRPS 0.047 [0.03, 0.15]
-- exceedance PR-AUC: corrector_with_imd 0.071 [0.06, 0.14] is above raw CHIRPS 0.047 [0.03, 0.15]
-- exceedance PR-AUC: linear_scaling 0.047 [0.03, 0.15] is not separable from raw CHIRPS 0.047 [0.03, 0.15]
+- exceedance PR-AUC: corrector 0.071 [0.05, 0.25] is not separable (the intervals overlap) from raw CHIRPS 0.047 [0.03, 0.15]
+- exceedance PR-AUC: corrector_with_imd 0.071 [0.06, 0.14] is not separable (the intervals overlap) from raw CHIRPS 0.047 [0.03, 0.15]
+- exceedance PR-AUC: linear_scaling 0.047 [0.03, 0.15] is not separable (the intervals overlap) from raw CHIRPS 0.047 [0.03, 0.15]
 
 ## Notes and limits
 

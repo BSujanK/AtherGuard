@@ -5,6 +5,10 @@ import csv
 import struct
 from pathlib import Path
 
+import pandas as pd
+
+from aetherguard.audit.landslides import CatalogFormatError
+
 GLC_COLUMNS = ["event_id", "event_date", "location_accuracy", "landslide_trigger",
                "country_code", "latitude", "longitude"]
 COOLR_EVENTS_COLUMNS = ["event_id", "event_date", "landslide_trigger", "country_code",
@@ -77,3 +81,39 @@ def write_raw_dir(root: Path, glc=(), reports=(), events=(), hma=(), hma_deleted
     write_csv(root / "coolr_events_points.csv", COOLR_EVENTS_COLUMNS, list(events))
     write_dbf(root / "hma" / "HMA_LS_Cat_point_v02.0.dbf", HMA_FIELDS, list(hma), deleted=hma_deleted)
     return root
+
+
+def read_shp_points(shp_path) -> pd.DataFrame:
+    """Coordinates of a point shapefile (type 1, WGS84 lon/lat) indexed by record position.
+
+    Null shapes yield NaN. Anything other than a point layer is refused rather than guessed at.
+    """
+    shp_path = Path(shp_path)
+    data = shp_path.read_bytes()
+    if len(data) < 100 or struct.unpack(">i", data[:4])[0] != 9994:
+        raise CatalogFormatError(f"{shp_path}: not a shapefile")
+    shape_type = struct.unpack("<i", data[32:36])[0]
+    if shape_type != 1:
+        raise CatalogFormatError(
+            f"{shp_path}: only point (type 1) shapefiles are supported, got type {shape_type}")
+    file_len = struct.unpack(">i", data[24:28])[0] * 2
+    if len(data) < file_len:
+        raise CatalogFormatError(f"{shp_path}: truncated ({len(data)} of {file_len} bytes)")
+    lons: list[float] = []
+    lats: list[float] = []
+    pos = 100
+    while pos < file_len:
+        _, words = struct.unpack(">ii", data[pos:pos + 8])
+        content = data[pos + 8:pos + 8 + words * 2]
+        record_type = struct.unpack("<i", content[:4])[0]
+        if record_type == 0:
+            lons.append(float("nan"))
+            lats.append(float("nan"))
+        elif record_type == 1:
+            x, y = struct.unpack("<dd", content[4:20])
+            lons.append(x)
+            lats.append(y)
+        else:
+            raise CatalogFormatError(f"{shp_path}: record {len(lons)} has non-point shape type {record_type}")
+        pos += 8 + words * 2
+    return pd.DataFrame({"longitude": lons, "latitude": lats})

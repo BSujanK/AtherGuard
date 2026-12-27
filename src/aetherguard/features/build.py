@@ -44,7 +44,7 @@ class FeatureInputs:
     power_npz: Path
 
     def checksummed(self) -> dict[str, Path]:
-        """Small or decisive files whose checksum is recorded (the multi-GB rain arrays are covered by their indexes)."""
+        """Small or decisive files whose checksum is recorded (the multi-GB rain arrays are not hashed: their indexes name the days, not the values)."""
         return {"samples_manifest": self.samples_dir / SAMPLES_MANIFEST, "terrain": self.terrain,
                 "imd_index": self.imd_dir / "imd_index.json", "chirps_index": self.chirps_dir / "chirps_index.json",
                 "power": self.power_npz}

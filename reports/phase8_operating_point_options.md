@@ -628,7 +628,7 @@ Ground truth after 2018 is very incomplete and records slides where people and r
 
 ## Caveats
 
-- Development data only (2007-2017, out of fold, every scored cell). No held-out number is in this report; each option's realised detection and burden on 2018-2025 is confirmed by one look, after the choice.
+- Development data only (2007-2017, out of fold, every scored cell). An option's realised detection and burden on 2018-2025 is in the section of the one look.
 - The catalogues miss most landslides and record them where people and roads are, so an alert far from a recorded event is not necessarily a false alarm, and detection counts what was recorded.
 - Tolerant matching (10 km, 1 day) has a high chance floor at high burden: the floor column is the detection an event placed at random would get. Read tolerant detection against it; the cell-exact rows do not reward scattered alerts.
 - The calibrated risk takes few distinct values in its upper tail (the monotone calibrator is a step function), so a threshold can only sit between two steps; a cap is met as 'at most', and the realised share is often well below it.

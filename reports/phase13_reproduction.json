@@ -1,0 +1,81 @@
+{
+  "environment": {
+    "python": "3.13.5",
+    "system": "Windows AMD64",
+    "numpy": "2.5.3",
+    "pandas": "3.0.6",
+    "lightgbm": "4.7.0",
+    "scikit-learn": "1.9.1"
+  },
+  "reports": [
+    {
+      "study": "right day",
+      "file": "reports/phase11_right_day.json",
+      "numbers": 892,
+      "largest_difference": 0.0,
+      "differ": []
+    },
+    {
+      "study": "alerts and running score",
+      "file": "configs/storm_calendar.json",
+      "numbers": 865,
+      "largest_difference": 0.0,
+      "differ": []
+    },
+    {
+      "study": "alerts and running score",
+      "file": "reports/phase11_right_day_alerts.json",
+      "numbers": 3425,
+      "largest_difference": 0.0,
+      "differ": []
+    },
+    {
+      "study": "what limits the day",
+      "file": "reports/phase11_right_day_limits.json",
+      "numbers": 23,
+      "largest_difference": 0.0,
+      "differ": []
+    },
+    {
+      "study": "NASA LHASA",
+      "file": "reports/phase11_right_day_lhasa.json",
+      "numbers": 58,
+      "largest_difference": 0.0,
+      "differ": []
+    },
+    {
+      "study": "alert evidence",
+      "file": "reports/phase12_alert_evidence.json",
+      "numbers": 31348,
+      "largest_difference": 0.0,
+      "differ": []
+    }
+  ],
+  "refits": [
+    {
+      "seed": 0,
+      "scores": 3324820,
+      "largest_difference": 0.0
+    },
+    {
+      "seed": 1,
+      "scores": 3324820,
+      "largest_difference": 0.0
+    },
+    {
+      "seed": 2,
+      "scores": 3324820,
+      "largest_difference": 0.0
+    },
+    {
+      "seed": 3,
+      "scores": 3324820,
+      "largest_difference": 0.0
+    },
+    {
+      "seed": 4,
+      "scores": 3324820,
+      "largest_difference": 0.0
+    }
+  ]
+}

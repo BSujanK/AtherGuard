@@ -24,6 +24,7 @@ import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -227,6 +228,37 @@ class _Sessions:
             session.close()
 
 
+def fetch_granules(granules: list[Granule], fetch, workers: int, abort_after: int):
+    """Run `fetch(granule)` on `workers` threads and yield (granule, result, None) or (granule, None, reason) as each one
+    finishes. After `abort_after` consecutive failures the queued granules are not attempted, nor are they once the caller
+    closes the generator (use `contextlib.closing`, so an error while storing a result stops the downloads)."""
+    lock, abort = threading.Lock(), threading.Event()
+    consecutive = 0
+
+    def task(granule: Granule):
+        nonlocal consecutive
+        if abort.is_set():
+            return granule, None, NOT_ATTEMPTED
+        try:
+            result = fetch(granule)
+        except _FETCH_ERRORS as exc:
+            with lock:
+                consecutive += 1
+                if consecutive >= abort_after:
+                    abort.set()
+            return granule, None, type(exc).__name__
+        with lock:
+            consecutive = 0
+        return granule, result, None
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        try:
+            for future in as_completed([pool.submit(task, granule) for granule in granules]):
+                yield future.result()
+        finally:
+            abort.set()
+
+
 def _write_atomic(path: Path, text: str) -> None:
     part = path.with_name(path.name + ".part")
     part.write_text(text, encoding="utf-8")
@@ -417,25 +449,6 @@ class ImergStore:
             summary["missing"].append(day.isoformat())
 
         sessions = _Sessions()
-        lock = threading.Lock()
-        abort = threading.Event()
-        consecutive = [0]
-
-        def task(granule: Granule):
-            if abort.is_set():
-                return granule, None, 0, NOT_ATTEMPTED
-            try:
-                field, fetched = self._fetch(granule, sessions)
-            except _FETCH_ERRORS as exc:
-                with lock:
-                    consecutive[0] += 1
-                    if consecutive[0] >= ABORT_AFTER:
-                        abort.set()
-                return granule, None, 0, type(exc).__name__
-            with lock:
-                consecutive[0] = 0
-            return granule, field, fetched, None
-
         writers: dict[int, np.ndarray] = {}
         log_path = self.raw_dir / self.run / "progress.log"
         log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -452,18 +465,18 @@ class ImergStore:
                              f"{time.monotonic() - started:.0f} s\n")
 
         try:
-            with ThreadPoolExecutor(max_workers=workers) as pool:
-                futures = [pool.submit(task, found[d]) for d in todo if d in found]
-                for future in as_completed(futures):
-                    granule, field, fetched, reason = future.result()
+            with closing(fetch_granules([found[d] for d in todo if d in found], lambda g: self._fetch(g, sessions), workers,
+                                        ABORT_AFTER)) as results:
+                for granule, result, reason in results:
                     day = granule.day
-                    if field is None:
+                    if result is None:
                         self._failed.add(day)
                         self._missing.discard(day)
                         summary["failed"].append(day.isoformat())
                         reasons = summary["failure_reasons"]
                         reasons[reason] = reasons.get(reason, 0) + 1
                     else:
+                        field, fetched = result
                         if day.year not in writers:
                             writers[day.year] = self._open_year_for_write(day.year)
                         writers[day.year][day.timetuple().tm_yday - 1] = field
@@ -475,9 +488,6 @@ class ImergStore:
                     done += 1
                     if done % CHECKPOINT_EVERY == 0:
                         checkpoint()
-        except BaseException:
-            abort.set()  # queued days return at once instead of being downloaded while the error propagates
-            raise
         finally:
             checkpoint()
             for year in writers:

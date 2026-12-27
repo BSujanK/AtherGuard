@@ -13,7 +13,8 @@ cap on district-days: one share per region, season and level (family F1), or one
 Protocol (spec sections 2-5). Development only (2007-2017 out-of-fold panels on every scored cell). The shares of the curve
 are fitted leave-one-year-out, so every year is scored with shares that never saw it. The choice rule, the cost ratios,
 the chance floor and the held-out criterion are those declared in the spec before this module first ran. `heldout` is the
-one confirming look, which refuses to run twice. The rule is not wired anywhere.
+one confirming look, which refuses to run twice. This module wires nothing; the live run reads
+`rule_alternative.json` for its district warnings (`configs/live_run.yaml`, `live/district_warnings.py`).
 """
 from __future__ import annotations
 
@@ -39,6 +40,7 @@ from ..live import postrules as pr
 from ..live import run as live_run
 from ..serve import districts as DI
 from . import operating_options as oo
+from .operating_point import refuse_second_look
 
 LEVELS = (1, 2, 3)
 LEVEL_NAMES = oo.LEVEL_NAMES
@@ -91,15 +93,6 @@ def shares(count: np.ndarray, n: np.ndarray) -> np.ndarray:
 def share_threshold(values: np.ndarray, cap: float) -> float:
     """The lowest share at which at most `cap` of the (finite) district-days reach it, never below MIN_SHARE."""
     return max(FL.cap_threshold(values, cap), MIN_SHARE)
-
-
-def loyo_thresholds(by_year: dict[int, np.ndarray], cap: float) -> dict[int, float]:
-    """Per year the `share_threshold` of the values of every OTHER year."""
-    out = {}
-    for year in by_year:
-        others = [v.ravel() for y, v in by_year.items() if y != year]
-        out[year] = share_threshold(np.concatenate(others) if others else np.zeros(0), cap)
-    return out
 
 
 def district_level(f: np.ndarray, s: np.ndarray) -> np.ndarray:
@@ -402,7 +395,7 @@ def rule_file(which: str) -> str:
 
 
 def write_rule(data: Data, family: str, caps: dict, which: str) -> None:
-    """The rule's shares fitted on every development year, written to its own file (never read by the live run)."""
+    """The rule's shares fitted on every development year, written to its own file."""
     final = np.full((data.n_districts, len(FL.SEASON_NAMES), len(LEVELS)), MIN_SHARE)
     for L, cap in caps.items():
         if cap is not None:
@@ -473,7 +466,7 @@ def heldout_look(which: str, say=print) -> dict:
     the W1 events, decided by the criterion of the committed report. Refuses when its result exists."""
     from . import heldout
     path = results_dir() / HELDOUT_FILE
-    oo.refuse_second_look(path)
+    refuse_second_look(path)
     declared = json.loads((PROJECT_ROOT / "reports" / f"{REPORT_STEM}.json").read_text(encoding="utf-8"))
     declared = declared["heldout_criteria"][which]
     rule = json.loads((results_dir() / f"rule_{which}.json").read_text(encoding="utf-8"))
@@ -507,7 +500,7 @@ def heldout_look(which: str, say=print) -> dict:
                 a = burden_acc.setdefault(f"{r}|{sname}|{L}", [0, 0])
                 a[0] += int(((arms["rule"][block] >= L) & valid[block]).sum())
                 a[1] += int(valid[block].sum())
-        per_year.append((y.days, y.cell_ids, {k: v for k, v in arms.items()}, valid))
+        per_year.append((y.days, y.cell_ids, dict(arms.items()), valid))
         all_days += y.days
         del panel, y, published
     kept, outside = heldout.events_on_days(events, all_days)
@@ -559,9 +552,6 @@ CAVEATS = [
     "January-May has no held-out panels, so its rows can only ever be development numbers.",
     f"District boundaries: {DI.ATTRIBUTION}. Nepal uses the 75 districts of 2006, Bhutan its 20 dzongkhags.",
 ]
-FAMILY_TEXT = {"R0": "any cell (today's natural rule)",
-               "F1_stratum": "share of cells, one share per region, season and level",
-               "F2_district": "share of cells, one share per district, season and level"}
 
 
 def _p(x, d: int = 1) -> str:
@@ -591,7 +581,7 @@ def _cap(x) -> str:
 def _rules(result: dict) -> list[tuple[str, dict, dict]]:
     """(label, caps, combined numbers) of R0, the declared rule and the alternative."""
     chosen = result["chosen"]
-    return [("R0 any cell", {n: None for n in ("Watch+", "Warning+", "Emergency")}, result["r0"]),
+    return [("R0 any cell", dict.fromkeys(("Watch+", "Warning+", "Emergency")), result["r0"]),
             (f"declared ({chosen})", result["choice"][chosen]["caps"], result["choice"][chosen]["combined"]),
             (f"alternative ({result['alternative']['family']})", result["alternative"]["caps"],
              result["alternative"]["combined"])]
@@ -641,16 +631,9 @@ def recommendation(result: dict) -> list[str]:
     ]
 
 
-def markdown(result: dict) -> str:
+def _rules_section(result: dict) -> list[str]:
+    out = []
     rules = _rules(result)
-    out = ["# A district level an officer can act on: frequency-capped district rule (phase 8, development only)", "",
-           "Today a district would take the highest level of any of its cells (R0). A district holds a median of 49 "
-           "scored cells, so that puts districts on alert most days. This report caps how often a district may be at "
-           "each level and shows what the cap costs in covered slides. Every number comes from "
-           f"`data/processed/alerts/{RESULTS}/fit.json`: development years 2007-2017, out of fold, today's published cell "
-           "levels (option A), district shares fitted leave-one-year-out. Nothing is wired.", ""]
-    if result.get("heldout_look") is None:
-        out += ["No held-out number is in this report.", ""]
     out += ["## The rules side by side", "",
             "| rule | Watch+ cap | Warning+ cap | Emergency cap |", "|---|---|---|---|"]
     for label, caps, _ in rules:
@@ -667,7 +650,11 @@ def markdown(result: dict) -> str:
                            f"{e['days_per_week']['median']:.2f} | {e['days_per_week']['p90']:.2f} | "
                            f"{_cov(e['within_1_day'])} | {_cov(e['same_day'])} | {_p(e['chance_floor_within_1_day'])} |")
     out.append("")
-    out += recommendation(result)
+    return out
+
+
+def _choice_section(result: dict) -> list[str]:
+    out = []
     out += ["## The choice of each family (spec section 4)", "",
             "| family | Watch+ cap | Warning+ cap | Emergency cap | Himalaya monsoon Emergency p90 days/week |",
             "|---|---|---|---|---|"]
@@ -675,11 +662,15 @@ def markdown(result: dict) -> str:
         cs = c["caps"]
         out.append(f"| {family} | {_cap(cs['Watch+'])} | {_cap(cs['Warning+'])} | {_cap(cs['Emergency'])} | "
                    f"{c['himalaya_monsoon_emergency_p90_days_per_week']:.2f} |")
-    out += [f"", f"Chosen: **{result['chosen']}**.", "",
-            "## The trade-off curve (each level alone, leave-one-year-out)", "",
-            "Cost ratio: district-days saved per covered event lost against the row above (the first cap against R0); "
-            "the step is worth taking when one uncovered recorded landslide is worth FEWER false-alarm district-days "
-            "than that ('any': none lost). Chance floor: the share of district-days at the level within one day."]
+    out += ["", f"Chosen: **{result['chosen']}**.", ""]
+    return out
+
+
+def _curve_section(result: dict) -> list[str]:
+    out = ["## The trade-off curve (each level alone, leave-one-year-out)", "",
+           "Cost ratio: district-days saved per covered event lost against the row above (the first cap against R0); "
+           "the step is worth taking when one uncovered recorded landslide is worth FEWER false-alarm district-days "
+           "than that ('any': none lost). Chance floor: the share of district-days at the level within one day."]
     r0 = result["r0"]
     for family, levels in result["curve"].items():
         for name, steps in levels.items():
@@ -700,6 +691,11 @@ def markdown(result: dict) -> str:
                                f"{e['days_per_week']['p90']:.2f} | {_p(e['chance_floor_within_1_day'])} | "
                                f"{_cov(e['within_1_day'])} | {_cov(e['same_day'])} | "
                                f"{(e['within_1_day']['district_days_per_event'] or 0):,.0f} | {cr[1]} / {cr[0]} |")
+    return out
+
+
+def _criteria_section(result: dict) -> list[str]:
+    out = []
     out += ["", "## The one held-out look (pre-declared, one look for this study; the lead's)", ""]
     for which, c in result["heldout_criteria"].items():
         out += [f"### {which}", "",
@@ -711,6 +707,11 @@ def markdown(result: dict) -> str:
             out.append(f"| coverage lost against R0 {key.replace('|', ' / ')} | {_p(v['share'], 1)} of events | "
                        f"{v['share'] * c['slides']:.1f} + {v['margin_slides']:.1f} slides |")
         out.append("")
+    return out
+
+
+def _look_section(result: dict) -> list[str]:
+    out = []
     if result.get("heldout_look"):
         d = result["heldout_look"]["decision"]
         out += [f"## The held-out look ({result['heldout_look']['declared']['which']}): "
@@ -721,6 +722,25 @@ def markdown(result: dict) -> str:
             lim = _p(cond["limit"], 2) if "limit" in cond else f"{cond['allowed']:.1f}"
             out.append(f"| {cond['condition'].replace('|', ' / ')} | {got} | {lim} | {'pass' if cond['passed'] else 'FAIL'} |")
         out.append("")
+    return out
+
+
+def markdown(result: dict) -> str:
+    out = ["# A district level an officer can act on: frequency-capped district rule (phase 8, development only)", "",
+           "Today a district would take the highest level of any of its cells (R0). A district holds a median of 49 "
+           "scored cells, so that puts districts on alert most days. This report caps how often a district may be at "
+           "each level and shows what the cap costs in covered slides. Every number comes from "
+           f"`data/processed/alerts/{RESULTS}/fit.json`: development years 2007-2017, out of fold, today's published cell "
+           "levels (option A), district shares fitted leave-one-year-out. This module changes nothing in the live run, which later "
+           "adopted the alternative rule for its district warnings (`configs/live_run.yaml`).", ""]
+    if result.get("heldout_look") is None:
+        out += ["No held-out number is in this report.", ""]
+    out += _rules_section(result)
+    out += recommendation(result)
+    out += _choice_section(result)
+    out += _curve_section(result)
+    out += _criteria_section(result)
+    out += _look_section(result)
     out += ["## Caveats", ""] + [f"- {x}" for x in result["caveats"]] + [""]
     return "\n".join(out)
 

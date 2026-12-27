@@ -123,10 +123,9 @@ def test_matched_burden_ranks_by_risk_then_raw_and_cuts_at_the_weighted_universe
 
 
 def test_natural_alert_statistics_count_hits_burden_and_expected_over_observed():
-    pos = rows([0.9, 0.2], ["r", "r"], [0, 0], [2010, 2010])
     neg = rows([0.8, 0.7, 0.1], ["r"] * 3, [0] * 3, [2010] * 3, [10.0, 10.0, 80.0])
     t = treatment([0.5, 0.01], [0.4, 0.3, 0.01], [True, False], [True, True, False])
-    stats = V.stratum_stats(pos, neg, np.ones(2, dtype=bool), np.ones(3, dtype=bool), t, "watch")
+    stats = V.stratum_stats(neg, np.ones(2, dtype=bool), np.ones(3, dtype=bool), t, "watch")
     assert stats["hits"] == 1 and stats["positives"] == 2 and stats["burden"] == pytest.approx(0.2)
     assert stats["expected"] == pytest.approx(0.5 + 4.0 + 3.0) and stats["expected_over_observed"] == pytest.approx(7.5)
 

@@ -26,7 +26,6 @@ unassigned slide). The gate is read on the storm clusters of the day-precise hel
 from __future__ import annotations
 
 import csv
-import hashlib
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -37,8 +36,8 @@ import pandas as pd
 from .. import grid
 from ..config import data_root
 from ..hazard.jsonio import dump_json
+from ..manifest import sha256_file
 from . import inventory as inv
-from .geocode import _haversine_km
 
 VERSION = 2
 HELDOUT_DIR = "heldout_v2"
@@ -173,7 +172,7 @@ def dedupe(records: pd.DataFrame, priority=PRIORITY) -> tuple[pd.DataFrame, list
                 other = rows[k]
                 if other["stratum"] != row["stratum"]:
                     continue
-                if other["cell_id"] == row["cell_id"] or float(_haversine_km(
+                if other["cell_id"] == row["cell_id"] or float(grid.haversine_km(
                         row["latitude"], row["longitude"], other["latitude"], other["longitude"])) <= inv.SAME_PLACE_KM:
                     match = k
                     break
@@ -266,10 +265,6 @@ def with_clusters(events: pd.DataFrame) -> pd.DataFrame:
 
 # ------------------------------------------------------------------------------------------------------- freezing
 
-def _sha256(path: Path) -> str:
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
-
-
 def _rel(path: Path) -> str:
     try:
         return Path(path).resolve().relative_to(data_root().resolve()).as_posix()
@@ -323,11 +318,11 @@ def _write_frozen(directory: Path, frames: dict[str, pd.DataFrame], manifest: di
     for name, frame in frames.items():
         path = directory / f"{name}.parquet"
         frame.to_parquet(path, index=False)
-        files[path.name] = {"sha256": _sha256(path), "rows": int(len(frame))}
+        files[path.name] = {"sha256": sha256_file(path), "rows": int(len(frame))}
     dump_json(directory / "MANIFEST.json", {**manifest, "files": files})
     dump_json(directory / "FROZEN.json", {"frozen": True, "version": VERSION,
                                           "created_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                                          "manifest_sha256": _sha256(directory / "MANIFEST.json"),
+                                          "manifest_sha256": sha256_file(directory / "MANIFEST.json"),
                                           "files": {k: v["sha256"] for k, v in files.items()}})
 
 
@@ -343,7 +338,7 @@ def freeze(say=print) -> dict:
         path = data_root() / "raw" / "manual" / name / inv.QA_DIR / inv.COMBINED_NAME
         sources[name] = pd.read_csv(path, dtype={"record_id": str, "window_end": str, "date_basis": str, "how_found": str},
                                     keep_default_na=False, na_values={"latitude": [""], "longitude": [""]})
-        inputs[name] = {"path": _rel(path), "sha256": _sha256(path), "rows": int(len(sources[name]))}
+        inputs[name] = {"path": _rel(path), "sha256": sha256_file(path), "rows": int(len(sources[name]))}
     regions = pd.read_parquet(bt.features_dir() / "cell_regions.parquet")
     built = assemble(v1, sources, bt.universe_cell_ids(), regions)
     positives_path = data_root() / "processed" / "splits" / "positive_cell_days.parquet"
@@ -356,7 +351,7 @@ def freeze(say=print) -> dict:
              "gate": GATE, "gate_basis": "storm clusters of the day-precise held-out records on panel days, all sources"}
     common = {"version": VERSION, "rules": rules,
               "inputs": {**inputs, "v1": "heldout.load_event_table (test_2018 positives, reported_events, test_sparse)",
-                         "positive_cell_days": {"path": _rel(positives_path), "sha256": _sha256(positives_path)}}}
+                         "positive_cell_days": {"path": _rel(positives_path), "sha256": sha256_file(positives_path)}}}
     held_dir, dev_dir = data_root() / "processed" / HELDOUT_DIR, data_root() / "processed" / DEV_DIR
     _write_frozen(held_dir, {"events": built["heldout_day"], "window_events": built["heldout_window"]},
                   {**common, "dropped_duplicates": built["dropped"], "rejected": built["rejected"]})
@@ -371,7 +366,7 @@ def freeze(say=print) -> dict:
 def _check_frozen(directory: Path) -> dict:
     frozen = json.loads((Path(directory) / "FROZEN.json").read_text(encoding="utf-8"))
     for name, digest in frozen["files"].items():
-        if _sha256(Path(directory) / name) != digest:
+        if sha256_file(Path(directory) / name) != digest:
             raise ValueError(f"{directory / name} does not match its FROZEN.json hash")
     return frozen
 
@@ -433,16 +428,11 @@ def heldout_command() -> str:
     return (f"python -m aetherguard.verify heldout --assembly data/processed/{HELDOUT_DIR} --stem phase8_heldout_v2")
 
 
-def markdown(result: dict) -> str:
-    h, gate = result["heldout"], result["gate"]
+def _gate_section(gate: dict) -> list[str]:
     deciding = gate["all_sources"]
-    row = lambda e, key: f"| {e[key]} | {e['records']:,} | {e['slides']:,} | {e['storm_clusters']:,} |"
-    table = lambda entries, key, title: [f"| {title} | records | slides | storm clusters |", "|---|---|---|---|",
-                                         *[row(e, key) for e in entries], ""]
     gate_rows = [f"| {name} | {v['note']} | {v['records']:,} | {v['slides']:,} | {v['storm_clusters']:,} | "
                  f"{v['storm_clusters_2deg']:,} | {v['verdict']} |" for name, v in gate.items()]
-    acc = h["accuracy_km_new_sources"]
-    lines = [
+    return [
         "# Ground-truth expansion W1b: held-out assembly v2 (phase 8)",
         "",
         f"**Gate (storm clusters, all sources, deciding): {deciding['storm_clusters']:,} storm clusters of "
@@ -477,6 +467,15 @@ def markdown(result: dict) -> str:
         "|---|---|---|---|---|---|---|",
         *gate_rows,
         "",
+    ]
+
+
+def _heldout_records_section(h: dict) -> list[str]:
+    row = lambda e, key: f"| {e[key]} | {e['records']:,} | {e['slides']:,} | {e['storm_clusters']:,} |"
+    table = lambda entries, key, title: [f"| {title} | records | slides | storm clusters |", "|---|---|---|---|",
+                                         *[row(e, key) for e in entries], ""]
+    acc = h["accuracy_km_new_sources"]
+    return [
         f"The W1 part alone (2018 catalog, W1 reported, test_sparse) on panel days: {h['v1_part_on_panel_days']['records']} "
         f"records, {h['v1_part_on_panel_days']['slides']} slides, {h['v1_part_on_panel_days']['storm_clusters']} storm clusters. "
         f"{h['outside_panel_days']} held-out records fall outside the panel days (January-May) and are counted, not scored.",
@@ -498,6 +497,13 @@ def markdown(result: dict) -> str:
         + (", ".join(f"{k} {v}" for k, v in h["dropped_by_pair"].items()) or "none") + "). "
         f"New records outside the scored cells: {h['rejected_outside_scored_cells']}.",
         "",
+    ]
+
+
+def _closing_section(result: dict) -> list[str]:
+    gate = result["gate"]
+    deciding = gate["all_sources"]
+    return [
         "## Development labels added (2007-2017)",
         "",
         f"{result['dev_added']['records']:,} records not repeating an existing development positive "
@@ -522,6 +528,10 @@ def markdown(result: dict) -> str:
         f"report): `{heldout_command()}`. It is a held-out look and follows the one-look-per-adopted-change rule.",
         "",
     ]
+
+
+def markdown(result: dict) -> str:
+    lines = _gate_section(result["gate"]) + _heldout_records_section(result["heldout"]) + _closing_section(result)
     return "\n".join(lines)
 
 

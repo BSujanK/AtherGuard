@@ -1,6 +1,5 @@
 """The second-opinion rain check of the live run uses the newest IMD real-time day due by the run time (spec 2026-10-14
 section 5, IMD latency about a day): a day still inside its declared latency is not a degradation, a later one is."""
-import json
 from datetime import timedelta
 
 import numpy as np

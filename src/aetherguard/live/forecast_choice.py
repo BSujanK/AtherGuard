@@ -33,7 +33,6 @@ FALLBACK_LABEL = "GFS fallback"
 ECMWF_PREFIX = "ecmwf"
 VERSION = 1
 LEADS = (1, 2, 3)
-SCENARIOS = ("dry", "forecast", "wet")
 
 
 def is_ecmwf(source: str) -> bool:
@@ -79,10 +78,6 @@ class ForecastChoice:
         if any(c.mapped for c in (*self.leads.values(), self.fallback)) and not self.maps_file:
             raise ValueError("a bias-corrected configuration needs the mapping file (maps_file)")
 
-    @property
-    def needs_ecmwf(self) -> bool:
-        return any(is_ecmwf(c.source) for c in self.leads.values())
-
     def to_dict(self) -> dict:
         return {"version": VERSION, "leads": {str(k): c.to_dict() for k, c in sorted(self.leads.items())},
                 "fallback": self.fallback.to_dict(), "maps_file": self.maps_file, "report": self.report}
@@ -96,7 +91,7 @@ class ForecastChoice:
                    maps_file=payload.get("maps_file"), report=payload.get("report"))
 
 
-GFS_EVERYWHERE = ForecastChoice(leads={k: GFS_RAW for k in LEADS})
+GFS_EVERYWHERE = ForecastChoice(leads=dict.fromkeys(LEADS, GFS_RAW))
 
 
 def save_choice(path: Path, choice: ForecastChoice, derivation: dict | None = None) -> None:

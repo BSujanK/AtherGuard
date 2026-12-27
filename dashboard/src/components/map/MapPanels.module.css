@@ -157,7 +157,7 @@
 }
 
 /* Place names and the distance line are prose: only the figures stay mono. */
-.alertMain .num {
+.alertMain :global(.num) {
   font-family: var(--font-ui);
   font-size: inherit;
   letter-spacing: normal;

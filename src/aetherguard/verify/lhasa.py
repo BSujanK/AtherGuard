@@ -224,6 +224,63 @@ def _write_npz(path: Path, **arrays) -> None:
     os.replace(part, path)
 
 
+def _fetch_column(fetch, day: date, year_cache: Path, ids: np.ndarray) -> np.ndarray:
+    """The cell maxima of `day`; a file that does not decode is removed and fetched again."""
+    for attempt in range(FORMAT_ATTEMPTS):
+        path = fetch(day, year_cache)
+        try:
+            return cell_max(path, ids, day)
+        except LhasaFormatError:
+            Path(path).unlink(missing_ok=True)      # never keep a file that does not decode
+            if attempt == FORMAT_ATTEMPTS - 1:
+                raise
+
+
+def _fetch_days(year: int, days: list, available: set[date], fetch, year_cache: Path, ids: np.ndarray, workers: int,
+                say) -> tuple[np.ndarray, np.ndarray, dict[str, str]]:
+    """(prob, fetched, {day: reason} of the failures) of the available days, `workers` at a time; raises after
+    ABORT_AFTER consecutive failures."""
+    todo = [k for k, day in enumerate(days) if day in available]
+    prob = np.full((ids.size, len(days)), np.nan, dtype=np.float32)
+    fetched = np.zeros(len(days), dtype=bool)
+    failed: dict[str, str] = {}
+    lock = threading.Lock()
+    abort = threading.Event()
+    consecutive = [0]
+
+    def task(k: int):
+        if abort.is_set():
+            return k, None, "not attempted: stopped after repeated failures"
+        try:
+            column = _fetch_column(fetch, days[k], year_cache, ids)
+        except (DownloadError, LhasaFormatError, OSError) as exc:
+            reason = redact_text(f"{type(exc).__name__}: {exc}")
+            with lock:
+                consecutive[0] += 1
+                if consecutive[0] >= ABORT_AFTER:
+                    abort.set()
+            return k, None, reason
+        with lock:
+            consecutive[0] = 0
+        return k, column, ""
+
+    done = 0
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for future in as_completed([pool.submit(task, k) for k in todo]):
+            k, column, reason = future.result()
+            if column is None:
+                failed[days[k].isoformat()] = reason
+            else:
+                prob[:, k] = column
+                fetched[k] = True
+            done += 1
+            if done % 20 == 0 or done == len(todo):
+                say(f"  {year}: {done}/{len(todo)} days, {len(failed)} failed")
+    if abort.is_set():
+        raise DownloadError(f"{ABORT_AFTER} consecutive days failed for {year}; last reason: {_last_reason(failed)}")
+    return prob, fetched, failed
+
+
 def build_year(year: int, cell_ids: np.ndarray, out_dir: Path, cache: Path, say=print, *,
                workers: int = WORKERS, available: set[date] | None = None, fetch=None) -> Path:
     """`lhasa_<year>.npz` for 1 June - 31 December `year`: `cell_id` (as given), `days` (ISO text, every day of the window),
@@ -239,56 +296,10 @@ def build_year(year: int, cell_ids: np.ndarray, out_dir: Path, cache: Path, say=
     if fetch is None:
         manifest = Manifest(MANIFEST_PATH, data_root())
         fetch = lambda day, directory: fetch_lhasa(day, directory, manifest=manifest, session=sessions.get())
-    year_cache = Path(cache) / str(year)
-    todo = [k for k, day in enumerate(days) if day in available]
-    prob = np.full((ids.size, len(days)), np.nan, dtype=np.float32)
-    fetched = np.zeros(len(days), dtype=bool)
-    failed: dict[str, str] = {}
-    lock = threading.Lock()
-    abort = threading.Event()
-    consecutive = [0]
-
-    def task(k: int):
-        if abort.is_set():
-            return k, None, "not attempted: stopped after repeated failures"
-        try:
-            for attempt in range(FORMAT_ATTEMPTS):
-                path = fetch(days[k], year_cache)
-                try:
-                    column = cell_max(path, ids, days[k])
-                    break
-                except LhasaFormatError:
-                    Path(path).unlink(missing_ok=True)      # never keep a file that does not decode
-                    if attempt == FORMAT_ATTEMPTS - 1:
-                        raise
-        except (DownloadError, LhasaFormatError, OSError) as exc:
-            reason = redact_text(f"{type(exc).__name__}: {exc}")
-            with lock:
-                consecutive[0] += 1
-                if consecutive[0] >= ABORT_AFTER:
-                    abort.set()
-            return k, None, reason
-        with lock:
-            consecutive[0] = 0
-        return k, column, ""
-
-    done = 0
     try:
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            for future in as_completed([pool.submit(task, k) for k in todo]):
-                k, column, reason = future.result()
-                if column is None:
-                    failed[days[k].isoformat()] = reason
-                else:
-                    prob[:, k] = column
-                    fetched[k] = True
-                done += 1
-                if done % 20 == 0 or done == len(todo):
-                    say(f"  {year}: {done}/{len(todo)} days, {len(failed)} failed")
+        prob, fetched, failed = _fetch_days(year, days, available, fetch, Path(cache) / str(year), ids, workers, say)
     finally:
         sessions.close()
-    if abort.is_set():
-        raise DownloadError(f"{ABORT_AFTER} consecutive days failed for {year}; last reason: {_last_reason(failed)}")
     missing = [day.isoformat() for k, day in enumerate(days) if day not in available]
     shown = prob[:, fetched]
     out_dir = Path(out_dir)

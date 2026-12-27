@@ -1,6 +1,6 @@
 """The live IMD sampling can read the real-time grid a number of columns east or west of the nearest point
 (`imd_lon_offset_columns`, reports/live/audit/rain_registration_study.json); the frozen store lookup is unchanged."""
-from datetime import date, timedelta
+from datetime import date
 
 import numpy as np
 import pytest

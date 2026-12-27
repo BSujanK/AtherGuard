@@ -52,11 +52,6 @@ def label(frame, lat_lon=CELL, mask=None, grid=TINY):
 
 # --- the label rule -----------------------------------------------------------------------------
 
-def test_the_score_is_log_population_minus_distance_over_15():
-    assert pl.place_score(990, 15.0) == pytest.approx(3.0 - 1.0)
-    assert pl.place_score(0, 0.0) == pytest.approx(1.0)
-
-
 def test_a_town_a_few_km_away_beats_a_hamlet_next_door():
     near = gazetteer(("Hamlet", CELL[0] + 0.009, CELL[1], 300), ("Town", CELL[0] - 0.054, CELL[1], 50_000))
     row = label(near)
@@ -76,6 +71,12 @@ def test_the_distance_is_great_circle_km_from_the_cell_centre_rounded():
     assert row["place_lat"] == CELL[0] and row["place_lon"] == pytest.approx(CELL[1] + 0.1)
 
 
+def place_score(population, distance_km):
+    """The quantity the label maximises: log10(population + 10) - distance_km / 15."""
+    offset, scale = pl.POPULATION_OFFSET, pl.DISTANCE_SCALE_KM
+    return np.log10(np.asarray(population, dtype=np.float64) + offset) - np.asarray(distance_km) / scale
+
+
 def test_the_search_is_exact_against_brute_force():
     rng = np.random.default_rng(3)
     frame = gazetteer(*[(f"P{i}", 27.0 + rng.random(), 84.0 + 0.9 * rng.random(), int(10 ** rng.uniform(2.7, 6.5)))
@@ -87,7 +88,7 @@ def test_the_search_is_exact_against_brute_force():
         dlat, dlon = np.radians(frame["lat"] - la), np.radians(frame["lon"] - lo)
         a = np.sin(dlat / 2) ** 2 + np.cos(np.radians(la)) * np.cos(np.radians(frame["lat"])) * np.sin(dlon / 2) ** 2
         km = 2 * 6371.0088 * np.arcsin(np.sqrt(a))
-        best = frame.iloc[int(np.argmax(pl.place_score(frame["population"], km)))]
+        best = frame.iloc[int(np.argmax(place_score(frame["population"], km)))]
         assert got.loc[cell, "place"] == best["place"]
 
 

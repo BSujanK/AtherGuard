@@ -88,6 +88,51 @@ def _reuse_decision(stage: Stage, paths: Paths, cfg: dict, python: str, log, dry
     return reusable, why
 
 
+def _planned(stage: Stage, paths: Paths, cfg: dict, python: str, commands: list[str], *, offline: bool,
+             force: bool) -> tuple[str, str]:
+    """(status, detail) a dry run reports for the stage."""
+    reusable, why = (False, "forced") if force else _reuse_decision(stage, paths, cfg, python, None, True)
+    if stage.optional and not module_exists(stage.module, extra_paths(cfg, paths.root)):
+        return "would-skip", f"module not found: {stage.module}"
+    if offline and stage.network and not stage.offline_args and not cheap_reusable(stage, paths)[0]:
+        return "would-skip", "network stage, --offline"
+    if reusable or (offline and stage.network and cheap_reusable(stage, paths)[0]):
+        return "would-reuse", why
+    return "would-run", " && ".join(commands)
+
+
+def _run_steps(stage: Stage, result: StageResult, paths: Paths, cfg: dict, python: str, log, extra) -> None:
+    """Run the stage's steps until one fails, and check that the stage's markers exist afterwards."""
+    for i, step in enumerate(stage.steps):
+        code = _run(command_for(python, step, extra if i == 0 else ()), log, cfg, paths.root)
+        result.exit_code = code
+        if code != 0:
+            result.status, result.detail = "failed", f"{step.module} exited with code {code}"
+            break
+    else:
+        missing = [m for m in stage.marker if not paths.resolve(m).exists()]
+        if missing:  # exit code 0 but the stage did not produce what it promises (e.g. a module without a CLI)
+            result.status, result.detail = "failed", f"finished without producing {Path(missing[0]).name}"
+            result.exit_code = result.exit_code if result.exit_code is not None else 0
+
+
+def _execute(stage: Stage, result: StageResult, paths: Paths, cfg: dict, python: str, log, extra, *, offline: bool,
+             force: bool) -> None:
+    """Skip, reuse or run the stage, writing the outcome into `result`."""
+    if stage.optional and not module_exists(stage.module, extra_paths(cfg, paths.root)):
+        result.status, result.detail = "skipped", f"module not found: {stage.module}"
+    elif offline and stage.network and not stage.offline_args and not cheap_reusable(stage, paths)[0]:
+        result.status, result.detail = "skipped", "needs the network (--offline) and nothing to reuse"
+    else:
+        reusable, why = (False, "forced rerun") if force else _reuse_decision(stage, paths, cfg, python, log, False)
+        if not reusable and offline and stage.network and cheap_reusable(stage, paths)[0] and not force:
+            reusable, why = True, "offline: outputs present"
+        if reusable:
+            result.status, result.detail = "reused", why
+        else:
+            _run_steps(stage, result, paths, cfg, python, log, extra)
+
+
 def run_pipeline(cfg: dict, stages: list[Stage], paths: Paths, *, dry_run: bool = False, offline: bool = False,
                  force: bool = False, out=print) -> tuple[list[StageResult], int]:
     """Run `stages` in order; stop at the first failure. Returns (results, exit code 0 / 1).
@@ -100,7 +145,6 @@ def run_pipeline(cfg: dict, stages: list[Stage], paths: Paths, *, dry_run: bool 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     record_path = log_dir / f"run_{stamp}.json"
     results: list[StageResult] = []
-    paths_extra = extra_paths(cfg, paths.root)
     if not dry_run:
         log_dir.mkdir(parents=True, exist_ok=True)
 
@@ -119,15 +163,7 @@ def run_pipeline(cfg: dict, stages: list[Stage], paths: Paths, *, dry_run: bool 
         result = StageResult(stage.name, "ran", commands=commands)
         log_path = log_dir / f"{stage.name}.log"
         if dry_run:
-            reusable, why = (False, "forced") if force else _reuse_decision(stage, paths, cfg, python, None, True)
-            if stage.optional and not module_exists(stage.module, paths_extra):
-                result.status, result.detail = "would-skip", f"module not found: {stage.module}"
-            elif offline and stage.network and not stage.offline_args and not cheap_reusable(stage, paths)[0]:
-                result.status, result.detail = "would-skip", "network stage, --offline"
-            elif reusable or (offline and stage.network and cheap_reusable(stage, paths)[0]):
-                result.status, result.detail = "would-reuse", why
-            else:
-                result.status, result.detail = "would-run", " && ".join(commands)
+            result.status, result.detail = _planned(stage, paths, cfg, python, commands, offline=offline, force=force)
             results.append(result)
             out(f"[{stage.name}] {result.status}: {result.detail}")
             continue
@@ -135,28 +171,7 @@ def run_pipeline(cfg: dict, stages: list[Stage], paths: Paths, *, dry_run: bool 
         started = time.monotonic()
         with log_path.open("w", encoding="utf-8") as log:
             result.log = log_path.relative_to(paths.root).as_posix()
-            if stage.optional and not module_exists(stage.module, paths_extra):
-                result.status, result.detail = "skipped", f"module not found: {stage.module}"
-            elif offline and stage.network and not stage.offline_args and not cheap_reusable(stage, paths)[0]:
-                result.status, result.detail = "skipped", "needs the network (--offline) and nothing to reuse"
-            else:
-                reusable, why = (False, "forced rerun") if force else _reuse_decision(stage, paths, cfg, python, log, False)
-                if not reusable and offline and stage.network and cheap_reusable(stage, paths)[0] and not force:
-                    reusable, why = True, "offline: outputs present"
-                if reusable:
-                    result.status, result.detail = "reused", why
-                else:
-                    for i, step in enumerate(stage.steps):
-                        code = _run(command_for(python, step, extra if i == 0 else ()), log, cfg, paths.root)
-                        result.exit_code = code
-                        if code != 0:
-                            result.status, result.detail = "failed", f"{step.module} exited with code {code}"
-                            break
-                    else:
-                        missing = [m for m in stage.marker if not paths.resolve(m).exists()]
-                        if missing:  # exit code 0 but the stage did not produce what it promises (e.g. a module without a CLI)
-                            result.status, result.detail = "failed", f"finished without producing {Path(missing[0]).name}"
-                            result.exit_code = result.exit_code if result.exit_code is not None else 0
+            _execute(stage, result, paths, cfg, python, log, extra, offline=offline, force=force)
         result.ended = _now()
         result.duration_s = round(time.monotonic() - started, 2)
         results.append(result)

@@ -74,10 +74,6 @@ DEFAULT_OUT = PROJECT_ROOT / "reports" / "live" / "audit"
 LEAD0_COLUMNS = ["risk", "risk_lo", "risk_hi", "risk_per_100k", "level", "confidence", "confidence_causes"]
 
 
-def _codes(text) -> list[str]:
-    return text.split(";") if isinstance(text, str) and text else []
-
-
 def split_models(summary: dict) -> bool:
     """True when the run scored its forecast leads with a model of their own (run.json `forecast_model`)."""
     return summary.get("forecast_model") is not None
@@ -99,7 +95,7 @@ def run_thresholds(summary: dict, lead: int = 0) -> lv.Thresholds | lv.RegionThr
 def lead_codes(table: pd.DataFrame) -> list[list[str]]:
     """The reason codes of each row of a lead table: `reason_codes`, else the codes of `reasons_json`, else none."""
     if "reason_codes" in table.columns:
-        return [_codes(t) for t in table["reason_codes"]]
+        return [audit_math._codes(t) for t in table["reason_codes"]]
     if "reasons_json" in table.columns:
         return [json.loads(t).get("codes", []) for t in table["reasons_json"]]
     return [[] for _ in range(len(table))]
@@ -111,8 +107,8 @@ class Findings:
 
     def __init__(self, rows: int) -> None:
         self.rows = rows
-        self.counts = {name: 0 for name in CHECKS}
-        self.checked = {name: False for name in CHECKS}
+        self.counts = dict.fromkeys(CHECKS, 0)
+        self.checked = dict.fromkeys(CHECKS, False)
         self.notes: list[str] = []
         self.note_counts: dict[str, int] = {}
         self.examples: dict[str, list[dict]] = {name: [] for name in CHECKS}
@@ -165,7 +161,7 @@ def check_per_100k(table: pd.DataFrame, found: Findings) -> None:
 
 def check_confidence(table: pd.DataFrame, found: Findings) -> None:
     state = table["confidence"].to_numpy(dtype=object)
-    has_cause = np.array([bool(_codes(c)) for c in table["confidence_causes"]])
+    has_cause = np.array([bool(audit_math._codes(c)) for c in table["confidence_causes"]])
     unknown = ~np.isin(state, CONFIDENCE)
     bad = unknown | ((state == "High") & has_cause) | (np.isin(state, CONFIDENCE[1:]) & ~has_cause)
     why = ["unknown confidence state" if u else "High with a cause" if s == "High" else f"{s} without a cause"
@@ -205,7 +201,7 @@ def rederive_confidence(table: pd.DataFrame, features: pd.DataFrame, parameters:
     problem = (number("n_flagged_7d") > 0) | (number("n_ood_stations") > 0)
     insufficient = ~any_source | (untrusted & disagree)
     high = ~insufficient & ~problem & ((both & ~disagree & ~unverified) | agrees)
-    published = [set(_codes(c)) for c in table["confidence_causes"]]
+    published = [set(audit_math._codes(c)) for c in table["confidence_causes"]]
     state = np.where(insufficient | np.array([bool(p & set(INSUFFICIENT_CAUSES)) for p in published]), CONFIDENCE[2],
                      np.where(~high | np.array([bool(p & set(DEGRADING_CAUSES)) for p in published]), CONFIDENCE[1],
                               CONFIDENCE[0]))
@@ -233,7 +229,7 @@ def check_confidence_rederived(table: pd.DataFrame, features: pd.DataFrame | Non
         return
     state, causes = rederive_confidence(table, features, parameters)
     published_state = table["confidence"].to_numpy(dtype=object)
-    published = [set(_codes(c)) & set(SOURCE_CAUSES) for c in table["confidence_causes"]]
+    published = [set(audit_math._codes(c)) & set(SOURCE_CAUSES) for c in table["confidence_causes"]]
     why = [""] * len(table)
     bad = np.zeros(len(table), dtype=bool)
     for i in range(len(table)):
@@ -722,13 +718,21 @@ def pooled_rain_georef(live_dir: Path, days, lon_offset_columns: int = 0) -> dic
     return result
 
 
-def audit_days(live_dir: Path, days, rules: pr.PostRules, out: Path, context: AuditContext | None = None) -> dict:
-    """Audit each day, write `<out>/<day>.json`; returns the summary over the days."""
+def published_rules(run_dir: Path) -> pr.PostRules | None:
+    """The post-model rules the day was published with (run.json); None for a day from before run.json recorded them."""
+    recorded = json.loads((run_dir / "run.json").read_text(encoding="utf-8")).get("post_rules") if (run_dir / "run.json").is_file() else None
+    return pr.PostRules.from_dict(recorded["parameters"], source=recorded["source"]) if recorded else None
+
+
+def audit_days(live_dir: Path, days, rules: pr.PostRules, out: Path, context: AuditContext | None = None, as_published: bool = False) -> dict:
+    """Audit each day, write `<out>/<day>.json`; returns the summary over the days. With `as_published` a day is held to the rules
+    it was published with, and to `rules` only when it does not name them."""
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     per_day = {}
     for day in days:
-        result = audit_day(Path(live_dir) / day.isoformat(), rules, context=context)
+        folder = Path(live_dir) / day.isoformat()
+        result = audit_day(folder, (published_rules(folder) if as_published else None) or rules, context=context)
         dump_json(out / f"{day.isoformat()}.json", result)
         per_day[day.isoformat()] = {"rows": result["rows"], "violations": result["violations"],
                                     "total_violations": result["total_violations"], "note_counts": result["note_counts"],
@@ -755,7 +759,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m aetherguard.live.audit", description=__doc__.splitlines()[0])
     parser.add_argument("--date", default=None, help="YYYY-MM-DD or all")
     parser.add_argument("--config", type=Path, default=None, help="configs/live_run.yaml")
-    parser.add_argument("--rules", type=Path, default=None, help="post-model rules (default: the config's post_rules)")
+    parser.add_argument("--rules", type=Path, default=None, help="post-model rules (default: those the day was published with)")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="where the JSON summaries are written")
     parser.add_argument("--rescore", action="store_true", help="score every stored feature table again (check `reproducible`)")
     parser.add_argument("--api", default=None, metavar="URL", help="compare the dashboard API at URL with the newest published "
@@ -772,7 +776,7 @@ def main(argv=None) -> int:
         rules = configured_rules(cfg, args.rules)
         context = context_from_config(cfg, rescore=args.rescore)
         days = published_days(live_dir) if args.date == "all" else [date.fromisoformat(args.date)]
-        summary = audit_days(live_dir, days, rules, args.out, context)
+        summary = audit_days(live_dir, days, rules, args.out, context, as_published=args.rules is None)
         if args.date == "all":
             dump_json(Path(args.out) / "summary.json", summary)
     except (ValueError, OSError, KeyError) as exc:

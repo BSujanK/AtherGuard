@@ -12,7 +12,7 @@ import xarray as xr
 
 from aetherguard.http import DownloadError
 from aetherguard.ingest import imerg_phase
-from aetherguard.ingest.imerg import Granule, ImergFormatError
+from aetherguard.ingest.imerg import NOT_ATTEMPTED, Granule, ImergFormatError
 from aetherguard.ingest.imerg_phase import NO_DATA, PhaseStore, read_day
 from aetherguard.manifest import Manifest
 
@@ -203,7 +203,7 @@ def test_repeated_failures_stop_the_run_and_count_the_rest_as_not_attempted(sour
     source.fail = set(days)
     summary = make_store().update(days, workers=1)
     assert len(source.fetched) == 2 and len(summary["failed"]) == 6
-    assert summary["failure_reasons"] == {"DownloadError": 2, imerg_phase.NOT_ATTEMPTED: 4}
+    assert summary["failure_reasons"] == {"DownloadError": 2, NOT_ATTEMPTED: 4}
 
 
 def test_the_arrays_and_index_are_in_the_manifest_and_no_raw_file_is_kept(source, make_store, isolated_data_root):

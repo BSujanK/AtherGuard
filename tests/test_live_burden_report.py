@@ -7,7 +7,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from aetherguard.live import backtest as bt
 from aetherguard.live import burden as bu
 from aetherguard.live import burden_report as br
 

@@ -28,6 +28,7 @@ from ..manifest import sha256_file
 
 IST = timezone(timedelta(hours=5, minutes=30), "IST")
 ISSUED_DIR, LOG_FILE = "issued", "log.jsonl"
+HOSTS = ("local", "cloud")
 GENESIS = "0" * 64
 LIVE, IMPORTED = "live", "imported"
 ADVANCE, SAME_DAY, AFTER = "advance", "same_day", "after"
@@ -71,6 +72,26 @@ def entries(live_dir: Path, issuer: str) -> list[dict]:
 def all_entries(live_dir: Path) -> list[dict]:
     """The lines of every issuer's log, by time of issue."""
     return sorted((e for name in issuers(live_dir) for e in entries(live_dir, name)), key=lambda e: e["issued_utc"])
+
+
+def closed_file(live_dir: Path) -> Path:
+    """The closed months of the running score (`verify.accountability`)."""
+    return Path(live_dir) / ISSUED_DIR / "running_score" / "closed.jsonl"
+
+
+def closed_months(live_dir: Path) -> list[dict]:
+    """The months already scored, oldest first. They are never computed again."""
+    path, previous, out = closed_file(live_dir), GENESIS, []
+    for number, text in enumerate(path.read_text(encoding="utf-8").splitlines() if path.is_file() else [], start=1):
+        try:
+            line = json.loads(text)
+        except ValueError as exc:
+            raise IssueLogError(f"{path.name}: line {number} is not readable") from exc
+        if line["previous"] != previous or line["hash"] != entry_hash(line):
+            raise IssueLogError(f"{path.name}: the line of {line['month']} was changed after it was written")
+        previous = line["hash"]
+        out.append(line)
+    return out
 
 
 def snapshot(live_dir: Path, entry: dict) -> pd.DataFrame:
@@ -126,9 +147,8 @@ def _write_new(path: Path, write) -> str:
     return sha256_file(path)
 
 
-def finish_last_line(live_dir: Path, issuer: str) -> None:
+def finish_last_line(path: Path) -> None:
     """A run stopped while it wrote its line leaves a line without an end: complete it if it can be read, else move it out."""
-    path = log_dir(live_dir, issuer) / LOG_FILE
     raw = path.read_bytes() if path.is_file() else b""
     if not raw or raw.endswith(b"\n"):
         return
@@ -145,12 +165,20 @@ def finish_last_line(live_dir: Path, issuer: str) -> None:
     os.replace(part, path)
 
 
+def write_line(path: Path, line: dict) -> None:
+    """Append `line` to a chained file and see it on the disk."""
+    with path.open("a", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps(line, ensure_ascii=False) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+
+
 def append(live_dir: Path, issuer: str, summary: dict, issued: datetime, kind: str = LIVE, messages: list[dict] = (),
            commit: str | None = None) -> dict:
     """Record the publication `summary` (its files are in `<live_dir>/<date>`) and return the new line. `messages` are the
     CAP messages of the publication ({..., "xml": bytes}); each is written beside the log and listed without its text."""
     folder, run_dir = log_dir(live_dir, issuer), Path(live_dir) / summary["date"]
-    finish_last_line(live_dir, issuer)
+    finish_last_line(folder / LOG_FILE)
     previous = entries(live_dir, issuer)
     seq = len(previous) + 1
     levels = f"levels/{summary['date']}/{seq:06d}.parquet"
@@ -174,10 +202,7 @@ def append(live_dir: Path, issuer: str, summary: dict, issued: datetime, kind: s
         "files": {n: sha256_file(run_dir / n) for n in PUBLISHED_FILES if (run_dir / n).is_file()},
         "snapshot": {"file": levels, "sha256": digest, "rows": len(table)}, "messages": listed}
     entry["hash"] = entry_hash(entry)
-    with (folder / LOG_FILE).open("a", encoding="utf-8", newline="\n") as handle:
-        handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
-        handle.flush()
-        os.fsync(handle.fileno())
+    write_line(folder / LOG_FILE, entry)
     return entry
 
 
@@ -237,4 +262,4 @@ def unlogged_files(live_dir: Path, day: date) -> list[str]:
     logged = [e["files"] for e in all_entries(live_dir) if e["run_date"] == day.isoformat()]
     run_dir = Path(live_dir) / day.isoformat()
     return [n for n in PUBLISHED_FILES if (run_dir / n).is_file()
-            and (digest := sha256_file(run_dir / n)) not in {files.get(n) for files in logged}]
+            and sha256_file(run_dir / n) not in {files.get(n) for files in logged}]

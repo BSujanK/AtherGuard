@@ -94,15 +94,6 @@ def test_training_function_raises_on_leaked_rows():
         hm.fit_booster(frame, ["x1", "x2"], [1, 0], hp, 1, CFG["training"])
 
 
-def _unused(world):
-    train, universe, val = world
-    wrong = synthetic_samples("validation", n_pos=30)
-    with pytest.raises(hd.LeakageError):
-        hm.fit_config(wrong, universe, hd.evaluation_frame(val), hp={"num_leaves": 4, "min_data_in_leaf": 10,
-                      "feature_fraction": 0.9, "learning_rate": 0.2}, neg_mix="matched_only", columns=ALL_COLUMNS,
-                      constraints=hm.configured_constraints(ALL_COLUMNS, CFG), seed=1, settings=tiny_cfg()["training"])
-
-
 def test_validation_split_rows_are_development_rows_and_may_be_fitted():
     frame = _band_data()
     frame["split"] = "validation"

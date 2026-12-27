@@ -49,7 +49,7 @@ function Row({ row }: { row: SourceRow }) {
       </td>
       <td className="num">{status === 'failed' ? '—' : formatIst(record?.issued ?? null)}</td>
       <td className="num">{formatIst(record?.validThrough ?? null)}</td>
-      <td className={`num ${styles.latency}`}>
+      <td className="num">
         {formatLatency(record?.latencyH ?? null)}
         {row.expectedLatencyH !== null && <span className={styles.expected}>exp. {row.expectedLatencyH}</span>}
       </td>

@@ -72,7 +72,8 @@ def _to_date(day_number: int) -> date:
 
 def imd_day_series(utc: np.ndarray) -> np.ndarray:
     """(n, T) UTC-day series -> (n, T-1) IMD-day series; column j is the IMD day of UTC column j+1:
-    0.875 * utc[j] + 0.125 * utc[j+1], NaN when either is NaN."""
+    0.875 * utc[j] + 0.125 * utc[j+1], NaN when either is NaN. The eighth stands for the first three hours of UTC day j+1 and is
+    taken from its whole total, so it holds a little rain that fell after the IMD day ended."""
     utc = np.asarray(utc, dtype=np.float64)
     return IMD_SHARE_OF_PREVIOUS_UTC_DAY * utc[:, :-1] + IMD_SHARE_OF_CURRENT_UTC_DAY * utc[:, 1:]
 

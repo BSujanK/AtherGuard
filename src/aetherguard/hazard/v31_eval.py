@@ -1,12 +1,12 @@
 """Step 4 of the v3.1 challenger study (spec 15.6, 15.7): the selected candidate on test_2018 (one look) and the offline replay
 of the stored live days.
 
-    python -m aetherguard.hazard.v31_challenger heldout            # test_2018 for the selected candidate, then its replay
-    python -m aetherguard.hazard.v31_challenger replay C1 C2 C3    # exploratory replay of named candidates (no test_2018)
+    python -m aetherguard.hazard.v31_challenger heldout            # test_2018 for the selected candidate
+    python -m aetherguard.hazard.v31_challenger replay --candidates C1 C2 C3    # exploratory replay of named candidates (no test_2018)
 
 `heldout` opens test_2018 only when the pre-declared selection (15.5) named a candidate, scores it and the frozen v3-live on the
 same rows, applies the pre-declared adoption criterion (15.6) and refuses to run again once its result file exists. `replay`
-rescored the live days of `data/live` (read only) and writes only under `data/processed/alerts/<replay_dir>/`.
+rescores the live days of `data/live` (read only) and writes only under `data/processed/alerts/<replay_dir>/`.
 """
 from __future__ import annotations
 

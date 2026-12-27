@@ -52,7 +52,6 @@ def test_choice_round_trips_through_its_file(tmp_path):
     path = tmp_path / "choice.json"
     fc.save_choice(path, original, {"why": "test"})
     assert fc.load_choice(path) == original
-    assert original.needs_ecmwf and not fc.GFS_EVERYWHERE.needs_ecmwf
 
 
 def test_missing_choice_file_means_gfs_everywhere(tmp_path):
@@ -99,7 +98,7 @@ def test_scenarios_dry_forecast_and_wet_with_an_ensemble():
     products = {"ecmwf_hres": product(3.0, p90=9.0, mean=4.0)}
     lead = fc.resolve_lead(products, choice(), None, 2)
     scenes = fc.scenario_fields(lead, hi_factor=5.0)
-    assert set(scenes) == set(fc.SCENARIOS)
+    assert set(scenes) == {"dry", "forecast", "wet"}
     assert np.all(scenes["dry"] == 0) and np.allclose(scenes["forecast"], 3.0)
     assert np.allclose(scenes["wet"], 3.0 + 5.0)                    # forecast + (p90 - mean)
 

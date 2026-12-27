@@ -2,7 +2,9 @@ import json
 
 import pytest
 
+from aetherguard.config import PROJECT_ROOT
 from aetherguard.hazard import freeze as fz
+from aetherguard.manifest import sha256_file
 
 
 def _model_dir(tmp_path):
@@ -126,3 +128,22 @@ def test_cli_freezes_the_v3_model_directory_with_its_own_config_and_cv_report(tm
     assert "never rewritten" in capsys.readouterr().err
     assert fz.main(["--config", str(fz.PROJECT_ROOT / "configs" / "hazard_v3.yaml"), "--model", str(model),
                     "--force"]) == 0
+
+
+@pytest.mark.parametrize("name, digest", [
+    ("configs/hazard_v3.yaml",
+     "3845aca7f139b5bf5b68e625af020c54d5cbc630e1bc715970316001f3bdab60"),
+    ("reports/phase6_v3_cv_report.json",
+     "f56a52f5288872eab7f1b27777a9c1638c23307ffb79056a57eb31788c884d4c"),
+    ("configs/hazard_model_v4_live.yaml",
+     "b76eba8b9cf2737282594c8260971deb14a15f18f5f0e544a3ba8d137b0ea9d9"),
+    ("reports/phase7_static_susceptibility.json",
+     "443361b726882736f8025cc98102ac69b596f263ae7d5c3b7efd82568c3cf0f6"),
+    ("configs/hazard_model_v4_static_live.yaml",
+     "3004f56cbce6847402f054c2735b58361b759be07bf5feafd9864f58daee1cae"),
+    ("reports/phase8_leads_v5_heldout.json",
+     "f3790549e1a8fb7688c36432cedfc4880eed01e3126a90e9c5cf7f5a4c14c64f"),
+])
+def test_files_the_live_models_are_frozen_with_are_unchanged(name, digest):
+    """The live run loads a model only when these files still have the digests of its FROZEN.json (which is not in the repository)."""
+    assert sha256_file(PROJECT_ROOT / name) == digest

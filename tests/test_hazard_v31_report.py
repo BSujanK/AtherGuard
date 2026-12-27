@@ -91,7 +91,6 @@ def fake_replay():
     levels = {"Normal": 90, "Watch": 5, "Warning": 3, "Emergency": 2}
     names = [ve.V3, "C2"]
     per_day = {n: [levels] for n in ["published", *names]}
-    box = {n: levels for n in ["published", *names]}
     return {
         "protocol": {"days": ["2026-10-09", "2026-10-24"], "report_from": "2026-10-16", "written_to_data_live": False, "candidates": ["C2"]},
         "v3_replay_check": {"cell_days_equal_to_published": 100, "cell_days": 100, "per_day_equal": [100], "from_report_start": 0},

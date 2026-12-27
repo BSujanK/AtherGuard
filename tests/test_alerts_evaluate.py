@@ -130,6 +130,7 @@ def test_universe_operating_view_rates_recall_and_cost_loss():
     assert out["base_rate"] == pytest.approx(4 / 1000)
     assert [r["cost_loss"] for r in out["cost_loss"]["ratios"]] == [0.1, 0.02]
     assert out["cost_loss"]["operating_points"]["watch"]["implied_cost_ratio"] == THRESHOLDS.watch
+    assert out["cost_loss"]["operating_points"]["watch"]["recall"] == pytest.approx(2 / 4)      # the event below the slope floor is missed
 
 
 def _layered_table():

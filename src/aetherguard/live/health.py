@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from . import issue_log, republish
+from .sources import write_json_atomic
 
 GAP_DAYS = 7
 SYNC_DAYS = 2                             # an older copy from the cloud run counts as failed
@@ -29,17 +30,18 @@ def check(live_dir: Path, day: date, now: datetime | None = None, laptop: bool =
         late.append(f"no run for {day}")
     else:
         summary = json.loads(path.read_text(encoding="utf-8"))
-        absent = [f"D+{k}" if k != "0" else "D" for k, v in sorted(summary["leads"].items()) if not v["published"]]
+        absent = [republish.lead_label(k) for k, v in sorted(summary["leads"].items()) if not v["published"]]
         if absent:
             late.append(f"no forecast for {', '.join(absent)}")
         if summary["imd_day_inputs"]["D"]["product"] == "missing":
             late.append("the rain of the day could not be assembled")
-        blind = [f"D+{k}" if k != "0" else "D" for k, v in sorted(summary["leads"].items()) if v["published"] and not v["n_scored"]]
+        blind = [republish.lead_label(k) for k, v in sorted(summary["leads"].items()) if v["published"] and not v["n_scored"]]
         if blind:
             late.append(f"no cell has a score for {', '.join(blind)}")
         if (summary.get("audit") or {}).get("total_violations"):
             failures.append(f"the audit of the run found {summary['audit']['total_violations']} violations")
-        for key, name in (("district_warnings", "the district warnings"), ("issue", "the issue log entry")):
+        for key, name in (("district_warnings", "the district warnings"), ("issue", "the issue log entry"),
+                          ("alert_evidence", "the evidence behind the warnings")):
             if (summary.get(key) or {}).get("status") == "failed":
                 failures.append(f"{name} failed: {summary[key]['reason']}")
         try:
@@ -82,8 +84,7 @@ def main(live_dir: Path, day: date, deadline: str = "00:00", now: datetime | Non
     result = check(live_dir, day, now, laptop)
     failed = bool(result["failures"] or (result["late"] and now >= limit))
     result.update(checked_ist=now.isoformat(timespec="seconds"), healthy=not (result["failures"] or result["late"]))
-    Path(live_dir).mkdir(parents=True, exist_ok=True)
-    (Path(live_dir) / "health.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    write_json_atomic(Path(live_dir) / "health.json", result)
     for text in result["failures"]:
         print(f"FAILURE: {text}")
     for text in result["late"]:

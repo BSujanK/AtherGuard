@@ -42,8 +42,10 @@ STATIC_PATTERNS = (
     "processed/hazard/model_v4_static_live/*",
     "processed/integrity/model/*",
     "processed/alerts/alert_config_v3.json",
+    "processed/alerts/district_cap/rule_alternative.json",
     "processed/alerts/post_rules_v3.json",
     "processed/alerts/year_round/levels_year_round.json",
+    "processed/districts/cell_districts.parquet",
     "processed/features/cell_regions.parquet",
     "processed/features/samples/samples_manifest.json",
     STATIC_TABLE,
@@ -66,11 +68,12 @@ be checked against the source before the file is redistributed or cited.
 
 | Files | Source | Licence | Required attribution | Read from |
 |---|---|---|---|---|
-| `processed/hazard/model_v3_live`, `model_v4_live`, `model_v4_static_live`, `processed/integrity/model`, `processed/alerts/*.json`, `processed/features/cell_regions.parquet`, `processed/features/samples/samples_manifest.json` | AetherGuard (this project) | MIT, the text below | The copyright notice below | `LICENSE` of the repository |
+| `processed/hazard/model_v3_live`, `model_v4_live`, `model_v4_static_live`, `processed/integrity/model`, `processed/alerts/**.json`, `processed/features/cell_regions.parquet`, `processed/features/samples/samples_manifest.json` | AetherGuard (this project) | MIT, the text below | The copyright notice below | `LICENSE` of the repository |
 | `processed/terrain/cell_terrain.parquet`; `ter_steep25`, `ter_steep35` of `cell_static.parquet` | Copernicus DEM GLO-90 (ESA / Copernicus) | Free with attribution | Credit ESA / Copernicus; the exact wording is unverified | `docs/data.md`, `static_w5.LICENCES` |
 | `lc_*` columns of `cell_static.parquet` | ESA WorldCover 2021 v200 | CC BY 4.0 | Credit ESA WorldCover; the exact wording is unverified | `docs/data.md`, `static_w5.LICENCES` |
 | `soil_*` columns of `cell_static.parquet` | ISRIC SoilGrids 2.0 | CC BY 4.0 | Credit ISRIC SoilGrids; the exact wording is unverified | `docs/data.md`, `static_w5.LICENCES` |
-| `road_density` column of `cell_static.parquet` | GRIP4 total road density | Not redistributed: the column is NaN in this kit. The repository records GRIP4 as CC0 in `static_w5.LICENCES` but lists roads as OpenStreetMap, ODbL, in `docs/data.md`; the two disagree | none | `docs/data.md`, `static_w5.LICENCES` |
+| `road_density` column of `cell_static.parquet` | GRIP4 total road density | Not redistributed: the column is NaN in this kit. Public listings name different licences for it (CC0, CC BY 4.0) | none | `docs/data.md`, `static_w5.LICENCES` |
+| `processed/districts/cell_districts.parquet` | geoBoundaries (gbOpen) district polygons, from OpenStreetMap | ODbL 1.0 | Contains information from geoBoundaries (gbOpen) and OpenStreetMap contributors, made available under the ODbL 1.0 | `reports/phase8_operating_point_options.md` |
 | `processed/basemap/india_basemap.npz`, `.json` | NOAA NCEI ETOPO 2022 (elevation), Natural Earth (country outlines) | NOAA NCEI open data, public domain; Natural Earth, public domain | none stated | `india_basemap.json` (ETOPO), `samples_manifest.json` (Natural Earth) |
 | `processed/rain/imerg_late_*.npy`, `imerg_early_*.npy`, their `*_index.json`, `processed/imerg_intensity/late/**`, `live/cache/imerg_climatology.npz` | NASA GPM IMERG V07 (Late and Early runs) | NASA open data (a free Earthdata login is needed to download more of it) | Required wording unverified; cite NASA GPM IMERG V07 | `docs/data.md` |
 | `processed/rain/forecast_maps.json` | Quantile maps fitted from NOAA GFS and ECMWF IFS open-data forecasts against IMERG | GFS: public domain; ECMWF IFS open data: CC BY 4.0; IMERG as above | Credit ECMWF; the exact wording is unverified | `docs/data.md` |
@@ -104,6 +107,7 @@ GROUPS = (
     ("Models: v3-live, v4-live, v4-static-live", ("processed/hazard/",), "AetherGuard, MIT"),
     ("Sensor-integrity engine", ("processed/integrity/",), "AetherGuard, MIT"),
     ("Alert configuration", ("processed/alerts/",), "AetherGuard, MIT"),
+    ("District of each cell", ("processed/districts/",), "geoBoundaries (gbOpen) and OpenStreetMap contributors, ODbL 1.0"),
     ("Cell regions and samples manifest", ("processed/features/cell_regions", "processed/features/samples/"),
      "AetherGuard, MIT"),
     ("Static layers per cell", ("processed/features/static_w5/",), "ESA WorldCover, ISRIC SoilGrids, Copernicus DEM"),
@@ -267,7 +271,8 @@ def verify_manifest(folder: Path) -> int:
 
 def fetch(root: Path, repo: str) -> int:
     data = root / "data"
-    snapshot_download(repo, repo_type=REPO_TYPE, local_dir=data, token=False)
+    revision = HfApi().repo_info(repo, repo_type=REPO_TYPE, token=False).sha      # an unreachable Hub is an error here; in the next line it is not
+    snapshot_download(repo, repo_type=REPO_TYPE, local_dir=data, token=False, revision=revision)
     print(f"fetched and verified {verify_manifest(data)} files into data/")
     return 0
 

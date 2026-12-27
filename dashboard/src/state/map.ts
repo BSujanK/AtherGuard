@@ -25,8 +25,6 @@ interface MapState {
   lead: Lead
   levels: readonly boolean[]
   region: RegionFilter
-  /** Also draw columns for Watch cells; off by default, where Watch is the lime tint on the terrain. */
-  watchColumns: boolean
   hover: Hover | null
   /** The cell the user last opened; the view navigates to its alert detail. */
   opened: { cell: number; nonce: number } | null
@@ -38,7 +36,6 @@ interface MapState {
   setLead: (lead: Lead) => void
   toggleLevel: (level: number) => void
   setRegion: (region: RegionFilter) => void
-  setWatchColumns: (on: boolean) => void
   setHover: (hover: Hover | null) => void
   /** Fly to a cell and ask the view to open its detail. */
   openCell: (cell: number) => void
@@ -53,7 +50,6 @@ export const useMapState = create<MapState>((set) => ({
   lead: 0,
   levels: ALL_LEVELS,
   region: 'all',
-  watchColumns: false,
   hover: null,
   opened: null,
   camera: null,
@@ -64,7 +60,6 @@ export const useMapState = create<MapState>((set) => ({
   toggleLevel: (level) =>
     set((s) => ({ levels: s.levels.map((on, i) => (i === level ? !on : on)) })),
   setRegion: (region) => set({ region, camera: { kind: 'region', region, nonce: ++nonce } }),
-  setWatchColumns: (watchColumns) => set({ watchColumns }),
   setHover: (hover) => set({ hover }),
   openCell: (cell) =>
     set({ opened: { cell, nonce: ++nonce }, camera: { kind: 'cell', cell, nonce: nonce } }),
@@ -79,7 +74,6 @@ export function resetMapState(): void {
     lead: 0,
     levels: ALL_LEVELS,
     region: 'all',
-    watchColumns: false,
     hover: null,
     opened: null,
     camera: null,

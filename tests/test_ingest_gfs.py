@@ -13,9 +13,8 @@ from datetime import date, datetime, timedelta, timezone
 
 import numpy as np
 import pytest
-import yaml
 
-from aetherguard.config import PROJECT_ROOT, data_root, load_config
+from aetherguard.config import data_root, load_config
 from aetherguard.http import DownloadError
 from aetherguard.ingest import gfs
 from aetherguard.manifest import Manifest

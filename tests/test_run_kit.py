@@ -176,8 +176,18 @@ def test_fetch_downloads_anonymously_into_the_data_folder_and_verifies(data, tmp
         damaged = Path(local_dir) / "raw" / "ghcnd" / "ghcnd-stations.txt"
         damaged.write_bytes(b"?" * damaged.stat().st_size)
 
+    reachable = [False, True]
+
+    class FakeApi:
+        def repo_info(self, repo_id, **kwargs):
+            if not reachable.pop(0):
+                raise ConnectionError("no network")
+            return type("Info", (), {"sha": "abc"})()
+
     monkeypatch.setattr(run_kit, "snapshot_download", fake_download)
+    monkeypatch.setattr(run_kit, "HfApi", FakeApi)
     root = tmp_path / "clone"
+    assert run_kit.main(["fetch", "--root", str(root)]) == 1 and not calls       # unreachable: an old copy is not "fetched and verified"
     with pytest.raises(SystemExit, match="ghcnd-stations.txt"):
         run_kit.main(["fetch", "--root", str(root)])
     assert calls[0][0] == "BSujanK/aetherguard-run-kit" and calls[0][1]["repo_type"] == "dataset"

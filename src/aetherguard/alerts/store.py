@@ -12,7 +12,6 @@ the sets in build order and the first set holding a date is that date's default.
 from __future__ import annotations
 
 import json
-from datetime import date as Date
 from pathlib import Path
 
 import pandas as pd
@@ -214,8 +213,3 @@ class ReplayStore:
                 if not (self.root / name / SENSORS_DIR / f"{day}.parquet").is_file():
                     return "incomplete"
         return "ok"
-
-
-def parse_date(text: str) -> str:
-    """Validate a YYYY-MM-DD string (ValueError otherwise) and return it."""
-    return Date.fromisoformat(text).isoformat()

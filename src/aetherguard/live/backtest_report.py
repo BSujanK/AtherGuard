@@ -168,7 +168,7 @@ def _set_section(name: str, result: dict) -> list[str]:
             f"{_num(result['gap']['raw_rank_correlation']['min'], 4)}.", ""]
     p_ops = result["variants"]["operational"]["pooled"]["engine"]
     r_ops = result["variants"]["operational"]["region"]["engine"]
-    out += ["Alert levels with the pooled risk thresholds, as `live/run.py` applies them today (region-calibrated risk "
+    out += ["Alert levels with the pooled risk thresholds, as `live/run.py` applied them before each region had its own (region-calibrated risk "
             "against the pooled card thresholds), against the region thresholds above: operational Watch+ share "
             f"{share(p_ops['alert_share_watch_plus']['mean_daily_share']['value'])} (pooled) versus "
             f"{share(r_ops['alert_share_watch_plus']['mean_daily_share']['value'])} (region).", ""]

@@ -82,8 +82,10 @@ export function useMapModel(): MapModel {
 
   const hasData = mode.data !== undefined && mode.data.mode !== 'none'
   const all = mode.data?.dates ?? []
-  const dates = all.slice(-TIMELINE_DAYS)
   const date = chosen ?? mode.data?.latest_date ?? null
+  const recent = all.slice(-TIMELINE_DAYS)
+  // An older date asked for by address joins the timeline, so the slider stands on the day the map shows.
+  const dates = date !== null && all.includes(date) && !recent.includes(date) ? [date, ...recent] : recent
   const dateMissing = hasData && date !== null && !all.includes(date)
   const queryDate = useDebounced(hasData && !dateMissing ? date : null, 120)
 

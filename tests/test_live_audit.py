@@ -136,3 +136,16 @@ def test_a_dry_hold_is_allowed_only_as_the_release_of_a_higher_level(tmp_path):
     result = audit.audit_day(tmp_path / "2026-10-23", rules)
     assert result["violations"]["rain_rule"] == 1
     assert result["tables"]["alerts"]["examples"]["rain_rule"][0]["cell_id"] == 2
+
+
+def test_a_day_is_held_to_the_rules_it_was_published_with(tmp_path):
+    _write_day(tmp_path, "2026-10-22", [_row(1, 5e-5, 2, codes="risk_above_warning")], acc7={1: 0.0})
+    folder, days = tmp_path / "2026-10-22", [date(2026, 10, 22)]
+    assert audit.published_rules(folder) is None
+    dry = audit.audit_days(tmp_path, days, RULES, tmp_path / "a", as_published=True)["violations"]
+    assert sum(dry.values()) > 0
+    summary = json.loads((folder / "run.json").read_text(encoding="utf-8"))
+    summary["post_rules"] = {"parameters": pr.NO_RULES.to_dict(), "source": "the day's own"}
+    (folder / "run.json").write_text(json.dumps(summary), encoding="utf-8")
+    assert audit.audit_days(tmp_path, days, RULES, tmp_path / "b", as_published=True)["violations"] == dict.fromkeys(dry, 0)
+    assert audit.audit_days(tmp_path, days, RULES, tmp_path / "c")["violations"] == dry          # rules named by hand still count

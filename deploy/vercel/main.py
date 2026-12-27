@@ -54,7 +54,8 @@ STATE = "BSujanK/aetherguard-state"
 DAYS = int(os.environ.get("DASHBOARD_DAYS", "3"))    # /tmp holds about 250 MB next to the unpacked libraries
 REFRESH_SECONDS = 1800
 DAY_FILES = ("run.json", "freshness.json", "alerts.parquet", "risk_D1.parquet", "risk_D2.parquet", "risk_D3.parquet",
-             "features_D0.parquet")
+             "features_D0.parquet", "precip_phase.parquet", "district_warnings.json", "alert_evidence.json")
+RECORD_FILES = ("accountability.json", "health.json")        # directly under data/live
 NEWEST_DAY_FILES = ("features_D1.parquet", "features_D2.parquet", "features_D3.parquet")   # forecast rain in the detail
 REPLAY = DATA / "processed" / "alerts" / "replay"     # the live set of the replay store: lead-0 detail and gauges
 STATIC = {"india_basemap.json": "basemap", "places.json": "places"}    # not in the state dataset; shipped here
@@ -88,6 +89,7 @@ def sync() -> None:
         days = sorted(p.path.rsplit("/", 1)[-1] for p in listed if p.path.rsplit("/", 1)[-1][:2] == "20")[-DAYS:]
         patterns = [f"data/live/{day}/{name}" for day in days for name in DAY_FILES]
         patterns += [f"data/live/{days[-1]}/{name}" for name in NEWEST_DAY_FILES]
+        patterns += [f"data/live/{name}" for name in RECORD_FILES]
         patterns += [f"data/processed/alerts/replay/live/{kind}/{day}.parquet" for day in days for kind in ("alerts", "sensors")]
         patterns += ["data/processed/alerts/replay/store_manifest.json", "data/processed/terrain/*",
                      "data/processed/basemap/*", "data/processed/places/*"]
@@ -97,7 +99,7 @@ def sync() -> None:
         _trim_replay_manifest(days)
         for folder in (DATA / "live", REPLAY / "live" / "alerts", REPLAY / "live" / "sensors"):
             for old in folder.iterdir():
-                if old.name.removesuffix(".parquet") not in days:
+                if old.name.removesuffix(".parquet") not in days and old.name not in RECORD_FILES:
                     shutil.rmtree(old) if old.is_dir() else old.unlink()
         for day in days[:-1]:
             for name in NEWEST_DAY_FILES:

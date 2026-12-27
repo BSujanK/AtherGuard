@@ -428,12 +428,20 @@ def slides_detected(events: pd.DataFrame, variant: str, season: str) -> dict[str
             for t in O.TOLERANCES for k in LEVELS}
 
 
+def slides_lost(today_level, treatment_level, labels, level: int) -> int:
+    """Slides detected at `level` by today's levels and not by the treatment. A slide the treatment gains does not make up for one."""
+    best = pd.DataFrame({"today": np.asarray(today_level), "treatment": np.asarray(treatment_level)}).groupby(np.asarray(labels)).max()
+    return int(((best["today"] >= level) & (best["treatment"] < level)).sum())
+
+
 def evaluate_variant(parts: list[dict], events: pd.DataFrame, variant: str) -> dict:
     """The burden and detection of `variant` against today by season, and the declared criteria."""
     seasons, lost = {}, {}
     for season in SEASONS:
         today_hits, hits = slides_detected(events, "today", season), slides_detected(events, variant, season)
-        lost[season] = {k: today_hits[k] - hits[k] for k in today_hits}
+        ev = events[events["season"] == season]
+        lost[season] = {f"{t}|{k}": slides_lost(ev[f"today|{t}"], ev[f"{variant}|{t}"], ev["slide"], k)
+                        for t in O.TOLERANCES for k in LEVELS}
         seasons[season] = {
             "slides": int(events[events["season"] == season]["slide"].nunique()),
             "today_hits": today_hits, "hits": hits, "lost": lost[season],
@@ -626,7 +634,7 @@ def markdown(result: dict) -> str:
               f"{gaps['with_phase_gap']} of {gaps['scored_cell_days']:,} ({_p(gaps['share'], 3)}).", "",
               "## Burden and detection by season (leave one year out)", "",
               "Published cell-days at the level or above, as a share of scored cell-days; slides are independent slides "
-              "(records within 10 km and a day merged), detected at the level by the published levels.", "",
+              "(records within 10 km and a day merged), detected at the level by the published levels. Lost: detected today and not by the treatment, whatever it gains elsewhere.", "",
               "| season | region | Watch+ today | Watch+ treatment | Warning+ today | Warning+ treatment | Emergency today | "
               "Emergency treatment |", "|---|---|---|---|---|---|---|---|"]
     for season in SEASONS:
@@ -710,12 +718,12 @@ def paired_detection(today: np.ndarray, treatment: np.ndarray, cell_ids, days, e
         seasons = np.array([YR.FL.season_of_month(pd.Timestamp(x).month) for x in e["date"]])
         for k in LEVELS:
             a, b = YR.slide_hits(mt.event_level, labels, k), YR.slide_hits(mr.event_level, labels, k)
-            out["today"][f"{t}|{k}"], out["treatment"][f"{t}|{k}"], out["lost"][f"{t}|{k}"] = a, b, a - b
+            out["today"][f"{t}|{k}"], out["treatment"][f"{t}|{k}"], out["lost"][f"{t}|{k}"] = \
+                a, b, slides_lost(mt.event_level, mr.event_level, labels, k)
             for s in SEASONS:
                 inside = seasons == s
-                out["lost_by_season"].setdefault(s, {})[f"{t}|{k}"] = (
-                    YR.slide_hits(mt.event_level[inside], labels[inside], k)
-                    - YR.slide_hits(mr.event_level[inside], labels[inside], k)) if inside.any() else 0
+                out["lost_by_season"].setdefault(s, {})[f"{t}|{k}"] = \
+                    slides_lost(mt.event_level[inside], mr.event_level[inside], labels[inside], k)
     return out
 
 

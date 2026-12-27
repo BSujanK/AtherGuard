@@ -8,7 +8,7 @@ from aetherguard.alerts import derive, replay
 from aetherguard.alerts import levels as lv
 from aetherguard.alerts.config import alerts_settings
 from aetherguard.alerts.frames import load_feature_frame
-from aetherguard.alerts.store import ReplayStore, write_manifest, write_set
+from aetherguard.alerts.store import write_manifest, write_set
 from aetherguard.hazard import data as hd
 from aetherguard.hazard import model as hm
 from aetherguard.hazard.model import score_frame

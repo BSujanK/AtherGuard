@@ -26,9 +26,8 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
-from ..grid import cell_center
+from ..grid import cell_center, haversine_km
 
-EARTH_RADIUS_KM = 6371.0088
 KM_PER_DEG = 111.0  # deliberately a little under the true 111.2 so the candidate window never clips a cell in range
 
 
@@ -56,12 +55,6 @@ class Match:
     event_day: np.ndarray | None = None  # int per event in `events`: the panel day column nearest its date
 
 
-def _haversine_km(lat1: float, lon1: float, lat2: np.ndarray, lon2: np.ndarray) -> np.ndarray:
-    p1, p2 = np.radians(lat1), np.radians(lat2)
-    a = np.sin((p2 - p1) / 2.0) ** 2 + np.cos(p1) * np.cos(p2) * np.sin(np.radians(lon2 - lon1) / 2.0) ** 2
-    return 2.0 * EARTH_RADIUS_KM * np.arcsin(np.sqrt(np.clip(a, 0.0, 1.0)))
-
-
 def rows_within(event_cells: np.ndarray, panel_cells: np.ndarray, km: float) -> list[np.ndarray]:
     """Per event cell, the ascending panel row indices whose cell centres lie within `km` of the event cell's centre.
 
@@ -86,7 +79,7 @@ def rows_within(event_cells: np.ndarray, panel_cells: np.ndarray, km: float) -> 
             if cos_edge > 1e-9:
                 dlon = (panel_lon[rows] - lon + 180.0) % 360.0 - 180.0
                 rows = rows[np.abs(dlon) <= dlat / cos_edge]
-            dist = _haversine_km(lat, lon, panel_lat[rows], panel_lon[rows])
+            dist = haversine_km(lat, lon, panel_lat[rows], panel_lon[rows])
             found[cell] = np.sort(rows[dist <= km])
         out.append(found[cell])
     return out

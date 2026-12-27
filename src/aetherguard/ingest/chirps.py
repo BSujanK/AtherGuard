@@ -138,6 +138,47 @@ def _write_dates(path: Path, days) -> None:
     os.replace(tmp, path)
 
 
+def _fetch_day(day: date, raw_dir: Path, manifest: Manifest, url_template: str, retries: int,
+               backoff: float) -> tuple[str, str, int]:
+    """(outcome, detail, bytes fetched) of one day's file."""
+    dest = raw_path(raw_dir, day)
+    try:
+        if manifest.is_current(dest):
+            return "already_present", "", 0
+        download(chirps_url(url_template, day), dest, manifest, SOURCE, LICENCE, retries=retries, backoff=backoff)
+        return "ok", "", dest.stat().st_size
+    except DownloadError as exc:
+        return ("missing" if exc.status == 404 else "failed"), str(exc), 0
+    except OSError as exc:
+        return "failed", f"{type(exc).__name__}: {exc}", 0
+
+
+def _run_pass(fetch, days: list[date], label: str, workers: int, log: _ProgressLog,
+              bytes_ok: list[int]) -> dict[date, tuple[str, str]]:
+    """Fetch every day in parallel, logging the progress of the pass."""
+    results: dict[date, tuple[str, str]] = {}
+    started = time.monotonic()
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        futures = {pool.submit(fetch, day): day for day in days}
+        for future in as_completed(futures):
+            results[futures[future]] = future.result()
+            if len(results) % PROGRESS_EVERY == 0 or len(results) == len(days):
+                counts = {k: sum(1 for r in results.values() if r[0] == k)
+                          for k in ("ok", "already_present", "missing", "failed")}
+                log.write(f"{label}: {len(results)}/{len(days)} done {counts} "
+                          f"{bytes_ok[0] / 1e9:.2f} GB fetched, {time.monotonic() - started:.0f} s")
+    return results
+
+
+def _record_dates(raw_dir: Path, dates: list[date], final: dict[date, tuple[str, str]]) -> None:
+    """Replace the requested dates' entries of the missing and failed date files with this run's outcomes."""
+    requested = {d.isoformat() for d in dates}
+    missing_now = {d.isoformat() for d, r in final.items() if r[0] == "missing"}
+    failed_now = {d.isoformat() for d, r in final.items() if r[0] == "failed"}
+    _write_dates(raw_dir / MISSING_DATES_FILE, (_read_dates(raw_dir / MISSING_DATES_FILE) - requested) | missing_now)
+    _write_dates(raw_dir / FAILED_DATES_FILE, (_read_dates(raw_dir / FAILED_DATES_FILE) - requested) | failed_now)
+
+
 def download_chirps(dates: Sequence[date], raw_dir, manifest: Manifest, workers: int, *,
                     url_template: str | None = None, retries: int = 3, backoff: float = 2.0,
                     retry_pause: float = 30.0, abort_after: int = 30) -> dict[str, int]:
@@ -163,59 +204,27 @@ def download_chirps(dates: Sequence[date], raw_dir, manifest: Manifest, workers:
     bytes_ok = [0]
 
     def fetch(day: date) -> tuple[str, str]:
-        dest = raw_path(raw_dir, day)
         if abort.is_set():
             return "failed", "not attempted: stopped after repeated failures"
-        try:
-            if manifest.is_current(dest):
-                outcome, detail = "already_present", ""
-            else:
-                download(chirps_url(url_template, day), dest, manifest, SOURCE, LICENCE,
-                         retries=retries, backoff=backoff)
-                with state_lock:
-                    bytes_ok[0] += dest.stat().st_size
-                outcome, detail = "ok", ""
-        except DownloadError as exc:
-            outcome, detail = ("missing" if exc.status == 404 else "failed"), str(exc)
-        except OSError as exc:
-            outcome, detail = "failed", f"{type(exc).__name__}: {exc}"
+        outcome, detail, n_bytes = _fetch_day(day, raw_dir, manifest, url_template, retries, backoff)
         with state_lock:
+            bytes_ok[0] += n_bytes
             state["consecutive"] = state["consecutive"] + 1 if outcome == "failed" else 0
             if state["consecutive"] >= abort_after:
                 abort.set()
         return outcome, detail
 
-    def run_pass(days: list[date], label: str) -> dict[date, tuple[str, str]]:
-        results: dict[date, tuple[str, str]] = {}
-        started = time.monotonic()
-        with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-            futures = {pool.submit(fetch, day): day for day in days}
-            for future in as_completed(futures):
-                results[futures[future]] = future.result()
-                if len(results) % PROGRESS_EVERY == 0 or len(results) == len(days):
-                    counts = {k: sum(1 for r in results.values() if r[0] == k)
-                              for k in ("ok", "already_present", "missing", "failed")}
-                    log.write(f"{label}: {len(results)}/{len(days)} done {counts} "
-                              f"{bytes_ok[0] / 1e9:.2f} GB fetched, {time.monotonic() - started:.0f} s")
-        return results
-
     try:
-        final = run_pass(dates, "download")
+        final = _run_pass(fetch, dates, "download", workers, log, bytes_ok)
         failed = sorted(d for d, r in final.items() if r[0] == "failed")
         if failed and not abort.is_set():
             log.write(f"retrying {len(failed)} failed date(s) after {retry_pause:.0f} s")
             time.sleep(retry_pause)
             state["consecutive"] = 0
-            final.update(run_pass(failed, "retry"))
+            final.update(_run_pass(fetch, failed, "retry", workers, log, bytes_ok))
         for day in sorted(d for d, r in final.items() if r[0] in ("missing", "failed")):
             log.write(f"{final[day][0]} {day.isoformat()}: {final[day][1]}")
-        requested = {d.isoformat() for d in dates}
-        missing_now = {d.isoformat() for d, r in final.items() if r[0] == "missing"}
-        failed_now = {d.isoformat() for d, r in final.items() if r[0] == "failed"}
-        _write_dates(raw_dir / MISSING_DATES_FILE,
-                     (_read_dates(raw_dir / MISSING_DATES_FILE) - requested) | missing_now)
-        _write_dates(raw_dir / FAILED_DATES_FILE,
-                     (_read_dates(raw_dir / FAILED_DATES_FILE) - requested) | failed_now)
+        _record_dates(raw_dir, dates, final)
         summary = {key: sum(1 for r in final.values() if r[0] == key)
                    for key in ("ok", "already_present", "missing", "failed")}
         log.write(f"summary {summary} for {len(dates)} requested dates, {bytes_ok[0] / 1e9:.2f} GB fetched")

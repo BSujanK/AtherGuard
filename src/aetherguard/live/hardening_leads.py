@@ -71,7 +71,7 @@ def run(cfg: dict, rules: pr.PostRules, say=print) -> dict:
     clim = live_run.load_climatology(cfg, store, F.cell_pixels(cells["cell_id"].to_numpy()))
     days = FS.issue_days_of_archive()
     labels = FS.load_labels(cells, days[0], days[-1] + timedelta(days=max(FS.LEADS)))
-    labels = labels.restrict_to(set(int(c) for c in cells["cell_id"]))
+    labels = labels.restrict_to({int(c) for c in cells["cell_id"]})
     sample = FS.candidate_cells(cells, set(labels.cell_ids()), FS.DEFAULT_SAMPLE_CELLS, FS.DEFAULT_SEED)
     thresholds = live_run.card_thresholds(model, sample["region"])
     if not isinstance(thresholds, lv.RegionThresholds):

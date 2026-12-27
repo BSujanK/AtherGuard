@@ -4,6 +4,7 @@ import EmptyState from '../components/EmptyState'
 import {
   type AccountRecord,
   districtRows,
+  type Evidence,
   type DistrictRow,
   type Health,
   type ServiceDay,
@@ -43,7 +44,57 @@ function columnNote(day: WarningDay): string {
   return day.carried ? `From the run of ${formatIst(day.issued_utc)}` : `Issued ${formatIst(day.issued_utc)}`
 }
 
-function DistrictTable({ days }: { days: WarningDay[] }) {
+const REGION: Record<string, string> = { himalaya: 'Himalaya', western_ghats: 'Western Ghats' }
+const percent = (share: number): string => (share > 0 && share < 0.01 ? 'under 1%' : `${Math.round(share * 100)}%`)
+
+const MONTH = new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' })
+const LEVELS = ['Emergency', 'Warning', 'below Warning']
+
+/** How far the warnings can be trusted, from the levels of the same chain in 2007-2017. */
+function Behind({ evidence, today }: { evidence: Extract<Evidence, { available: true }>; today: string }) {
+  return (
+    <>
+      <p className={styles.fine}>
+        "This high on 38% of days at this time of year" means: in 2007-2017 the district was at that level or above on 38% of such days. The larger the
+        share, the less the level says about this day. Those are levels of the day itself, not forecasts. Residents are not the people in danger; how many
+        are is not known.
+      </p>
+      {evidence.volume
+        .filter((v) => v.date === today || v.unusual)
+        .map((v) => (
+          <p key={v.date + v.region} className={v.unusual ? styles.problem : styles.fine}>
+            {formatDayMonth(v.date)}, {REGION[v.region] ?? v.region}: {percent(v['Warning+'].share)} of cells at Warning or above. At this time of year in
+            2007-2017 it was usually {percent(v['Warning+'].median)}, and up to {percent(v['Warning+'].limit)} on 99 of 100 days.
+            {v.unseen
+              ? ' This is larger than on any of those days: the system was not tested on a day like this.'
+              : v.unusual && ' This is unusually large.'}
+          </p>
+        ))}
+      {!evidence.volume.some((v) => v.date === today) && (
+        <p className={styles.problem}>No cell has a score for {formatDayMonth(today)}, so the size of the day could not be checked.</p>
+      )}
+      {evidence.track_record.map((r) => (
+        <p key={r.region + r.month} className={styles.fine}>
+          {REGION[r.region] ?? r.region}, {MONTH.format(Date.UTC(2001, r.month - 1))} 2007-2017: a landslide was recorded on{' '}
+          {LEVELS.map(
+            (level) =>
+              `${r.levels[level]!.landslide_days} of ${r.levels[level]!.district_days.toLocaleString('en-IN')} district-days ${level === 'below Warning' ? level : `at ${level}`}`,
+          ).join(', ')}
+          .{!r.enough && ' Too few landslides in this month to say what a level is worth.'}
+          {r.same_season && r.same_season.ci[0] <= 1 && ' For this season it is not shown that a warning picks the day and not only the place.'}
+        </p>
+      ))}
+      {evidence.failed_checks.length > 0 && (
+        <p className={styles.fine}>
+          These counts are no chance of a landslide today: most landslides are never recorded, and the recorded rate was not stable from year to year (declared
+          check {evidence.failed_checks.map((c) => c.check).join(', ')} failed).
+        </p>
+      )}
+    </>
+  )
+}
+
+function DistrictTable({ days, evidence }: { days: WarningDay[]; evidence: Extract<Evidence, { available: true }> | null }) {
   const [all, setAll] = useState(false)
   const rows = districtRows(days)
   const known = days.filter((d) => d.available)
@@ -78,6 +129,7 @@ function DistrictTable({ days }: { days: WarningDay[] }) {
                   </th>
                   {days.map((day) => {
                     const said = byDay.get(day.date)
+                    const behind = evidence?.days.find((d) => d.date === day.date)?.districts[row.district_id]
                     const known = day.available && !day.unassessed.includes(row.district_id)
                     if (!said) {
                       return (
@@ -97,6 +149,14 @@ function DistrictTable({ days }: { days: WarningDay[] }) {
                             <small className="num">
                               Mostly snow in {said.mostly_snow} of {said.warning + said.emergency} raised cells
                             </small>
+                          ) : null}
+                          {behind ? (
+                            <>
+                              {behind.usual !== null && <small className="num">This high on {percent(behind.usual)} of days at this time of year</small>}
+                              <small className="num">
+                                {behind.people === null ? 'Residents not known' : `About ${behind.people.toLocaleString('en-IN')} residents in raised cells`}
+                              </small>
+                            </>
                           ) : null}
                         </div>
                       </td>
@@ -136,10 +196,15 @@ function Warnings() {
   if (query.isPending) return <p role="status">Loading the district warnings</p>
   if (query.isError) return <Failed what="The district warnings" message={query.error.message} queryKey={['warnings']} />
   if (!query.data.available) return <p className={styles.lead}>No district warnings to show: {query.data.reason}.</p>
+  const evidence = query.data.evidence?.available ? query.data.evidence : null
   return (
     <>
-      <DistrictTable days={query.data.days} />
-      <p className={styles.fine}>{query.data.attribution}</p>
+      <DistrictTable days={query.data.days} evidence={evidence} />
+      {evidence && <Behind evidence={evidence} today={query.data.date} />}
+      <p className={styles.fine}>
+        {query.data.attribution}
+        {evidence && `. ${evidence.attribution}`}
+      </p>
     </>
   )
 }

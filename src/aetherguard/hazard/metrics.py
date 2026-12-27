@@ -112,34 +112,6 @@ def threshold_for_recall(pos_scores, recall: float) -> float:
     return float(ps[_recall_rank(recall, len(ps)) - 1])
 
 
-def threshold_for_fa_share(neg_scores, neg_weights, fa_share: float) -> float:
-    """Lowest threshold whose weighted alerted share of the negatives is <= `fa_share`."""
-    neg = _as_scores(neg_scores, "negative scores")
-    return ScoreSet([0.0], neg, neg_weights).threshold_for_fa(fa_share)
-
-
-def recall_at_threshold(pos_scores, threshold: float) -> float:
-    return float(np.mean(_as_scores(pos_scores, "positive scores") >= threshold))
-
-
-def fa_share_at_threshold(neg_scores, neg_weights, threshold: float) -> float:
-    neg = _as_scores(neg_scores, "negative scores")
-    weights = np.asarray(neg_weights, dtype=np.float64)
-    return float(weights[neg >= threshold].sum() / weights.sum())
-
-
-def fa_share_at_recall(pos_scores, neg_scores, neg_weights, recall: float) -> float:
-    return ScoreSet(pos_scores, neg_scores, neg_weights).point([recall], [])[f"fa_at_recall_{recall}"]
-
-
-def recall_at_fa_share(pos_scores, neg_scores, neg_weights, fa_share: float) -> float:
-    return ScoreSet(pos_scores, neg_scores, neg_weights).point([], [fa_share])[f"recall_at_fa_{fa_share}"]
-
-
-def weighted_pr_auc(pos_scores, neg_scores, neg_weights) -> float:
-    return ScoreSet(pos_scores, neg_scores, neg_weights).point([], [])["pr_auc"]
-
-
 # ----------------------------------------------------------------------------------------- bootstrap
 
 def _validate_strata(weights: np.ndarray, strata: np.ndarray) -> list[np.ndarray]:

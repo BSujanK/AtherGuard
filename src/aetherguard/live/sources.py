@@ -1,7 +1,7 @@
 """Live data sources of the daily run: fetch, freshness and backtest cut-off.
 
 `fetch_all(day, cfg)` asks every source for what the run for IST date `day` needs and returns one `SourceStatus` per
-source (`imerg_late`, `imerg_early`, `gfs`, `imd_rt`, `ghcn`). A source never raises out of `fetch_all`: any failure
+source (`imerg_late`, `imerg_early`, `gfs`, `imd_rt`, `ghcn`, and `ecmwf` when configured). A source never raises out of `fetch_all`: any failure
 becomes a failed status carrying the exception class and a redacted message, so the run still publishes and the
 bulletin can name what is missing. Payloads stay on disk or in the source object and are read back with the source's
 `load`, only for sources whose status is usable.
@@ -23,7 +23,7 @@ UTC-day series is assembled by `LiveRainView`:
 Hence IMD day D = 0.875 Early(D-1) + g and IMD day D-1 = 0.875 Late(D-2) + 0.125 Early(D-1). The product behind each
 UTC day is available as `LiveRainView.product` and `imd_day_inputs`.
 
-Backtest. With `backtest=True` an input is usable only if it was issued at or before the data cut-off (09:30 IST of
+Backtest. With `backtest=True` an input is usable only if it was issued at or before the data cut-off (11:00 IST of
 `day`, `schedule.data_cutoff`). The multi-day sources (IMERG, IMD real-time, GHCN) judge each day by its estimated issue
 time (end of the day plus the configured latency), so a day that did not exist yet that morning is not read even if
 the store holds it now. After a source answers, `fetch_all` also rejects any status whose `issued` is after the cut-off
@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, datetime, time as clock, timedelta, timezone
 from pathlib import Path
@@ -48,7 +49,7 @@ import requests
 
 from ..config import PROJECT_ROOT, data_root, load_config
 from ..hazard.jsonio import jsonable
-from ..http import DownloadError, fetch_json
+from ..http import fetch_json
 from ..urlredact import redact_text
 from .early_map import EarlyLateMap, IdentityMap
 
@@ -328,9 +329,6 @@ class ForecastDays:
     cycle: datetime
     missing_hours: list[int]
 
-    def lead_array(self, lead: int) -> np.ndarray:
-        return self.days[lead - 1]
-
 
 @dataclass(frozen=True)
 class GfsData:
@@ -503,7 +501,7 @@ class EcmwfSource:
     """ECMWF IFS open-data rain (HRES and the 51-member ensemble) as IMD-day totals for D+1..D+3 (`ingest.ecmwf`).
 
     A live run fetches the newest published cycle of each product (the 18Z or 12Z run of D-1 at 11:00 IST, the 00Z run of D
-    from about 13:30 IST); a backtest run reads the archive day file (the 18Z run of D-1), fetching it from the public archive
+    from about 13:30 IST); a backtest run reads the archive day file (the 12Z run of D-1), fetching it from the public archive
     when it is not there. The source is optional: the daily run falls back to GFS for any lead ECMWF cannot supply, so its
     failure is a status, not a failed run.
     """
@@ -816,14 +814,10 @@ def fetch_all(day: date, cfg: dict, *, sources: dict[str, Source] | None = None,
     """
     ctx = make_context(day, cfg, now, backtest, raw_dir)
     sources = sources if sources is not None else default_sources(cfg)
-    statuses = {}
-    for name in SOURCE_NAMES:
-        source = sources.get(name)
-        statuses[name] = (failed(name, "source not configured") if source is None else fetch_one(source, name, ctx))
-    for name in OPTIONAL_SOURCE_NAMES:
-        if sources.get(name) is not None:
-            statuses[name] = fetch_one(sources[name], name, ctx)
-    return statuses
+    names = [*SOURCE_NAMES, *(name for name in OPTIONAL_SOURCE_NAMES if sources.get(name) is not None)]
+    with ThreadPoolExecutor(max_workers=len(names)) as pool:        # they wait for different servers
+        asked = {name: pool.submit(fetch_one, sources[name], name, ctx) for name in names if sources.get(name) is not None}
+        return {name: asked[name].result() if name in asked else failed(name, "source not configured") for name in names}
 
 
 # ------------------------------------------------------------------------------------------------------ freshness

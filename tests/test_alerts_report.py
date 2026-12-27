@@ -120,4 +120,4 @@ def test_saturation_text_names_the_disaster_day_and_its_tie():
            "risk_by_day": {"2024-07-17": 1e-3, "2024-07-30": 1e-3}, "risk_rank_by_day": {"2024-07-17": 1, "2024-07-30": 1}}
     text = " ".join(rp._saturation_markdown(sat))
     assert "on every one of the 2 days" in text and "shares the maximum with 2024-07-17" in text
-    assert "not something tuned away" in text
+    assert "Nothing was tuned to remove this" in text

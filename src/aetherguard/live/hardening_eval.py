@@ -166,7 +166,7 @@ def live_day(day: date, cfg: dict, model: hm.HazardModel, config, rules: pr.Post
         **{k: fields[k] for k in ("c_aspect_sin", "c_aspect_cos", "c_twi", "c_positive", "margin", "top3_terrain")}})
     terrain_frame = terrain_frame[terrain_frame["level"] >= lv.WATCH].reset_index(drop=True)
     regional = {r: thresholds.of(r) for r in features["region"].unique()} if isinstance(thresholds, lv.RegionThresholds) \
-        else {r: thresholds for r in features["region"].unique()}
+        else dict.fromkeys(features["region"].unique(), thresholds)
     terrain = D.terrain_summary(D.with_counterfactual(terrain_frame, model, regional))
     return {"date": day.isoformat(), "run_finished_utc": summary.get("finished_utc"), "cells": int(len(features)),
             "scored": int(scorable.sum()), "previous_days_used": int(history["date"].nunique()),

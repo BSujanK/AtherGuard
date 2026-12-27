@@ -7,7 +7,7 @@ import GaugeMap from '../components/sensors/GaugeMap'
 import SourceHealth from '../components/sensors/SourceHealth'
 import { isFault, isMostlyMissing } from '../components/sensors/stations'
 import { ApiError } from '../data/api'
-import { useBasemap, useMode } from '../data/hooks'
+import { queryKeys, useBasemap, useMode } from '../data/hooks'
 import { buildSourceRows, sensorsKey, useSensors, useSourcesStatus } from '../data/sources'
 import { formatDate, modeLabel } from '../data/summary'
 import styles from './Sensors.module.css'
@@ -27,20 +27,20 @@ function Card({ title, area, children }: { title: string; area: string; children
   )
 }
 
-/** Latency of the newest run per source. The API holds only that run so far; the chart takes a list for when it holds more. */
+/** Latency of the newest run per source; the API holds only that run. */
 function LatencyCard() {
   const status = useSourcesStatus()
   if (!status.data?.available) return null
   const { run, sources } = status.data
-  const runs = [{ date: run.date ?? 'latest run', rows: buildSourceRows(sources) }]
+  const newest = { date: run.date ?? 'latest run', rows: buildSourceRows(sources) }
   return (
     <Card title="Source latency" area="latency">
       <Suspense fallback={<p className={styles.hint}>Loading chart</p>}>
-        <LatencyHistory runs={runs} />
+        <LatencyHistory run={newest} />
       </Suspense>
       <p className={styles.fine}>
         Hours from the end of the data period to its publication, on a log scale. The tick marks each source&apos;s
-        expected latency. History appears as daily runs accumulate.
+        expected latency.
       </p>
     </Card>
   )
@@ -158,6 +158,7 @@ function Gauges({ date }: { date: string | null }) {
 
 export default function Sensors() {
   const mode = useMode()
+  const queryClient = useQueryClient()
   const [params, setParams] = useSearchParams()
   const requested = params.get('date')
   const hasData = mode.data !== undefined && mode.data.mode !== 'none'
@@ -212,8 +213,30 @@ export default function Sensors() {
                 Checking for data
               </p>
             </Card>
+          ) : mode.isError ? (
+            <>
+              <Card title="Rain gauges" area="map">
+                <EmptyState
+                  title={
+                    !(mode.error instanceof ApiError) || mode.error.status === 0
+                      ? 'Cannot reach the AetherGuard API'
+                      : 'The API returned an error'
+                  }
+                  action={
+                    <button type="button" onClick={() => void queryClient.invalidateQueries({ queryKey: queryKeys.mode })}>
+                      Try again
+                    </button>
+                  }
+                >
+                  {mode.error.message} The dashboard keeps trying and will fill in as soon as the API answers.
+                </EmptyState>
+              </Card>
+              <Card title="Gauge faults" area="faults">
+                <p className={styles.hint}>No gauge data to list faults from.</p>
+              </Card>
+            </>
           ) : (
-            <Gauges date={mode.isError ? null : date} />
+            <Gauges date={date} />
           )}
         </div>
       </div>

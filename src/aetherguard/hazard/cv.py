@@ -299,7 +299,7 @@ def select_groups(dev: hd.Development, layout: Layout, cfg: dict, hp: dict, neg_
 def presence_comparison(layout: Layout, oofs: dict[str, Oof], column: str, cfg: dict) -> dict:
     """Pooled OOF metrics of each scoring separately on rows WITH and WITHOUT `column` > 0 (station presence), so a
     gain that only comes from the presence of a nearby station is visible. FA@90 uses the subset's own threshold."""
-    key, ops, boot = f"fa_at_recall_{HEADLINE_RECALL}", cfg["operating_points"], cfg["bootstrap"]
+    key, boot = f"fa_at_recall_{HEADLINE_RECALL}", cfg["bootstrap"]
     present_pos = (layout.positives[column].to_numpy() > 0)
     present_neg = (layout.negatives[column].to_numpy() > 0)
     out = {"column": column}
@@ -381,11 +381,6 @@ def _region_calibrator(pos: np.ndarray, pos_region: np.ndarray, neg: np.ndarray,
                 np.r_[pos[p_r], neg[n_r]], np.r_[np.ones(p_r.sum()), np.zeros(n_r.sum())],
                 np.r_[np.ones(p_r.sum()), weights[n_r]])
     return cal.RegionCalibrator(by_region, pooled, min_positives)
-
-
-def region_positive_counts(layout: Layout, regions) -> dict[str, int]:
-    """Out-of-fold positives per region (what `fit_region_calibrator` compares with `min_positives`)."""
-    return {r: int((layout.positives["region"] == r).sum()) for r in regions}
 
 
 def fit_region_calibrator(layout: Layout, oof: Oof, regions, min_positives: int) -> cal.RegionCalibrator:
@@ -473,7 +468,7 @@ def operating_thresholds(layout: Layout, oof: Oof, calibrator: cal.MonotoneCalib
 
 # ------------------------------------------------------------------------------------------ baselines
 
-def run_cv_baselines(dev: hd.Development, layout: Layout, cfg: dict) -> dict[str, Oof]:
+def run_cv_baselines(dev: hd.Development, layout: Layout) -> dict[str, Oof]:
     """The three baselines under the same protocol: every baseline is refitted inside each fold on that fold's
     training rows (thresholds, classes and coefficients), and scores the fold's held-out rows."""
     oofs: dict[str, Oof] = {}

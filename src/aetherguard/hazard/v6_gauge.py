@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
-import json
 import sys
 import time
 from pathlib import Path
@@ -108,7 +107,7 @@ def gauge_tables(dev: hd.Development, say=print) -> dict[str, pd.DataFrame]:
 def with_gauge(dev: hd.Development, tables: dict[str, pd.DataFrame]) -> hd.Development:
     return dataclasses.replace(dev, samples=pd.concat([dev.samples, tables["samples"]], axis=1),
                                universe=pd.concat([dev.universe, tables["universe"]], axis=1),
-                               column_map={**dev.column_map, **{c: "imd" for c in COLUMNS}})
+                               column_map={**dev.column_map, **dict.fromkeys(COLUMNS, "imd")})
 
 
 def candidate_of(reference: vc.Candidate) -> vc.Candidate:
@@ -193,7 +192,7 @@ def judge(pr: dict, seeds: list[dict], reference: str = "v4", candidate: str = C
             checks.append({"criterion": 2, "what": f"hits per 100,000 alert cell-days, {region}, {level}", "reference": float(ref.mean()),
                            "candidate": float(cand.mean()), "seed_sd": sd, "passed": bool(cand.mean() >= ref.mean() - sd)})
             ref, cand = values(reference, "hits"), values(candidate, "hits")
-            checks.append({"criterion": 3, "what": f"slides detected, {region}, {level}", "reference": float(ref.mean()),
+            checks.append({"criterion": 3, "what": f"landslide cell-days detected, {region}, {level}", "reference": float(ref.mean()),
                            "candidate": float(cand.mean()), "positives": int(seeds[0][reference][region][level]["positives"]),
                            "passed": bool(cand.mean() >= ref.mean())})
     return sorted(checks, key=lambda c: c["criterion"])
@@ -227,7 +226,7 @@ def markdown(r: dict) -> str:
              "held-out data was read. Written by `python -m aetherguard.hazard.v6_gauge report`.", "",
              f"**Result: {'v6r meets every criterion' if r['passed'] else 'v6r is not adopted'}.**", "",
              f"PR-AUC {pr['candidate']:.5f} against {pr['reference']:.5f}: difference {pr['difference']:+.5f}, 95% interval "
-             f"{pr['lo']:+.5f} to {pr['hi']:+.5f} ({pr['positives']} landslides on {pr['event_days']} days).", "",
+             f"{pr['lo']:+.5f} to {pr['hi']:+.5f} ({pr['positives']} landslide cell-days on {pr['event_days']} days).", "",
              "| Criterion | Check | v4 | v6r | Seed SD | Met |", "|---|---|---|---|---|---|"]
     lines += [f"| {c['criterion']} | {c['what']}{' (of ' + str(c['positives']) + ')' if 'positives' in c else ''} | {c['reference']:.4g} | "
               f"{c['candidate']:.4g} | {format(c['seed_sd'], '.3g') if 'seed_sd' in c else ''} | {'yes' if c['passed'] else 'no'} |" for c in r["checks"]]

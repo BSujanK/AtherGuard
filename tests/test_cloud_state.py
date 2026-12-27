@@ -26,11 +26,17 @@ def hub(monkeypatch):
     state = {"files": {}, "commits": [], "squashed": [], "created": []}
 
     class FakeApi:
+        def repo_info(self, repo_id, **kwargs):
+            if state.get("unreachable"):
+                raise ConnectionError(repo_id)
+            return type("Info", (), {"sha": "abc"})()
+
         def create_repo(self, repo_id, **kwargs):
             state["created"].append((repo_id, kwargs))
 
         def create_commit(self, repo_id, operations, **kwargs):
             state["commits"].append({"repo": repo_id, "paths": [op.path_in_repo for op in operations],
+                                     "removed": [op.path_in_repo for op in operations if type(op).__name__ == "CommitOperationDelete"],
                                      "message": kwargs["commit_message"], "kwargs": kwargs})
 
         def super_squash_history(self, repo_id, **kwargs):
@@ -270,3 +276,46 @@ def test_missing_settings_are_named_without_values(hub, monkeypatch, tmp_path):
     with pytest.raises(SystemExit) as stop:
         cloud_state.main(["pull", "--date", DAY.isoformat(), "--root", str(tmp_path)])
     assert "HF_TOKEN" in str(stop.value) and "AETHERGUARD_STATE_REPO" not in str(stop.value)
+
+
+def test_a_hub_that_cannot_be_reached_is_a_failure_and_not_an_empty_pull(hub, tmp_path, capsys):
+    hub["unreachable"] = True
+    assert cloud_state.main(["pull", "--date", DAY.isoformat(), "--root", str(tmp_path)]) == 1
+    assert "failed: ConnectionError" in capsys.readouterr().err and not (tmp_path / cloud_state.PULLED_RECORD).exists()
+
+
+def test_push_removes_the_files_of_the_day_that_the_run_deleted(hub, tmp_path):
+    lead, older = f"data/live/{DAY}/risk_D3.parquet", "data/live/2026-12-04/run.json"
+    hub["files"] = {lead: b"1", older: b"{}", f"data/live/{DAY}/run.json": b'{"status": "ok"}'}
+    assert cloud_state.main(["pull", "--date", DAY.isoformat(), "--root", str(tmp_path)]) == 0
+    (tmp_path / lead).unlink()
+    (tmp_path / older).unlink()                                         # another day is not this run's to remove
+    assert cloud_state.main(["push", "--date", DAY.isoformat(), "--root", str(tmp_path)]) == 0
+    assert hub["commits"][0]["removed"] == [lead]
+
+
+def test_a_copied_day_answers_the_cell_detail_and_the_gauges_too(hub, tmp_path, monkeypatch):
+    import io
+
+    import pandas as pd
+    from aetherguard.alerts.store import ReplayStore
+
+    def parquet(frame):
+        out = io.BytesIO()
+        frame.to_parquet(out, index=False)
+        return out.getvalue()
+    alerts = pd.DataFrame({"cell_id": [1, 2], "date": pd.Timestamp(DAY), "risk": [0.1, 0.2]})
+    sensors = pd.DataFrame({"station": ["A"], "date": pd.Timestamp(DAY), "trust": [0.9]})
+    store = "data/processed/alerts/replay"
+    hub["files"] = {f"data/live/{DAY}/run.json": b"{}", f"data/live/{DAY}/alerts.parquet": parquet(alerts),
+                    f"{store}/live/alerts/{DAY}.parquet": parquet(alerts), f"{store}/live/sensors/{DAY}.parquet": parquet(sensors),
+                    f"{store}/store_manifest.json": json.dumps({"sets": {"live": {"dates": [str(DAY)], "source": "live runner",
+                                                                                 "thresholds": {"watch": 1e-6}}}}).encode()}
+    live, replay = tmp_path / "live", tmp_path / "replay"
+    monkeypatch.setattr(cloud_state, "REPO_ROOT", tmp_path / "tree")
+    assert cloud_state.main(["pull-live", "--missing", "--live-dir", str(tmp_path / "copy")]) == 0
+    assert not (tmp_path / "tree").exists()                      # a copy made elsewhere leaves this tree's store alone
+    assert cloud_state.main(["pull-live", "--missing", "--live-dir", str(live), "--replay-dir", str(replay)]) == 0
+    held = ReplayStore(replay)
+    assert held.cell(2, str(DAY))[1]["risk"] == 0.2 and held.sensors(str(DAY))[1]["trust"].tolist() == [0.9]
+    assert held.manifest["sets"]["live"]["thresholds"] == {"watch": 1e-6}

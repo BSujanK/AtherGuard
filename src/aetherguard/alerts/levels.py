@@ -221,6 +221,23 @@ def raw_level(risk, risk_hi, thresholds: "Thresholds | RegionThresholds | np.nda
     return np.where(uncertain, WATCH, level_from_risk(risk, thresholds, region)).astype(np.int8), uncertain
 
 
+def _hold_release(release, cap, n: int) -> tuple[np.ndarray | None, np.ndarray | None]:
+    """The checked arrays of `apply_hysteresis`: release per (row, held level) and the cap of every level."""
+    if (release is None) != (cap is None):
+        raise ValueError("`release` and `cap` go together")
+    if release is None:
+        return None, None
+    release = np.asarray(release, dtype=bool)
+    cap = np.asarray(cap, dtype=np.int8)
+    if release.shape == (n,):
+        release = np.repeat(release[:, None], 4, axis=1)
+    if release.shape != (n, 4):
+        raise ValueError("release must have one flag per row, or one per row and held level (rows, 4)")
+    if cap.shape != (4,) or (cap < NORMAL).any() or (cap > np.arange(4)).any():
+        raise ValueError(f"cap must map each level 0-3 to a level not above it, got {cap.tolist()}")
+    return release, cap
+
+
 def apply_hysteresis(cell_id, date, raw, risk, thresholds: "Thresholds | RegionThresholds | np.ndarray",
                      exit_factor: float, exit_days: int, region=None, release=None, cap=None,
                      blind_hold_days: int | None = None) -> np.ndarray:
@@ -238,17 +255,7 @@ def apply_hysteresis(cell_id, date, raw, risk, thresholds: "Thresholds | RegionT
         raise ValueError("cell_id, date, raw level and risk must have the same length")
     if exit_days < 1 or not 0 < exit_factor <= 1:
         raise ValueError("exit_days must be >= 1 and exit_factor in (0, 1]")
-    if (release is None) != (cap is None):
-        raise ValueError("`release` and `cap` go together")
-    if release is not None:
-        release = np.asarray(release, dtype=bool)
-        cap = np.asarray(cap, dtype=np.int8)
-        if release.shape == (n,):
-            release = np.repeat(release[:, None], 4, axis=1)
-        if release.shape != (n, 4):
-            raise ValueError("release must have one flag per row, or one per row and held level (rows, 4)")
-        if cap.shape != (4,) or (cap < NORMAL).any() or (cap > np.arange(4)).any():
-            raise ValueError(f"cap must map each level 0-3 to a level not above it, got {cap.tolist()}")
+    release, cap = _hold_release(release, cap, n)
     if blind_hold_days is not None and int(blind_hold_days) < 0:
         raise ValueError("blind_hold_days must be None or >= 0")
     order = np.lexsort((day, cell_id))

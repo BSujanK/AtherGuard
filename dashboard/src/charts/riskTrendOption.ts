@@ -35,6 +35,7 @@ export function logBounds(history: CellHistory, thresholds: Thresholds | null | 
   const values = trendPoints(history)
     .map((p) => p.risk)
     .filter((r): r is number => r !== null)
+    .map((r) => plotted(r, thresholds))
   if (values.length === 0 || values.some((r) => r <= 0)) return null
   const all = [...values, ...(thresholds ? [thresholds.watch, thresholds.emergency] : [])].map((r) => r * RISK_SCALE)
   return {
@@ -43,8 +44,11 @@ export function logBounds(history: CellHistory, thresholds: Thresholds | null | 
   }
 }
 
-const pointOf = (p: TrendPoint) => ({
-  value: Number((p.risk! * RISK_SCALE).toPrecision(4)),
+/** A risk as plotted: one above the highest chance the calibration measured is drawn at that chance. */
+const plotted = (risk: number, thresholds: Thresholds | null | undefined) => Math.min(risk, thresholds?.measured_max ?? 1)
+
+const pointOf = (p: TrendPoint, thresholds: Thresholds | null | undefined) => ({
+  value: Number((plotted(p.risk!, thresholds) * RISK_SCALE).toPrecision(4)),
   itemStyle: { color: LEVEL_POINT[p.level as 0 | 1 | 2 | 3] ?? TEXT_3 },
 })
 
@@ -75,7 +79,7 @@ export function buildRiskTrendOption(history: CellHistory, thresholds: Threshold
         if (!p) return ''
         const level = LEVELS[p.level as 0 | 1 | 2 | 3] ?? ''
         const kind = p.lead > 0 ? `<br/>Forecast ${LEAD_LABELS[p.lead as 1 | 2 | 3]}, not yet observed` : ''
-        return `${esc(p.date)}${kind}<br/>${level}<br/>${esc(describeRisk(p.risk, thresholds?.watch).primary)}`
+        return `${esc(p.date)}${kind}<br/>${level}<br/>${esc(describeRisk(p.risk, thresholds?.watch, thresholds?.measured_max).primary)}`
       },
     },
     xAxis: { type: 'category', data: points.map((p) => formatDayMonth(p.date)), boundaryGap: false, axisLabel: { color: TEXT_3, fontSize: 11 } },
@@ -90,7 +94,7 @@ export function buildRiskTrendOption(history: CellHistory, thresholds: Threshold
         symbol: 'circle',
         symbolSize: 8,
         connectNulls: false,
-        data: points.map((p) => (p.lead > 0 || p.risk === null ? '-' : pointOf(p))),
+        data: points.map((p) => (p.lead > 0 || p.risk === null ? '-' : pointOf(p, thresholds))),
         markLine: {
           silent: true,
           symbol: 'none',
@@ -116,8 +120,8 @@ export function buildRiskTrendOption(history: CellHistory, thresholds: Threshold
               lineStyle: { type: 'dashed', width: 2 },
               data: points.map((p, i) => {
                 if (p.risk === null) return '-'
-                if (p.lead > 0) return pointOf(p)
-                return i === lastObserved ? { value: Number((p.risk * RISK_SCALE).toPrecision(4)), symbolSize: 0 } : '-'
+                if (p.lead > 0) return pointOf(p, thresholds)
+                return i === lastObserved ? { value: Number((plotted(p.risk, thresholds) * RISK_SCALE).toPrecision(4)), symbolSize: 0 } : '-'
               }),
             },
           ]
@@ -129,10 +133,10 @@ export function buildRiskTrendOption(history: CellHistory, thresholds: Threshold
 export function riskTrendSummary(history: CellHistory, thresholds: Thresholds | null | undefined): string {
   const last = history.risk.length - 1
   const ahead = history.forecast
-    .map((f) => `${LEAD_LABELS[f.lead as 1 | 2 | 3] ?? `D+${f.lead}`} ${describeRisk(f.risk, thresholds?.watch).primary}`)
+    .map((f) => `${LEAD_LABELS[f.lead as 1 | 2 | 3] ?? `D+${f.lead}`} ${describeRisk(f.risk, thresholds?.watch, thresholds?.measured_max).primary}`)
     .join(', ')
   return (
-    `${history.dates.length} days to ${history.dates[last] ?? 'n/a'}; latest ${describeRisk(history.risk[last] ?? null, thresholds?.watch).primary}` +
+    `${history.dates.length} days to ${history.dates[last] ?? 'n/a'}; latest ${describeRisk(history.risk[last] ?? null, thresholds?.watch, thresholds?.measured_max).primary}` +
     (ahead ? `; forecast ${ahead}` : '')
   )
 }

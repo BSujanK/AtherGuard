@@ -1,5 +1,5 @@
 {
-  "created_utc": "2026-10-03T16:13:14Z",
+  "created_utc": "2026-12-27T16:24:16Z",
   "provisional": null,
   "thresholds": {
     "watch": 4.134155079431125e-06,
@@ -67,29 +67,29 @@
             "watch": {
               "threshold": 4.134155079431125e-06,
               "alerts_per_1000_cell_days": 218.03447760963832,
-              "recall": 0.8625,
+              "recall": 0.8117647058823529,
               "implied_cost_ratio": 4.134155079431125e-06,
               "cost_ratio": 4.134155079431125e-06,
-              "expense": 1.7717011269998203e-06,
-              "relative_expense": 0.42855216917591127
+              "expense": 2.0928325820213113e-06,
+              "relative_expense": 0.5062298200746965
             },
             "warning": {
               "threshold": 1.5830874747827032e-05,
               "alerts_per_1000_cell_days": 91.39789943213803,
-              "recall": 0.6875,
+              "recall": 0.6470588235294118,
               "implied_cost_ratio": 1.5830874747827032e-05,
               "cost_ratio": 1.5830874747827032e-05,
-              "expense": 3.4248922978947204e-06,
-              "relative_expense": 0.5410959136448474
+              "expense": 3.6808666461002558e-06,
+              "relative_expense": 0.5815370901154355
             },
             "emergency": {
               "threshold": 3.697191461958891e-05,
               "alerts_per_1000_cell_days": 35.170316707011516,
-              "recall": 0.3875,
+              "recall": 0.36470588235294116,
               "implied_cost_ratio": 3.697191461958891e-05,
               "cost_ratio": 3.697191461958891e-05,
-              "expense": 5.1771618019848325e-06,
-              "relative_expense": 0.8179355295505703
+              "expense": 5.3214382527915885e-06,
+              "relative_expense": 0.840729647197629
             }
           },
           "ratios": [

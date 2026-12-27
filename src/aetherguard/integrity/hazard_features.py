@@ -51,7 +51,6 @@ MIN_DISTANCE_KM = 1.0
 MIN_TRUST = 1e-3
 STUCK_CONFIRM_DAYS = 3
 DUPLICATE_CONFIRM_DAYS = 7
-PREFIX = "integ_"
 COLUMNS = ["integ_n_st_100km", "integ_frac_trusted_100km", "integ_trw_rain_1", "integ_trw_rain_3",
            "integ_st_minus_grid_1", "integ_max_st_rain_1_100km", "integ_n_flagged_100km_7d", "integ_dist_nearest_km"]
 MANIFEST_NAME = "integ_manifest.json"
@@ -93,7 +92,8 @@ def causal_flags(oof: pd.DataFrame) -> pd.Series:
     reason = frame["l1_reason"].to_numpy()
     confirm = np.where(pd.Series(reason).str.contains("duplicate_block", regex=False).to_numpy(), DUPLICATE_CONFIRM_DAYS,
                        np.where(pd.Series(reason).str.contains("stuck", regex=False).to_numpy(), STUCK_CONFIRM_DAYS, 1))
-    causal = frame["flagged"].to_numpy() & (~only | (position >= confirm))
+    causal = frame["flagged"].to_numpy() & (~only | (position >= confirm))      # such a day keeps the engine's trust of 0, so its
+    # weight is MIN_TRUST before the run is confirmed: a small look ahead of the frozen `integ_` tables (docs/model-card.md)
     return pd.Series(causal, index=frame.index).reindex(oof.index)
 
 
@@ -101,7 +101,7 @@ def station_days(oof: pd.DataFrame, values: pd.DataFrame, meta: pd.DataFrame) ->
     """Matrices from the OOF engine outputs (real series) and the station values."""
     flagged = oof.assign(causal=causal_flags(oof))
 
-    def wide(column, fill=None):
+    def wide(column):
         out = flagged.pivot(index="date", columns="station", values=column)
         return out.reindex(index=values.index, columns=list(values.columns))
 
@@ -290,7 +290,7 @@ def build_integ(features_dir, out_dir, oof_path=None, force: bool = False, stati
         result.to_parquet(out_dir / integ_name(name), index=False)
         reports[integ_name(name)] = {**_file_report(table, features), "seconds": round(time.perf_counter() - tick, 1)}
         rows[integ_name(name)] = len(result)
-    (out_dir / COLUMNS_NAME).write_text(json.dumps({c: "integ" for c in COLUMNS}, indent=2) + "\n", encoding="utf-8")
+    (out_dir / COLUMNS_NAME).write_text(json.dumps(dict.fromkeys(COLUMNS, "integ"), indent=2) + "\n", encoding="utf-8")
     changed = int((oof["flagged"] & ~causal_flags(oof)).sum())
     report = {"files": reports, "causal_flag_adjustment": {"flagged_days": int(oof["flagged"].sum()),
                                                            "days_unflagged_by_causality_rule": changed},

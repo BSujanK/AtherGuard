@@ -30,7 +30,7 @@ def test_a_bipad_incident_becomes_a_located_raw_row_bounded_by_its_ward():
     assert (row["event_date"], row["date_basis"], row["state"], row["district"]) == ("2024-07-03", "stated", "Nepal", "Kaski")
     assert row["place"] == "Thulogaau , Rolpa Municipality-10"
     assert (row["latitude"], row["longitude"]) == ("27.71000", "85.32000")
-    farthest = max(float(o._haversine_km(27.71, 85.32, y, x)) for x in (85.30, 85.34) for y in (27.70, 27.73))
+    farthest = max(float(o.haversine_km(27.71, 85.32, y, x)) for x in (85.30, 85.34) for y in (27.70, 27.73))
     assert float(row["accuracy_km"]) == pytest.approx(farthest, abs=0.01)
     assert (row["trigger"], row["how_found"], row["record_id"]) == ("unknown", "reported", "bipad:101")
     assert row["source_url"] == "https://bipadportal.gov.np/api/v1/incident/101/"

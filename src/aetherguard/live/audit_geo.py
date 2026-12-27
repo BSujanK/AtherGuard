@@ -237,8 +237,11 @@ class _Sums:
         ok = np.isfinite(x) & np.isfinite(y)
         x, y = x[ok].astype(np.float64), y[ok].astype(np.float64)
         self.n += len(x)
-        self.sx += x.sum(); self.sy += y.sum()
-        self.sxx += (x * x).sum(); self.syy += (y * y).sum(); self.sxy += (x * y).sum()
+        self.sx += x.sum()
+        self.sy += y.sum()
+        self.sxx += (x * x).sum()
+        self.syy += (y * y).sum()
+        self.sxy += (x * y).sum()
 
     def correlation(self) -> float:
         if self.n < 3:

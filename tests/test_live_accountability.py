@@ -1,7 +1,7 @@
 """Issue log, retry guard, district warnings, CAP drafts and health check (spec 2026-12-23, parts A, B, D, E, G)."""
 import json
 import xml.etree.ElementTree as ET
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pandas as pd
@@ -204,6 +204,24 @@ def test_a_missing_forecast_is_carried_from_the_newest_run_that_made_one(tmp_pat
     assert not (live(cfg) / DAY.isoformat() / "risk_D1.parquet").exists()
     text = (live_run.project_path(cfg["report_dir"]) / f"{DAY.isoformat()}.md").read_text(encoding="utf-8")
     assert f"carried from the run of {before}" in text and summary["issue"]["hash"] in text
+
+
+def test_the_bulletin_prints_the_hash_of_the_last_closed_month(cfg):
+    line = {"month": "2026-06", "previous": issue_log.GENESIS}
+    line["hash"] = issue_log.entry_hash(line)
+    issue_log.closed_file(live(cfg)).parent.mkdir(parents=True)
+    issue_log.write_line(issue_log.closed_file(live(cfg)), line)
+    summary = run(cfg)
+    text = (live_run.project_path(cfg["report_dir"]) / f"{DAY.isoformat()}.md").read_text(encoding="utf-8")
+    assert summary["issue"]["closed_month"] == {"month": "2026-06", "hash": line["hash"]}
+    assert f"last closed month 2026-06: sha256 `{line['hash']}`" in text
+
+
+def test_closed_months_that_cannot_be_read_do_not_look_like_a_failed_issue(cfg):
+    issue_log.closed_file(live(cfg)).parent.mkdir(parents=True)
+    issue_log.closed_file(live(cfg)).write_text("torn", encoding="utf-8")
+    summary = run(cfg)
+    assert summary["issue"]["status"] == "ok" and "closed_month" not in summary["issue"]
 
 
 # ------------------------------------------------------------------------------------------------------- CAP drafts

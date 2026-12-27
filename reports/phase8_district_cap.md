@@ -1,6 +1,6 @@
 # A district level an officer can act on: frequency-capped district rule (phase 8, development only)
 
-Today a district would take the highest level of any of its cells (R0). A district holds a median of 49 scored cells, so that puts districts on alert most days. This report caps how often a district may be at each level and shows what the cap costs in covered slides. Every number comes from `data/processed/alerts/district_cap/fit.json`: development years 2007-2017, out of fold, today's published cell levels (option A), district shares fitted leave-one-year-out. Nothing is wired.
+Today a district would take the highest level of any of its cells (R0). A district holds a median of 49 scored cells, so that puts districts on alert most days. This report caps how often a district may be at each level and shows what the cap costs in covered slides. Every number comes from `data/processed/alerts/district_cap/fit.json`: development years 2007-2017, out of fold, today's published cell levels (option A), district shares fitted leave-one-year-out. This module changes nothing in the live run, which later adopted the alternative rule for its district warnings (`configs/live_run.yaml`).
 
 ## The rules side by side
 

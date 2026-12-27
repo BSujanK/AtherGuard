@@ -136,7 +136,7 @@ def recall_table(doc: Doc, source: str, split: str, rows: list[tuple[str, str]])
     doc.table(header, body)
 
 
-def docs_text(sources: Sources, cfg: dict, name: str) -> str | None:
+def docs_text(sources: Sources, name: str) -> str | None:
     path = sources.resolve(name)
     return path.read_text(encoding="utf-8") if path.is_file() else None
 
@@ -169,7 +169,7 @@ def section_summary(doc: Doc) -> None:
         ["Day basis: peak lag of station vs CHIRPS on the UTC day", doc.val("day_basis", "products.chirps_utc.peak_lag_pearson", "{:+d}"), doc.s.label("day_basis")],
         ["Hazard v1 (disclosed history): test_2018 recall at the validation threshold",
          doc.val_vlh("hazard_v1", "overall_recall.test_2018.model.in_domain", "{:.3f}"), doc.s.label("hazard_v1")],
-        ["Hazard v1: false-alarm share at 90% recall minus best baseline, test_2018 (paired, vs intensity-duration)",
+        ["Hazard v1: false-alarm share at 90% recall, intensity-duration minus model, test_2018 (paired; positive favours the model)",
          doc.val_vlh("hazard_v1", "test_2018.paired_fa_at_headline_recall.intensity_duration", "{:.3f}"), doc.s.label("hazard_v1")],
         ["Hazard v2 (frozen, single test look): test_2018 in-domain recall at the Watch threshold (target 0.90)",
          doc.val_vlh("hazard_v2", "gate.recall_first_target.test_recall", "{:.3f}"), doc.s.label("hazard_v2")],
@@ -545,8 +545,8 @@ def assemble(cfg: dict, root: Path, data: Path, reports: Path) -> tuple[str, dic
     sources = Sources(cfg, root, data, reports)
     doc = Doc(sources)
     fr = cfg["finalreport"]
-    docs = {Path(p).name: text for p in fr["docs"] if (text := docs_text(sources, cfg, p)) is not None}
-    spec_text = docs_text(sources, cfg, fr["spec"])
+    docs = {Path(p).name: text for p in fr["docs"] if (text := docs_text(sources, p)) is not None}
+    spec_text = docs_text(sources, fr["spec"])
     doc.add("# AetherGuard: final report", "",
             "Assembled by `python -m aetherguard.finalreport` from the phase reports in `reports/` and the frozen data products. Every number is read from "
             "a source file (the JSON output lists each figure with its file and path); a source that is not there yet shows as `pending: <file>`.", "")

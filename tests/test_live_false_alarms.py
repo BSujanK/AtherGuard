@@ -138,7 +138,6 @@ def test_a_blind_hold_carries_its_code_and_stays_insufficient():
     assert out["reason_codes"].tolist() == ["hysteresis_hold;model_input_missing;held_while_blind", "model_input_missing"]
     assert json.loads(out["reasons_json"].iat[0])["codes"][-1] == "held_while_blind"
     assert out["confidence"].tolist() == ["Insufficient", "Insufficient"]
-    assert pr.reason_text(pr.CODE_HELD_WHILE_BLIND, blind_hold_days=2).startswith("held while the model inputs are missing")
 
 
 RERUN = Path(__file__).parent / "fixtures" / "false_alarms_2026-10-23_rerun"

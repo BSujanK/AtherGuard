@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -331,7 +330,6 @@ def climatology(cfg: dict, store, cell_ids):
 class E1Setup:
     def __init__(self, n_cells: int = E1_CELLS, seed: int = E1_SEED) -> None:
         from ..alerts.config import load_config_file as load_alert_config
-        from ..features import imerg_features as F
         from ..features import static_w5
         from ..ingest import imerg
         from . import forecast_choice as fc
@@ -421,12 +419,11 @@ def e1_day(setup: E1Setup, issue_day: date, lead: int, stored) -> dict | None:
 
 def e1_cached(setup_factory, cache: Path, day: date, lead: int, stored) -> dict | None:
     """`e1_day` reduced to what the study keeps (per candidate and reference: the level confusion and the paired risks),
-    read from `<cache>/<day>_L<lead>.npz` when an earlier run wrote it, so an interrupted study resumes where it stopped."""
+    read from `<cache>/<day>_L<lead>.npz` when an earlier run wrote it, so an interrupted study resumes where it stopped.
+    A file says nothing about the models that made it: use an empty `cache` after a change of model or forecast maps."""
     path = cache / f"{day.isoformat()}_L{lead}.npz"
     if path.is_file():
         with np.load(path, allow_pickle=False) as data:
-            if bool(data["missing"]):
-                return None
             out = {"source": str(data["source"])}
             for key in data.files:
                 if key.endswith("|conf"):
@@ -436,20 +433,18 @@ def e1_cached(setup_factory, cache: Path, day: date, lead: int, stored) -> dict 
     got = e1_day(setup_factory(), day, lead, stored)
     if got is None:                   # inputs missing now (a fetch still running): nothing is cached, a rerun tries again
         return None
-    arrays = {"missing": np.array(False), "source": np.array(got["source"])}
-    out = None
-    if got is not None:
-        out = {"source": got["source"]}
-        for name in E1_CANDIDATES:
-            risk, level, ok = got[name]
-            for ref_name in (("v4", "v3") if name == "c" else ("v4",)):
-                ref_risk, ref_level, ref_ok = got["ref"][ref_name]
-                both = ok & ref_ok
-                confusion = np.zeros((LEVELS, LEVELS), dtype=np.int64)
-                np.add.at(confusion, (ref_level[both].astype(int), level[both].astype(int)), 1)
-                entry = (confusion, risk[both].astype(np.float32), ref_risk[both].astype(np.float32))
-                out[(name, ref_name)] = entry
-                arrays[f"{name}|{ref_name}|conf"], arrays[f"{name}|{ref_name}|f"], arrays[f"{name}|{ref_name}|r"] = entry
+    arrays = {"source": np.array(got["source"])}
+    out = {"source": got["source"]}
+    for name in E1_CANDIDATES:
+        risk, level, ok = got[name]
+        for ref_name in (("v4", "v3") if name == "c" else ("v4",)):
+            ref_risk, ref_level, ref_ok = got["ref"][ref_name]
+            both = ok & ref_ok
+            confusion = np.zeros((LEVELS, LEVELS), dtype=np.int64)
+            np.add.at(confusion, (ref_level[both].astype(int), level[both].astype(int)), 1)
+            entry = (confusion, risk[both].astype(np.float32), ref_risk[both].astype(np.float32))
+            out[(name, ref_name)] = entry
+            arrays[f"{name}|{ref_name}|conf"], arrays[f"{name}|{ref_name}|f"], arrays[f"{name}|{ref_name}|r"] = entry
     cache.mkdir(parents=True, exist_ok=True)
     part = path.with_name(path.name + ".part.npz")
     np.savez_compressed(part, **arrays)

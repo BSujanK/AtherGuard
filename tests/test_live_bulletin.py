@@ -26,6 +26,15 @@ def test_every_section_is_present(summary):
     assert "11:00+05:30" in text
 
 
+def test_a_risk_above_the_highest_measured_chance_is_written_as_more_than_it(summary):
+    changed = copy.deepcopy(summary)
+    top = changed["leads"]["0"]["top_cells"][0]
+    top.update(risk=1.0, risk_lo=0.0003, risk_hi=1.0)
+    changed["model"]["measured_max"] = {"pooled": 0.5, top["region"]: 0.0171}
+    assert "| >0.0171 (0.0003->0.0171) |" in bulletin.render(changed)
+    assert set(summary["model"]["measured_max"]) >= {"pooled"}
+
+
 def test_numbers_come_from_the_summary(summary):
     text = bulletin.render(summary)
     lead0 = summary["leads"]["0"]

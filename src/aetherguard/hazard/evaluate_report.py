@@ -36,7 +36,6 @@ from . import cv
 from . import data as hd
 from . import evaluate as ev
 from . import freeze
-from . import metrics as mt
 from . import model as hm
 from .jsonio import dump_json, jsonable
 from .report import render_markdown
@@ -479,13 +478,18 @@ def run_evaluation(features_directory: Path | None = None, model_dir: Path | Non
     return result
 
 
-def record_evaluation(model_dir: Path, report_json: Path, rerun: bool) -> dict:
-    """Append this run to TEST_EVALUATION.json (the log of test evaluations of this frozen model)."""
+def recorded_evaluations(model_dir: Path) -> list[dict]:
     path = Path(model_dir) / EVALUATION_RECORD
-    runs = json.loads(path.read_text(encoding="utf-8"))["runs"] if path.is_file() else []
+    return json.loads(path.read_text(encoding="utf-8"))["runs"] if path.is_file() else []
+
+
+def record_evaluation(model_dir: Path, report_json: Path, rerun: bool) -> dict:
+    """Append this run to TEST_EVALUATION.json (the log of test evaluations of this frozen model) with the checksum of its report,
+    which must be in its final form."""
+    runs = recorded_evaluations(model_dir)
     runs.append({"utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "rerun": rerun,
                  "report_sha256": sha256_file(report_json)})
-    dump_json(path, {"runs": runs})
+    dump_json(Path(model_dir) / EVALUATION_RECORD, {"runs": runs})
     return {"runs": len(runs)}
 
 
@@ -532,9 +536,9 @@ def main(argv=None) -> int:
     check_single_evaluation(model_dir, args.rerun)
     result = run_evaluation(args.features, model_dir, cfg, progress=lambda m: print(m, flush=True),
                             reports_dir=args.out, external=freeze.default_external_files(args.config))
+    result["meta"]["test_evaluations_recorded"] = len(recorded_evaluations(model_dir)) + 1
     json_path, md_path = write_report(result, args.out, stem)
-    result["meta"]["test_evaluations_recorded"] = record_evaluation(model_dir, json_path, args.rerun)["runs"]
-    write_report(result, args.out, stem)
+    record_evaluation(model_dir, json_path, args.rerun)
     print(f"wrote {hm.display_path(md_path)} and {hm.display_path(json_path)} "
           f"in {result['meta']['evaluation_seconds']:.0f}s")
     return 0

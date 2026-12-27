@@ -32,18 +32,19 @@ export function thresholdsOfCell(
   mode: Pick<ModeResponse, 'thresholds' | 'thresholds_by_region'> | null | undefined,
 ): ScopedThresholds {
   if (detail?.thresholds && detail.thresholdsRegion) {
-    return { thresholds: detail.thresholds, scope: detail.thresholdsRegion === 'pooled' ? ALL_INDIA : scopeLabel(detail.thresholdsRegion) }
+    const measured_max = detail.thresholds.measured_max ?? thresholdsFor(mode, detail.region).thresholds?.measured_max
+    return { thresholds: { ...detail.thresholds, measured_max }, scope: detail.thresholdsRegion === 'pooled' ? ALL_INDIA : scopeLabel(detail.thresholdsRegion) }
   }
   return thresholdsFor(mode, detail?.region)
 }
 
-/** The Watch threshold of the cell at a point: its region's, else the pooled one; undefined when none is known. */
-export function watchAt(mode: Pick<ModeResponse, 'thresholds' | 'thresholds_by_region'> | null | undefined, lat: number, lon: number): number | undefined {
-  return thresholdsFor(mode, regionOf(lat, lon)).thresholds?.watch
+/** The thresholds of the cell at a point: its region's, else the pooled ones; null when none are known. */
+export function thresholdsAt(mode: Pick<ModeResponse, 'thresholds' | 'thresholds_by_region'> | null | undefined, lat: number, lon: number): Thresholds | null {
+  return thresholdsFor(mode, regionOf(lat, lon)).thresholds
 }
 
-/** `watchAt` for a cell id. */
-export function watchForCell(mode: Pick<ModeResponse, 'thresholds' | 'thresholds_by_region'> | null | undefined, cell: number): number | undefined {
+/** `thresholdsAt` for a cell id. */
+export function thresholdsForCell(mode: Pick<ModeResponse, 'thresholds' | 'thresholds_by_region'> | null | undefined, cell: number): Thresholds | null {
   const { lat, lon } = cellCenter(cell)
-  return watchAt(mode, lat, lon)
+  return thresholdsAt(mode, lat, lon)
 }

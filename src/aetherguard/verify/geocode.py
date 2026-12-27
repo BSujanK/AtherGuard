@@ -58,6 +58,7 @@ import numpy as np
 import pandas as pd
 
 from ..config import PROJECT_ROOT, data_root
+from ..grid import haversine_km
 from ..http import download
 from ..manifest import Manifest
 from ..serve.places import (ADMIN1_FILE, ADMIN2_FILE, CITY_COLUMNS, GEONAMES_BASE, GEONAMES_LICENCE, _write_atomic,
@@ -92,7 +93,6 @@ DISTRICT_ALIASES = {                                   # folded district in a re
 }
 IN_SOURCE_LABEL = "GeoNames India dump (all features)"
 TABLE_SOURCE_LABEL = "GeoNames India places: every feature with district and state names"
-EARTH_RADIUS_KM = 6371.0088
 
 
 class GeocodeError(RuntimeError):
@@ -116,12 +116,6 @@ def canonical_state(state: str | None) -> str | None:
 
 def _district_key(district: str | None) -> str:
     return re.sub(r" district$", "", fold(district))
-
-
-def _given_districts(district: str | None) -> list[str]:
-    """The folded spellings of a district as a report gives it: as written, and without a bracketed part."""
-    keys = [_district_key(district), _district_key(re.sub(r"\(.*?\)", " ", district or ""))]
-    return [key for i, key in enumerate(keys) if key and key not in keys[:i]]
 
 
 def _edit_distance(a: str, b: str) -> int:
@@ -252,19 +246,13 @@ def _index(places: pd.DataFrame) -> _Index:
 
 # --- geocoding --------------------------------------------------------------------------------------------------
 
-def _haversine_km(lat, lon, lat0: float, lon0: float) -> np.ndarray:
-    p, p0 = np.radians(lat), np.radians(lat0)
-    a = np.sin((p - p0) / 2) ** 2 + np.cos(p) * np.cos(p0) * np.sin(np.radians(lon - lon0) / 2) ** 2
-    return 2 * EARTH_RADIUS_KM * np.arcsin(np.sqrt(a))
-
-
 def merge_points(lat: np.ndarray, lon: np.ndarray, accuracy_km: float) -> tuple[float, float, float] | None:
     """The one place several candidate points denote: the point itself, or their centroid with accuracy equal to the distance
     to the farthest one (never below `accuracy_km`); None when that spread exceeds 10 km."""
     if len(lat) == 1:
         return float(lat[0]), float(lon[0]), accuracy_km
     centre_lat, centre_lon = float(lat.mean()), float(lon.mean())
-    spread = float(_haversine_km(lat, lon, centre_lat, centre_lon).max())
+    spread = float(haversine_km(lat, lon, centre_lat, centre_lon).max())
     if spread > MAX_SPREAD_KM:
         return None
     return centre_lat, centre_lon, max(spread, accuracy_km)

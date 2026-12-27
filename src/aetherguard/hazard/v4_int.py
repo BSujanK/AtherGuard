@@ -90,7 +90,7 @@ NO_GAIN = "no comparison is higher"
 NO_KEYS = pd.DataFrame({"cell_id": np.zeros(0, dtype=np.int64), "date": pd.to_datetime([])})   # v4-int drops no positives
 FEATURES_TAG = "training_style+iint"
 STAGE_ONE_RULE = ("pooled OOF FA@90 is a false-alarm share (lower is better); passes when the paired bootstrap interval of "
-                  "v4_int - C0 has lower bound <= 0, i.e. v4-int is not significantly worse")
+                  "candidate - C0 has lower bound <= 0, i.e. the candidate is not significantly worse")
 
 
 class StageOneError(RuntimeError):
@@ -262,12 +262,12 @@ def compare(frames: dict[str, pd.DataFrame], study: dict) -> dict:
 
 
 def stage_one(difference: dict) -> dict:
-    """Spec section 3, development: passes when the interval of v4_int - C0 has a lower bound <= 0 (it includes 0 or lies
-    below it). FA@90 is a false-alarm share, so a negative difference favours v4-int; only an interval wholly above 0 fails."""
+    """Spec section 3, development: passes when the interval of candidate - C0 has a lower bound <= 0 (it includes 0 or lies
+    below it). FA@90 is a false-alarm share, so a negative difference favours the candidate; only an interval wholly above 0 fails."""
     lo, hi = float(difference["ci_lo"]), float(difference["ci_hi"])
     return {"rule": STAGE_ONE_RULE, "difference": float(difference["point_difference"]), "ci": [lo, hi],
             "level": difference.get("level"), "passed": bool(lo <= 0),
-            "verdict": "favours v4-int" if hi < 0 else "includes zero" if lo <= 0 else "significantly worse than v3"}
+            "verdict": "favours the candidate" if hi < 0 else "includes zero" if lo <= 0 else "significantly worse than v3"}
 
 
 def check_reproduction(result: cv.CVResult, selected: dict, tolerance: float) -> dict:
@@ -291,7 +291,7 @@ def fit_model(study: dict, candidate: vc.Candidate, dev: hd.Development, layout:
     added = list(study["candidates"][candidate.name].get("add_increasing", []))
     model.card.update(
         protocol="v2 (year-blocked CV over 2007-2017); W3 rain-intensity challenger, spec 2026-11-06",
-        description=f"W3 challenger {candidate.name}: {candidate.description}",
+        description=f"Challenger {candidate.name}: {candidate.description}",
         monotone_assumptions={"increasing": [*base["monotone"]["increasing"], *added], "decreasing": base["monotone"]["decreasing"]},
         intensity={"group": ii.GROUP, "lag_days": lag_days, "inputs": added})
     if static_inputs(study):
@@ -311,7 +311,7 @@ def load_development(study: dict, features_dir: Path | None, lag_days: int) -> h
     root, table = Path(features_dir or hd.features_dir()), sw.static_table()
     samples = pd.concat([hd.load_table(hd.SAMPLE_NAMES[s], root, extras, use) for s in hd.DEVELOPMENT_SPLITS], ignore_index=True)
     universe = pd.concat([hd.load_table(hd.UNIVERSE_NAMES[s], root, extras, use) for s in hd.DEVELOPMENT_SPLITS], ignore_index=True)
-    column_map = {**hd.load_column_map(root, extras, use, meta), **{c: sw.GROUP for c in sw.STATIC_COLUMNS}}
+    column_map = {**hd.load_column_map(root, extras, use, meta), **dict.fromkeys(sw.STATIC_COLUMNS, sw.GROUP)}
     return hd.build_development(sw.join_static(samples, table), sw.join_static(universe, table), column_map)
 
 
@@ -405,7 +405,7 @@ def decide(stage: dict, scores: dict | None = None, incumbent: str = "v3_ranked"
     """
     if not stage["passed"]:
         return {"adopt": False, "stage": 1, "conditions": [], "failed": ["stage 1"],
-                "reason": "the paired FA@90 interval of v4_int - C0 lies wholly above 0: v4-int is not evaluated on the "
+                "reason": "the paired FA@90 interval of candidate - C0 lies wholly above 0: the candidate is not evaluated on the "
                           "held-out set and is not adopted"}
     if scores is None:
         raise ValueError("stage 1 passed: the held-out scores are required to decide")
@@ -930,12 +930,6 @@ def require_preflight(study: dict, lag_days: int, features_dir: Path) -> dict:
 
 # ---------------------------------------------------------------------------------------- the held-out look
 
-def refuse_second_look(*paths: Path) -> None:
-    for path in paths:
-        if Path(path).exists():
-            raise FileExistsError(f"{Path(path).name} exists: the held-out look has been taken and is not repeated ({path})")
-
-
 def evaluate_once(path: Path, committed: Path, build: Callable[[], tuple[dict[str, op.HeldOut], dict]],
                   boot: dict = bt.BOOTSTRAP, published: dict | None = None, context: dict | None = None,
                   expect: dict | None = None, incumbent: str = "v3_ranked") -> dict:
@@ -953,7 +947,7 @@ def evaluate_once(path: Path, committed: Path, build: Callable[[], tuple[dict[st
     exclusively, so two runs cannot both store a result.
     """
     path = Path(path)
-    refuse_second_look(path, committed)
+    op.refuse_second_look(path, committed)
     marker = path.with_suffix(".started")
     if marker.exists():
         raise LookStartedError(f"{marker.name} exists without {path.name}: a look was started and not completed; "
@@ -986,7 +980,7 @@ def run_heldout(study: dict, say=print, build: Callable = build_heldout, feature
     """Stage 2: refuses a second look, any look while stage 1 has not passed, and any look without a current passed preflight;
     otherwise the one look."""
     out = output_dir(study)
-    refuse_second_look(out / HELDOUT, report_path(study))
+    op.refuse_second_look(out / HELDOUT, report_path(study))
     if (out / STARTED).exists():
         raise LookStartedError(f"{STARTED} exists without {HELDOUT}: a look was started and not completed; "
                                "this needs a human decision, it is not rerun")

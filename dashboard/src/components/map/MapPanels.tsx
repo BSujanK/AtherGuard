@@ -1,6 +1,7 @@
 import { sourceName } from '../../data/certainty'
 import { useMode, usePlaces } from '../../data/hooks'
 import {
+  daysAgo,
   describeOdds,
   describePlace,
   describeRisk,
@@ -11,7 +12,7 @@ import {
   oddsWhen,
   spokenRisk,
 } from '../../data/summary'
-import { watchForCell } from '../../data/thresholds'
+import { thresholdsForCell } from '../../data/thresholds'
 import { CONFIDENCES, LEVELS } from '../../data/types'
 import { LEVEL_HEX } from '../../scene/levelColors'
 import type { MapModel } from '../../scene/useMapModel'
@@ -60,7 +61,7 @@ export function AlertList({ model }: { model: MapModel }) {
   const mode = useMode().data
   if (!grid || !visible) return null
 
-  const today = mode?.mode === 'live' && mode.latest_date === grid.date
+  const today = mode?.mode === 'live' && mode.latest_date === grid.date && daysAgo(grid.date) === 0
   const total = alertCount(grid, visible)
   const top = topAlerts(grid, visible, LIST_LENGTH)
   return (
@@ -82,8 +83,9 @@ export function AlertList({ model }: { model: MapModel }) {
         <ol className={styles.alerts} aria-label="Top alerts">
           {top.map((a) => {
             const where = describePlace(a.cell, places?.lookup(a.cell), places?.farKm)
-            const risk = describeRisk(a.risk, watchForCell(model.mode, a.cell))
-            const oddsFor = oddsOptions(a.flags)
+            const thresholds = thresholdsForCell(model.mode, a.cell)
+            const risk = describeRisk(a.risk, thresholds?.watch, thresholds?.measured_max)
+            const oddsFor = { ...oddsOptions(a.flags), measuredMax: thresholds?.measured_max }
             const odds = describeOdds(a.risk, oddsWhen(grid.date, grid.lead, today), oddsFor)
             const label = `Cell ${a.cell}, ${where.primary}, ${LEVELS[a.level as 0 | 1 | 2 | 3]}, risk ${spokenRisk(risk)}, ${CONFIDENCES[a.confidence as 0 | 1 | 2]} confidence`
             return (

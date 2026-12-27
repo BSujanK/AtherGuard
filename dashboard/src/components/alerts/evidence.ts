@@ -39,7 +39,7 @@ export function rainRows(detail: RainInput): RainRow[] {
   const model = forecastShortName(detail.forecastSource)
   const forecast = detail.forecast
   const sources = forecast ? (detail.forecastRain?.observed ?? NO_EVIDENCE) : detail.sources
-  const through = forecast ? ` on ${formatDate(detail.forecastRain?.observedDate ?? detail.issuedDate)}` : ' today'
+  const through = forecast ? ` on ${formatDate(detail.forecastRain?.observedDate ?? detail.issuedDate)}` : ' on this day'
   const target = forecast ? (detail.forecastRain?.days.find((d) => d.date === detail.targetDate) ?? null) : null
   return [
     {
@@ -54,7 +54,7 @@ export function rainRows(detail: RainInput): RainRow[] {
       label: 'IMD',
       value: sources.imd1,
       detail: !forecast && sources.rainSource === 'imd' ? 'IMD gauge-based grid, the rain the model used' : `IMD gauge-based grid${forecast ? through : ''}`,
-      missing: forecast ? `IMD has no value for this cell${through}` : 'IMD has no value for this cell today; it usually publishes a day late',
+      missing: forecast ? `IMD has no value for this cell${through}` : 'IMD has no value for this cell on this day; it usually publishes a day late',
     },
     {
       key: 'gauges',

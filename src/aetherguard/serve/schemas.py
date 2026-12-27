@@ -1,4 +1,4 @@
-"""Pydantic response models of the AetherGuard API (read-only, replay data)."""
+"""Pydantic response models of the AetherGuard API (read-only)."""
 from __future__ import annotations
 
 from pydantic import BaseModel
@@ -9,6 +9,7 @@ class ThresholdsOut(BaseModel):
     warning: float
     emergency: float
     source: str
+    measured_max: float | None = None       # the highest chance the calibration measured; None: the run does not record it
 
 
 class StoreSet(BaseModel):

@@ -57,14 +57,16 @@ def feature_names() -> dict[str, list[str]]:
 # ------------------------------------------------------------------------------------------ pure numerics
 
 def aligned_chirps(utc: np.ndarray) -> np.ndarray:
-    """(n, 31) UTC days D-30..D -> (n, 30) IMD-day totals D-29..D, 0.875 * UTC(d-1) + 0.125 * UTC(d); NaN-propagating."""
+    """(n, 31) UTC days D-30..D -> (n, 30) IMD-day totals D-29..D, 0.875 * UTC(d-1) + 0.125 * UTC(d); NaN-propagating.
+    Daily products cannot be cut at 03:00 UTC, so an eighth of the whole UTC day d stands for its first three hours: the total of
+    IMD day d holds a little rain that fell after the day ended (08:30 IST)."""
     utc = np.asarray(utc, dtype=np.float64)
     return IMD_SHARE_OF_PREVIOUS_UTC_DAY * utc[:, :-1] + IMD_SHARE_OF_CURRENT_UTC_DAY * utc[:, 1:]
 
 
 def trailing_window_sums(daily: np.ndarray, window: int) -> np.ndarray:
     """(P, T) trailing `window`-day sums ending at each column; NaN while the window starts before the first column
-    and whenever any day in it is NaN (the rule of `ingest.align.trailing_sums` with max_missing = 0)."""
+    and whenever any day in it is NaN."""
     daily = np.asarray(daily, dtype=np.float64)
     missing = np.isnan(daily)
     zero = np.zeros((daily.shape[0], 1))
@@ -213,7 +215,6 @@ class FeatureContext:
 
 
 def _chunk_features(cells: np.ndarray, days: np.ndarray, terrain_cells: np.ndarray, ctx: FeatureContext) -> tuple:
-    n = len(cells)
     imd_pix, chi_pix = ctx.imd.pixels(cells), ctx.chirps.pixels(cells)
     imd = ctx.imd.gather(imd_pix, days - (LOOKBACK - 1), LOOKBACK).astype(np.float64)
     chi = aligned_chirps(ctx.chirps.gather(chi_pix, days - LOOKBACK, LOOKBACK + 1))

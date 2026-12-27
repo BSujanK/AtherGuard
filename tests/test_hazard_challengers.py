@@ -126,9 +126,17 @@ def synthetic_pair(seed=0, n_pos=60, n_neg=600, gains=(2.0, 0.6)):
     return [hand_frame(base_p + gain, base_n, strata=strata) for gain in gains]
 
 
+def paired_fa_difference(oof_a: pd.DataFrame, oof_b: pd.DataFrame, n_boot: int, seed: int, level: float = 0.95) -> dict:
+    """Bootstrap of FA@90(a) - FA@90(b) on identical rows, resampling like the protocol-v2 bootstrap (positives as
+    events, universe rows iid within each year-region stratum) with the SAME resample indices for both scorings.
+    Reports the point and mean difference, its percentile CI, SE and whether the CI excludes zero."""
+    out = ch.paired_fa_differences({"a": oof_a, "b": oof_b}, [("a", "b")], n_boot, seed, level)
+    return out["differences"]["a-b"]
+
+
 def test_identical_scorings_have_a_zero_difference_and_a_degenerate_interval():
     a, _ = synthetic_pair()
-    out = ch.paired_fa_difference(a, a.copy(), n_boot=200, seed=1)
+    out = paired_fa_difference(a, a.copy(), n_boot=200, seed=1)
     assert out["point_difference"] == 0.0 and out["mean_difference"] == 0.0
     assert (out["ci_lo"], out["ci_hi"], out["se"]) == (0.0, 0.0, 0.0) and not out["excludes_zero"]
     assert out["share_a_better"] == 0.0 and out["share_tied"] == 1.0
@@ -140,10 +148,10 @@ def test_a_clearly_better_scoring_has_a_negative_difference_that_excludes_zero()
     neg = rng.uniform(0, 0.65, 400)
     good = hand_frame(rng.uniform(0.6, 1.0, 50), neg, strata=strata)
     weak = good.assign(score=np.r_[rng.uniform(0.3, 1.0, 50), neg])
-    out = ch.paired_fa_difference(good, weak, n_boot=300, seed=2)
+    out = paired_fa_difference(good, weak, n_boot=300, seed=2)
     assert out["point_difference"] < -0.2 and out["ci_hi"] < 0 and out["excludes_zero"]
     assert out["se"] > 0 and out["ci_lo"] < out["mean_difference"] < out["ci_hi"]
-    reverse = ch.paired_fa_difference(weak, good, n_boot=300, seed=2)
+    reverse = paired_fa_difference(weak, good, n_boot=300, seed=2)
     assert reverse["ci_lo"] > 0 and reverse["excludes_zero"]
     assert reverse["mean_difference"] == pytest.approx(-out["mean_difference"], abs=1e-12)
 
@@ -152,14 +160,14 @@ def test_point_difference_matches_hand_computed_false_alarm_shares():
     pos = np.arange(10, 0, -1, dtype=float)                      # 10 positives, 90% recall -> the 9th highest = 2
     neg_a = np.r_[[5.0, 2.5], np.zeros(8)]                        # 2 of 10 equal-weight negatives >= 2  -> 0.2
     neg_b = np.r_[[5.0, 4.0, 3.0, 2.0], np.zeros(6)]              # 4 of 10                               -> 0.4
-    out = ch.paired_fa_difference(hand_frame(pos, neg_a), hand_frame(pos, neg_b), n_boot=50, seed=4)
+    out = paired_fa_difference(hand_frame(pos, neg_a), hand_frame(pos, neg_b), n_boot=50, seed=4)
     assert out["fa_a"] == pytest.approx(0.2) and out["fa_b"] == pytest.approx(0.4)
     assert out["point_difference"] == pytest.approx(-0.2)
 
 
 def test_pairing_resamples_like_the_existing_bootstrap_with_shared_indices():
     a, b = synthetic_pair(seed=5)
-    out = ch.paired_fa_difference(a, b, n_boot=120, seed=9)
+    out = paired_fa_difference(a, b, n_boot=120, seed=9)
     sets = {n: ch.score_set(f) for n, f in (("a", a), ("b", b))}
     neg = a[a["kind"] == "universe"]
     boots = mt.bootstrap_metrics(sets, neg["weight"].to_numpy(), neg["stratum"].to_numpy(), recalls=[0.9],
@@ -176,7 +184,7 @@ def test_many_pairs_in_one_bootstrap_equal_the_single_pair_calls():
     frames = {"a": a, "b": b, "c": c}
     both = ch.paired_fa_differences(frames, [("a", "b"), ("c", "b"), ("a", "c")], n_boot=80, seed=3)
     for x, y in (("a", "b"), ("c", "b"), ("a", "c")):
-        single = ch.paired_fa_difference(frames[x], frames[y], n_boot=80, seed=3)
+        single = paired_fa_difference(frames[x], frames[y], n_boot=80, seed=3)
         assert both["differences"][f"{x}-{y}"] == single
     assert set(both["metrics"]) == {"a", "b", "c"}
     assert both["metrics"]["a"]["fa_at_recall_0.9"]["lo"] <= both["metrics"]["a"]["fa_at_recall_0.9"]["value"] <= both["metrics"]["a"]["fa_at_recall_0.9"]["hi"]
@@ -185,13 +193,13 @@ def test_many_pairs_in_one_bootstrap_equal_the_single_pair_calls():
 def test_pairing_refuses_different_rows_and_nan_scores():
     a, b = synthetic_pair(seed=7)
     with pytest.raises(ValueError, match="same rows"):
-        ch.paired_fa_difference(a, b.assign(cell_id=b["cell_id"] + 1), n_boot=10, seed=1)
+        paired_fa_difference(a, b.assign(cell_id=b["cell_id"] + 1), n_boot=10, seed=1)
     with pytest.raises(ValueError, match="same rows"):
-        ch.paired_fa_difference(a, b.iloc[::-1].reset_index(drop=True), n_boot=10, seed=1)
+        paired_fa_difference(a, b.iloc[::-1].reset_index(drop=True), n_boot=10, seed=1)
     with pytest.raises(ValueError, match="same rows"):
-        ch.paired_fa_difference(a, b.iloc[:-1], n_boot=10, seed=1)
+        paired_fa_difference(a, b.iloc[:-1], n_boot=10, seed=1)
     with pytest.raises(ValueError, match="NaN"):
-        ch.paired_fa_difference(a, b.assign(score=np.nan), n_boot=10, seed=1)
+        paired_fa_difference(a, b.assign(score=np.nan), n_boot=10, seed=1)
 
 
 def test_oof_files_round_trip_and_follow_the_layout_order(tmp_path):

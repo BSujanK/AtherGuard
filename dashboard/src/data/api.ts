@@ -258,7 +258,8 @@ export function parseThresholds(raw: unknown): Thresholds | null {
   const { watch, warning, emergency } = raw
   const ok = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0
   if (!ok(watch) || !ok(warning) || !ok(emergency)) return null
-  return { watch, warning, emergency, source: textOrNull(raw.source) }
+  const top = shareOrNull(raw.measured_max)
+  return { watch, warning, emergency, source: textOrNull(raw.source), ...(top ? { measured_max: top } : {}) }
 }
 
 const shareOrNull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1 ? v : null)

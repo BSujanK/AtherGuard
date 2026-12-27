@@ -1,0 +1,12 @@
+{
+  "probed_utc": "2026-10-15",
+  "obtainable": true,
+  "used": false,
+  "source_url": "https://gpm.nasa.gov/sites/default/files/downloads/global-landslide-susceptibility-map-2-27-23.tif",
+  "reference_page": "https://gpm.nasa.gov/landslides/projects.html",
+  "size_bytes": 33493474,
+  "login_required": false,
+  "licence": "NASA open data (public NASA product; licence terms not reviewed in detail)",
+  "reason_skipped": "LHASA v1 susceptibility weights and thresholds are tuned against NASA's own landslide inventory (Global Landslide Catalog / COOLR). This project's labels are built from those same catalogs (nasa_glc.csv, coolr_reports, coolr_events), so the map is derived from this project's own landslide labels and would leak them into the features. No file was downloaded and no manifest row was written.",
+  "summary": "Obtainable without login (direct GeoTIFF, 33.5 MB, https://gpm.nasa.gov/sites/default/files/downloads/global-landslide-susceptibility-map-2-27-23.tif) but NOT used: NASA LHASA susceptibility is derived from the NASA Global Landslide Catalog / COOLR inventory, the same catalogs that supply this project's positive labels (leakage). Candidate imerg_core+susc was therefore not run; nothing was downloaded."
+}

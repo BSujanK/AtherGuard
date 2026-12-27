@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  daysAgo,
   describeOdds,
   describePlace,
   describeRisk,
   formatPer100k,
+  formatRangeEnd,
   formatWeekday,
   NEUTRAL_RAIN,
   oddsOptions,
@@ -214,6 +216,20 @@ describe('describeOdds', () => {
     })
   })
 
+  it('says "more than" the highest chance the calibration measured for a risk above it', () => {
+    expect(describeOdds(1, 'today', { measuredMax: 0.0171 })).toEqual({
+      sentence: 'More than a 1 in 58 chance of a landslide in this 5 km cell today',
+      short: 'over 1 in 58',
+    })
+    expect(describeOdds(0.0171, 'today', { measuredMax: 0.0171 })?.short).toBe('1 in 58')
+    expect(describeRisk(1, 0.0001, 0.0171)).toMatchObject({
+      primary: 'more than 1,710 per 100k cell-days',
+      secondary: 'more than 171× Watch threshold',
+    })
+    expect(formatRangeEnd(1, 0.0171)).toBe('more than 1,710')
+    expect(formatRangeEnd(0.0003, 0.0171)).toBe('30')
+  })
+
   it('reads the capped and disagreeing options from the grid flag bits', () => {
     expect(oddsOptions(undefined)).toEqual({ capped: false, disagrees: false })
     expect(oddsOptions(GRID_FLAG.held | GRID_FLAG.capped)).toEqual({ capped: true, disagrees: false })
@@ -268,5 +284,20 @@ describe('oddsWhen', () => {
     expect(oddsWhen('2026-10-24', 0, false)).toBe('on Sat 24 Oct')
     expect(oddsWhen('2026-10-24', 2, true)).toBe('on Mon 26 Oct')
     expect(oddsWhen(null, 0, false)).toBe('today')
+  })
+})
+
+describe('daysAgo', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('counts calendar days in India: today, yesterday, three days old', () => {
+    vi.setSystemTime(new Date('2026-12-27T06:00:00Z'))
+    expect(['2026-12-27', '2026-12-26', '2026-12-24'].map(daysAgo)).toEqual([0, 1, 3])
+  })
+
+  it('turns the day at midnight IST, not at midnight UTC', () => {
+    vi.setSystemTime(new Date('2026-12-26T19:00:00Z'))
+    expect(daysAgo('2026-12-27')).toBe(0)
+    expect(daysAgo('2026-12-26')).toBe(1)
   })
 })

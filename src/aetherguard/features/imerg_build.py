@@ -210,7 +210,7 @@ def build_imerg_tables(inputs: ImergInputs, out_dir, store, force: bool = False,
         per_file[base_name(stem)] = {"rows": len(frame), "rows_outside_grid": outside,
                                      "nan_share": _nan_share(features), "seconds": round(time.perf_counter() - tick, 1)}
     for group, names in F.feature_names().items():
-        _write_json(out_dir / columns_name(group), {c: group for c in names})
+        _write_json(out_dir / columns_name(group), dict.fromkeys(names, group))
 
     first_needed = date.fromisoformat(str(imerg_mod.HISTORY_START))
     gaps = coverage_gaps(inputs.index_path, first_needed, through)
@@ -248,7 +248,7 @@ def _content_problems(out_dir: Path, group: str, manifest: dict, inputs: ImergIn
         columns = json.loads((out_dir / columns_name(group)).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         return [f"cannot read {columns_name(group)}: {exc}"]
-    if columns != {c: group for c in expected}:
+    if columns != dict.fromkeys(expected, group):
         problems.append(f"{columns_name(group)} does not map exactly the {group} columns to `{group}`")
     for base in manifest["sample_files"]:
         name = table_name(base_stem(base).removesuffix("_features"), group)

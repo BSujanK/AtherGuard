@@ -9,11 +9,10 @@ export const ROW_HEIGHT = 44
 const VIEWPORT_ROWS = 7
 const OVERSCAN = 4
 
-type SortKey = 'date' | 'station' | 'fault' | 'trust'
+type SortKey = 'station' | 'fault' | 'trust'
 type Direction = 'asc' | 'desc'
 
 const COLUMNS: ReadonlyArray<{ key: SortKey; label: string }> = [
-  { key: 'date', label: 'Date' },
   { key: 'station', label: 'Station' },
   { key: 'fault', label: 'Fault type' },
   { key: 'trust', label: 'Trust' },
@@ -21,8 +20,6 @@ const COLUMNS: ReadonlyArray<{ key: SortKey; label: string }> = [
 
 function compare(a: SensorStation, b: SensorStation, key: SortKey): number {
   switch (key) {
-    case 'date':
-      return 0
     case 'station':
       return stationLabel(a).localeCompare(stationLabel(b))
     case 'fault':
@@ -68,6 +65,9 @@ export default function FaultList({ stations, date, onActive }: FaultListProps) 
   return (
     <div className={styles.table} role="table" aria-label="Gauge faults" aria-rowcount={faults.length + 1}>
       <div className={styles.head} role="row">
+        <div role="columnheader">
+          <span className={styles.dateHead}>Date</span>
+        </div>
         {COLUMNS.map(({ key, label }) => (
           <div
             key={key}

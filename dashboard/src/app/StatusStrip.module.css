@@ -83,7 +83,7 @@
   font-weight: 600;
 }
 
-/* A day without scores is the one thing the bar raises its voice for: a full-width band in the warning hue. */
+/* A day without scores or an overdue run is what the bar raises its voice for: a full-width band in the warning hue. */
 .notice {
   margin: 0;
   padding: var(--sp-2) var(--gutter);

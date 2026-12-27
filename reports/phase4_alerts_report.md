@@ -20,15 +20,15 @@ An alert is optimal when risk >= C/L, so each threshold is the cost ratio at whi
 
 | rule | threshold | C/L | alerts / 1000 | recall | relative expense |
 |---|---|---|---|---|---|
-| watch threshold | 4.13e-06 | 4.13e-06 | 218.03 | 0.863 | 0.429 |
-| warning threshold | 1.58e-05 | 1.58e-05 | 91.40 | 0.688 | 0.541 |
-| emergency threshold | 3.70e-05 | 3.70e-05 | 35.17 | 0.388 | 0.818 |
+| watch threshold | 4.13e-06 | 4.13e-06 | 218.03 | 0.812 | 0.506 |
+| warning threshold | 1.58e-05 | 1.58e-05 | 91.40 | 0.647 | 0.582 |
+| emergency threshold | 3.70e-05 | 3.70e-05 | 35.17 | 0.365 | 0.841 |
 | C/L = 1/10 | 0.100 | 0.100 | 0.00 | 0.000 | 1.000 |
 | C/L = 1/50 | 0.020 | 0.020 | 0.00 | 0.000 | 1.000 |
 | C/L = 1/200 | 0.005 | 0.005 | 4.39e-03 | 0.000 | 1.003 |
 
 
-**What this implies.** The event base rate is 0.000006 per cell-day, so calibrated risks are tiny (the largest risk in the test_2018 universe is 0.01). Alerting is cost-justified when risk >= C/L, so the Watch, Warning and Emergency thresholds are optimal only if acting costs at most 4.13e-06, 1.58e-05 and 3.70e-05 of the loss it avoids (relative expense 0.43, 0.54, 0.82; below 1 beats both never and always alerting). At C/L = 1/10, 1/50 and 1/200 the cost-optimal rule is effectively never to alert on these data (0.000, 0.000, 0.004 alerts per 1000 cell-days, recall 0, relative expense about 1): almost no cell-day reaches a risk that high, so at those ratios this model supports no alert at all. The alert levels are defensible only where acting is very cheap relative to the loss avoided.
+**What this implies.** The event base rate is 0.000006 per cell-day, so calibrated risks are tiny (the largest risk in the test_2018 universe is 0.01). Alerting is cost-justified when risk >= C/L, so the Watch, Warning and Emergency thresholds are optimal only if acting costs at most 4.13e-06, 1.58e-05 and 3.70e-05 of the loss it avoids (relative expense 0.51, 0.58, 0.84; below 1 beats both never and always alerting). At C/L = 1/10, 1/50 and 1/200 the cost-optimal rule is effectively never to alert on these data (0.000, 0.000, 0.004 alerts per 1000 cell-days, recall 0, relative expense about 1): almost no cell-day reaches a risk that high, so at those ratios this model supports no alert at all. The alert levels are defensible only where acting is very cheap relative to the loss avoided.
 
 ### What each layer adds (test_2018 universe, alerts per 1000 cell-days / recall)
 
@@ -240,7 +240,7 @@ Confidence limited by (cell-days): sources_disagree 179.
 
 Focus cell 20295122 (nearest the Mundakkai point, 0.8 km away) is at Emergency on every one of the 22 days. Over all cells the share at Emergency per day averages 0.346 (range 0.164 to 0.500). The calibrated risk takes 10 distinct values over the 22 days and its maximum (4.52e-04) is reached on 2024-07-17, 2024-07-30 (tied). The landslide struck on 2024-07-30: that day shares the maximum with 2024-07-17 (rank 1).
 
-So the level cannot rank the days of this event, and the risk ordering gives no unique top day. This is a reported limitation of the model and the alert levels, not something tuned away: Wayanad is a never-tuned case study with no label, and no threshold or rule was changed after seeing it.
+So the level cannot rank the days of this event, and the risk ordering gives no unique top day. Nothing was tuned to remove this: Wayanad is a never-tuned case study with no label, and no threshold or rule was changed after seeing it.
 
 | date | level | risk | risk rank (1 = highest) |
 |---|---|---|---|

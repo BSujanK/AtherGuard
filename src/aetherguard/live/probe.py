@@ -199,14 +199,14 @@ def render_markdown(report: dict) -> str:
     return "\n".join(lines)
 
 
-def write_report(report: dict, reports_dir, secrets: list[str]) -> tuple[Path, Path]:
+def write_report(report: dict, reports_dir, secrets: list[str], stem: str = REPORT_STEM) -> tuple[Path, Path]:
     """Write `<stem>.json` (strict JSON) and `<stem>.md`; any known secret in the text is redacted first."""
     reports_dir = Path(reports_dir)
     reports_dir.mkdir(parents=True, exist_ok=True)
     text_json = redact(json.dumps(report, indent=2, sort_keys=True, allow_nan=False) + "\n", secrets)
     json.loads(text_json)  # redaction must leave valid JSON
     text_md = redact(render_markdown(report), secrets)
-    json_path, md_path = reports_dir / f"{REPORT_STEM}.json", reports_dir / f"{REPORT_STEM}.md"
+    json_path, md_path = reports_dir / f"{stem}.json", reports_dir / f"{stem}.md"
     json_path.write_text(text_json, encoding="utf-8")
     md_path.write_text(text_md, encoding="utf-8")
     return md_path, json_path
@@ -1081,7 +1081,8 @@ def run(only: set[str] | None, timeout_s: float, reports_dir: Path) -> dict:
                   "cfgrib": "drop: eccodes reads the messages directly; cfgrib only adds an xarray layer"},
               "netcdf_readers": reader_status(), "chosen_paths": chosen_paths(sources)}
     report = build_report(results, ctx.now, domain, extras)
-    md, js = write_report(report, reports_dir, collect_secrets())
+    stem = f"{REPORT_STEM}_partial" if only else REPORT_STEM         # a probe of some sources never replaces the full report
+    md, js = write_report(report, reports_dir, collect_secrets(), stem)
     print(f"[live-probe] wrote {md} and {js}")
     return report
 

@@ -276,10 +276,6 @@ class ImdGrid:
     def years(self) -> list[int]:
         return sorted(self._years)
 
-    @property
-    def covered_cells(self) -> int:
-        return int(self._index["covered_cells"])
-
     @staticmethod
     def nearest_index(lat: float, lon: float) -> tuple[int, int] | None:
         """(lat index, lon index) of the nearest 0.25 deg grid point, or None outside the grid.

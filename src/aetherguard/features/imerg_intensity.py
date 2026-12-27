@@ -14,7 +14,7 @@ NaN rule (strict, as `irain`): a missing day file is NaN, never zero; a three-da
 NaN at that pixel or has no file. The rolling windows live inside each day file, so they never cross the IMD-day boundary.
 
 Train and serve share the code. The training features read complete Late days (48 half-hours); the live features come from
-the same `features_from_maps` fed with a day reduced over the half-hours a live run has (`truncated_from_halfhours`, the
+the same `features_from_maps` fed with a day reduced over the half-hours a live run has (the
 first 44, i.e. `imerg_hh.reduce_day` with `n_expected=44`): only the window end differs.
 
 Frozen tables (`build_iint_tables`): group `iint`, written next to the other IMERG groups with its own columns file, manifest
@@ -191,15 +191,6 @@ def features_from_maps(window: Sequence, pixels) -> np.ndarray:
                             np.max([d[:, 2] for d in days], axis=0), today[:, 3]]).astype(np.float32)
 
 
-def truncated_from_halfhours(fields: np.ndarray, n_available: int = imerg_hh.LIVE_HALF_HOURS) -> dict[str, np.ndarray]:
-    """Day maps over the first `n_available` half-hours of the IMD day (a live run before the day has closed): the same
-    `imerg_hh.reduce_day` as the complete day, with the window ending earlier. `fields` may hold more half-hours than that."""
-    fields = np.asarray(fields)
-    if fields.shape[0] < n_available:
-        raise ValueError(f"{n_available} half-hours are needed, got {fields.shape[0]}")
-    return imerg_hh.reduce_day(fields[:n_available], n_available)
-
-
 def cell_features(day: date, cell_ids, root, run: str = RUN, lag_days: int = 0) -> pd.DataFrame:
     """The six features of IMD day `day` for each cell (one row per entry of `cell_ids`, in its order, default index). With
     `lag_days` = 1 every feature of `day` is that of the previous complete day (the one-day features from D-1, the three-day
@@ -357,7 +348,7 @@ def build_iint_tables(inputs: B.ImergInputs, out_dir, root, panels_dir, years=HE
                   axis=1).to_parquet(out_dir / name, index=False)
         rows[name] = len(frame)
         per_file[source] = _table_report(frame, features, loader, time.perf_counter() - tick)
-    B._write_json(out_dir / B.columns_name(group), {c: GROUP for c in feature_names()})
+    B._write_json(out_dir / B.columns_name(group), dict.fromkeys(feature_names(), GROUP))
     total = round(time.perf_counter() - started, 1)
     B._write_json(out_dir / report_name(lag_days), {"files": per_file, "seconds": {"total": total}})
     files = {n: {"sha256": sha256_file(out_dir / n), "size_bytes": (out_dir / n).stat().st_size, "n_rows": None}
@@ -415,9 +406,8 @@ def verify_iint_tables(out_dir, inputs: B.ImergInputs | None = None, root=None, 
             panel = panel_path(panels_dir, int(year))
             if not panel.is_file() or sha256_file(panel) != entry["sha256"]:
                 problems.append(f"input changed after freezing: {panel.name}")
-    if problems:
-        return {"ok": False, "problems": problems}
-    return {"ok": True, "problems": _content_problems(out_dir, manifest, inputs, panels_dir, lag_days)}
+    problems = problems or _content_problems(out_dir, manifest, inputs, panels_dir, lag_days)
+    return {"ok": not problems, "problems": problems}
 
 
 def _content_problems(out_dir: Path, manifest: dict, inputs, panels_dir, lag_days: int = 0) -> list[str]:
@@ -428,7 +418,7 @@ def _content_problems(out_dir: Path, manifest: dict, inputs, panels_dir, lag_day
         columns = json.loads((out_dir / B.columns_name(group)).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         return [f"cannot read {B.columns_name(group)}: {exc}"]
-    if columns != {c: GROUP for c in expected}:
+    if columns != dict.fromkeys(expected, GROUP):
         problems.append(f"{B.columns_name(group)} does not map exactly the iint columns to `{GROUP}`")
     tables = [(B.table_name(B.base_stem(base).removesuffix("_features"), group), base) for base in manifest["sample_files"]]
     tables += [(name, None) for name in manifest["season_files"]]

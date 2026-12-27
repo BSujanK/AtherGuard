@@ -67,10 +67,21 @@ def test_few_positives_trigger_a_warning(views):
     assert result["n_positives"] < 100 and "only" in result["warning"]
 
 
+def validation_thresholds(val: ev.ScoredSplit, cfg: dict) -> dict[str, dict[str, float]]:
+    """Per scorer: raw-score thresholds reaching each recall target and each false-alarm share ON VALIDATION."""
+    ops = cfg["operating_points"]
+    out = {}
+    for name, scoring in val.sets.items():
+        thresholds = {f"recall_{r}": scoring.threshold_for_recall(r) for r in ops["recalls"]}
+        thresholds.update({f"fa_{f}": scoring.threshold_for_fa(f) for f in ops["fa_shares"]})
+        out[name] = thresholds
+    return out
+
+
 def test_thresholds_come_from_validation_and_are_applied_unchanged_to_test(views):
     val, test, raw_val, raw_test = views
     val_view, test_view = ev.build_view(val, raw_val), ev.build_view(test, raw_test)
-    thresholds = ev.validation_thresholds(val_view, CFG)
+    thresholds = validation_thresholds(val_view, CFG)
     thr = thresholds["model"]["recall_0.9"]
     assert thr == pytest.approx(np.sort(val_view.sets["model"].pos)[::-1][int(np.ceil(0.9 * 150)) - 1])
     result = ev.evaluate_split(test_view, CFG, fixed_thresholds=thresholds)
@@ -87,7 +98,7 @@ def test_thresholds_come_from_validation_and_are_applied_unchanged_to_test(views
 
 def test_overall_recall_counts_out_of_domain_positives_as_misses(views):
     val, test, raw_val, raw_test = views
-    thresholds = ev.validation_thresholds(ev.build_view(val, raw_val), CFG)
+    thresholds = validation_thresholds(ev.build_view(val, raw_val), CFG)
     view = ev.build_view(test, raw_test)
     out = ev.overall_recall(view, thresholds, "recall_0.9", CFG)["model"]
     hits = out["in_domain"]["hits"]
@@ -159,18 +170,6 @@ def test_calibration_of_a_calibrated_model_has_small_ece(views):
     risk = (calibrator.predict(raw_val["model"][0]), calibrator.predict(raw_val["model"][1]))
     out = ev.calibration_report(ev.build_view(val, raw_val, risk=risk), CFG)
     assert out["ece_deciles_relative_to_base_rate"] < 0.3
-
-
-def test_case_alerts_counts_positives_and_excludes_buffer_from_the_alert_share():
-    frame = pd.DataFrame({"is_positive_cell_day": [True, True, False, False, False, False],
-                          "in_buffer": [True, False, False, False, True, False]})
-    scores = np.array([9.0, 1.0, 9.0, 1.0, 9.0, 1.0])
-    out = ev.case_alerts(frame, scores, 5.0)
-    assert out["positive_cell_days"] == 2 and out["positives_alerted"] == 1 and out["recall"] == 0.5
-    assert out["alerted_share_non_buffer"] == pytest.approx(1 / 3)      # rows 2, 3, 5 are eligible
-    assert out["alerted_cell_days"] == 3 and out["max_score"] == 9.0
-    empty = ev.case_alerts(frame.assign(is_positive_cell_day=False), scores, 5.0)
-    assert empty["recall"] is None
 
 
 def test_paired_fixed_thresholds_compare_model_and_baseline_at_their_own_thresholds(views):

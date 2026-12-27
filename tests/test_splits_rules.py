@@ -111,14 +111,18 @@ def test_assign_splits_vectorised_raises_naming_the_date():
         rules.assign_splits(pd.Series(pd.to_datetime(["2010-01-01", "2025-01-01"])), CFG)
 
 
+def assign_case_study(region: str, event_date, cfg: dict) -> str | None:
+    return rules.case_study_labels(pd.Series([region]), pd.Series([pd.Timestamp(event_date)]), cfg).iloc[0]
+
+
 def test_assign_case_study():
-    assert rules.assign_case_study("western_ghats", "2018-08-01", CFG) == "kerala_2018"
-    assert rules.assign_case_study("western_ghats", "2018-08-31", CFG) == "kerala_2018"
-    assert rules.assign_case_study("western_ghats", "2018-09-01", CFG) is None
-    assert rules.assign_case_study("himalaya", "2018-08-15", CFG) is None
-    assert rules.assign_case_study("western_ghats", "2024-07-25", CFG) == "wayanad_2024"
-    assert rules.assign_case_study("western_ghats", "2024-08-05", CFG) == "wayanad_2024"
-    assert rules.assign_case_study("western_ghats", "2024-08-06", CFG) is None
+    assert assign_case_study("western_ghats", "2018-08-01", CFG) == "kerala_2018"
+    assert assign_case_study("western_ghats", "2018-08-31", CFG) == "kerala_2018"
+    assert assign_case_study("western_ghats", "2018-09-01", CFG) is None
+    assert assign_case_study("himalaya", "2018-08-15", CFG) is None
+    assert assign_case_study("western_ghats", "2024-07-25", CFG) == "wayanad_2024"
+    assert assign_case_study("western_ghats", "2024-08-05", CFG) == "wayanad_2024"
+    assert assign_case_study("western_ghats", "2024-08-06", CFG) is None
 
 
 def test_validate_config_rejects_overlap_and_training_case_studies():

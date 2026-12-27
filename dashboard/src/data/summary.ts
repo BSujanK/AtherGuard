@@ -22,6 +22,12 @@ export function formatDate(iso: string | null): string {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 }
 
+/** Calendar days from an ISO day to the current date in India (0 is today), whatever the viewer's time zone. */
+export function daysAgo(iso: string): number {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
+  return (Date.parse(today) - Date.parse(iso)) / 86_400_000
+}
+
 /** Day and month only, for the ends of a timeline whose year is shown once. */
 export function formatDayMonth(iso: string | null): string {
   if (!iso) return 'n/a'
@@ -58,6 +64,14 @@ function significant(value: number): string {
   return value.toExponential(1)
 }
 
+/** Whether a risk lies above the highest chance the calibration measured (the API's `measured_max`). */
+export const isAboveMeasured = (risk: number, measuredMax?: number | null): measuredMax is number =>
+  measuredMax !== null && measuredMax !== undefined && risk > measuredMax * (1 + 1e-6)
+
+/** The end of a likely range per 100k cell-days: "45", or "more than 1,710" above the highest measured chance. */
+export const formatRangeEnd = (risk: number, measuredMax?: number | null): string =>
+  isAboveMeasured(risk, measuredMax) ? `more than ${formatPer100k(measuredMax)}` : formatPer100k(risk)
+
 /** The risk as a bare number per 100k cell-days ("45", "0.41"), for ranges and thresholds. */
 export const formatPer100k = (risk: number): string => significant(risk * RISK_SCALE)
 
@@ -73,16 +87,18 @@ export interface RiskText {
 /**
  * The one way risk is shown: expected landslides per 100,000 cell-days, and how many times the Watch threshold
  * that is. `watch` is the model card's Watch risk (`/api/mode` thresholds); without it only the first part is shown.
+ * Above `measuredMax`, the highest chance the calibration measured, both say "more than" that chance.
  */
-export function describeRisk(risk: number | null | undefined, watch?: number | null): RiskText {
+export function describeRisk(risk: number | null | undefined, watch?: number | null, measuredMax?: number | null): RiskText {
   if (risk === null || risk === undefined || !Number.isFinite(risk) || risk < 0) {
     return { primary: 'n/a', secondary: null, raw: 'No risk score for this cell-day' }
   }
   const haveWatch = watch !== null && watch !== undefined && Number.isFinite(watch) && watch > 0
-  const ratio = haveWatch ? risk / watch : null
+  const above = isAboveMeasured(risk, measuredMax)
+  const ratio = haveWatch ? (above ? measuredMax : risk) / watch : null
   return {
-    primary: `${formatPer100k(risk)} per 100k cell-days`,
-    secondary: ratio === null ? null : `${ratio > 0 && ratio < 0.01 ? '<0.01' : significant(ratio)}× Watch threshold`,
+    primary: `${formatRangeEnd(risk, measuredMax)} per 100k cell-days`,
+    secondary: ratio === null ? null : `${above ? 'more than ' : ''}${ratio > 0 && ratio < 0.01 ? '<0.01' : significant(ratio)}× Watch threshold`,
     raw: `Raw probability ${risk === 0 ? '0' : risk.toPrecision(3)} per cell-day`,
   }
 }
@@ -99,6 +115,8 @@ export interface OddsOptions {
   capped?: boolean
   /** Most of the 20 ensemble models put the risk lower than the point estimate. */
   disagrees?: boolean
+  /** The highest chance the calibration measured: a risk above it is worded as "more than" that chance. */
+  measuredMax?: number | null
 }
 
 /** What the figures beside a capped cell's odds are called, in place of the headline they would otherwise back. */
@@ -127,17 +145,18 @@ function twoSignificant(n: number): string {
  */
 export function describeOdds(risk: number | null | undefined, when: string, options: OddsOptions = {}): OddsText | null {
   if (risk === null || risk === undefined || !Number.isFinite(risk) || risk <= 0) return null
-  const n = twoSignificant(Math.max(1, 1 / risk))
+  const above = isAboveMeasured(risk, options.measuredMax)
+  const n = twoSignificant(Math.max(1, 1 / (above ? options.measuredMax! : risk)))
   if (options.capped) {
     return {
       sentence: `Too little recent rain for a rain-triggered landslide, so no chance is given (the model's 1 in ${n} estimate is not used)`,
       short: 'not used',
     }
   }
-  const sentence = `About 1 in ${n} chance of a landslide in this 5 km cell ${when}`
+  const sentence = `${above ? 'More than a' : 'About'} 1 in ${n} chance of a landslide in this 5 km cell ${when}`
   return {
     sentence: options.disagrees ? `${sentence} (most of the 20 ensemble models put it lower)` : sentence,
-    short: `1 in ${n}`,
+    short: `${above ? 'over ' : ''}1 in ${n}`,
   }
 }
 

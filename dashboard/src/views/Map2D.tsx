@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { prefersReducedMotion } from '../lib/motion'
-import { columnHeight, columnMinLevel } from '../scene/columns'
+import { columnHeight, MIN_COLUMN_LEVEL } from '../scene/columns'
 import { cellToTexel, lonLatToWorld, texelToCell, texelWorld, worldToTexel } from '../scene/geo'
 import { easeOutMotion, FLY_MS } from '../scene/cameraEase'
 import { LEVEL_HEX, PALETTE } from '../scene/levelColors'
@@ -60,7 +60,6 @@ export default function Map2D({ model }: { model: MapModel }) {
     live.current = { grid, visible }
   }, [grid, visible])
   const quality = useMapState((s) => s.quality)
-  const watchColumns = useMapState((s) => s.watchColumns)
 
   const relief = useMemo(() => {
     if (!terrain || !field) return null
@@ -91,11 +90,10 @@ export default function Map2D({ model }: { model: MapModel }) {
 
   const markers = useMemo(() => {
     if (!terrain || !grid || !visible) return []
-    const minLevel = columnMinLevel(watchColumns)
     let maxRisk = 0
     const picked: number[] = []
     for (let i = 0; i < grid.n; i++) {
-      if (!visible[i] || grid.level[i]! < minLevel || cellToTexel(grid.cells[i]!, terrain) < 0) continue
+      if (!visible[i] || grid.level[i]! < MIN_COLUMN_LEVEL || cellToTexel(grid.cells[i]!, terrain) < 0) continue
       picked.push(i)
       if (grid.risk[i]! > maxRisk) maxRisk = grid.risk[i]!
     }
@@ -104,7 +102,7 @@ export default function Map2D({ model }: { model: MapModel }) {
       level: grid.level[i]!,
       share: columnHeight(grid.risk[i]!, maxRisk),
     }))
-  }, [terrain, grid, visible, watchColumns])
+  }, [terrain, grid, visible])
 
   const hasEmergency = markers.some((m) => m.level === 3)
 

@@ -126,6 +126,15 @@ describe('lead switch', () => {
 })
 
 describe('controls', () => {
+  it('puts a date older than the timeline window on the slider, ahead of the recent days', async () => {
+    const dates = Array.from({ length: 40 }, (_, i) => new Date(Date.UTC(2024, 6, 1 + i)).toISOString().slice(0, 10))
+    server.use(http.get('*/api/mode', () => HttpResponse.json({ ...replayMode, dates, latest_date: dates.at(-1) })))
+    renderMap(`/map?date=${dates[0]}`)
+    const slider = await within(await controls()).findByRole('slider', { name: 'Date' })
+    await waitFor(() => expect(slider).toHaveAttribute('aria-valuetext', '1 Jul 2024'))
+    expect(slider).toHaveAttribute('max', '30')
+  })
+
   it('moves through the dates with the keyboard-operable scrubber', async () => {
     renderMap()
     const panel = await controls()
@@ -154,7 +163,6 @@ describe('a map without explanatory chrome', () => {
     renderMap()
     const panel = await controls()
     expect(within(panel).queryByRole('checkbox', { name: 'Watch columns' })).not.toBeInTheDocument()
-    expect(useMapState.getState().watchColumns).toBe(false)
     expect(screen.queryByText(/Not modelled|Columns mark|Rain streaks|are forecasts/)).not.toBeInTheDocument()
   })
 })

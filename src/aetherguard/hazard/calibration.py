@@ -1,6 +1,6 @@
 """Weighted monotone calibration, reliability tables and ECE (Phase 3b/3c).
 
-The calibration population is the validation in-domain positives (weight 1 each) plus the validation universe
+The calibration population is the pooled out-of-fold in-domain positives of 2007-2017 (weight 1 each) plus the universe
 negatives (weights summing to the number of operating cell-days). A weighted isotonic regression of the 0/1 label
 on the raw model score therefore estimates P(landslide on that cell-day) at the TRUE all-year base rate, a very
 small number (of order 1e-6), which is why `risk_per_100k = 1e5 * P` is also reported.
@@ -43,6 +43,12 @@ class MonotoneCalibrator:
 
     def predict(self, scores) -> np.ndarray:
         return np.interp(np.asarray(scores, dtype=np.float64), self.x, self.y)
+
+    def measured_max(self) -> float | None:
+        """The highest step below 1. A step of exactly 1 holds slides only, so the chance there is not measured: a risk
+        above this one is known only to be higher. None when no step lies below 1."""
+        below = self.y[self.y < 1.0]
+        return float(below[-1]) if below.size else None
 
     def to_dict(self) -> dict:
         return {"x_thresholds": self.x.tolist(), "y_thresholds": self.y.tolist()}

@@ -1,6 +1,5 @@
 import json
 
-import numpy as np
 import pandas as pd
 import pytest
 from integrity_helpers import synthetic_raw_years, write_toy_rain_store

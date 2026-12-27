@@ -194,13 +194,13 @@ def test_evaluate_report_cli_takes_config_and_model(tmp_path, monkeypatch, isola
     expected = isolated_data_root / "processed" / "hazard" / "model_v3_live"
     assert seen["checked"] == seen["model_dir"] == expected and seen["cfg"] == V3
     assert set(seen["external"]) == {"config/hazard_v3.yaml", "report/phase6_v3_cv_report.json"}
-    assert seen["stems"] == ["phase6_live_model_report"] * 2
+    assert seen["stems"] == ["phase6_live_model_report"]              # written once, in its final form
     seen.clear()
     assert er.main(["--config", str(V3_PATH), "--model", str(tmp_path / "m"), "--out", str(tmp_path)]) == 0
     assert seen["model_dir"] == tmp_path / "m"
     seen.clear()
     assert er.main(["--out", str(tmp_path)]) == 0
-    assert seen["model_dir"] == hm.default_model_dir() and seen["stems"] == ["phase3_hazard_report"] * 2
+    assert seen["model_dir"] == hm.default_model_dir() and seen["stems"] == ["phase3_hazard_report"]
 
 
 # ------------------------------------------------------------------------- extra-only feature groups
@@ -401,9 +401,14 @@ def world():
     return layout, oof
 
 
+def region_positive_counts(layout: cv.Layout, regions) -> dict[str, int]:
+    """Out-of-fold positives per region (what `fit_region_calibrator` compares with `min_positives`)."""
+    return {r: int((layout.positives["region"] == r).sum()) for r in regions}
+
+
 def test_fit_region_calibrator_uses_each_regions_rows_and_the_pooled_fit_otherwise(world):
     layout, oof = world
-    counts = cv.region_positive_counts(layout, REGIONS)
+    counts = region_positive_counts(layout, REGIONS)
     assert sum(counts.values()) == 160 and min(counts.values()) < 60 < max(counts.values())
     both = cv.fit_region_calibrator(layout, oof, REGIONS, 25)
     assert sorted(both.by_region) == list(REGIONS) and both.min_positives == 25
@@ -459,7 +464,7 @@ def test_region_calibration_summary_reports_each_regions_ece_and_mean_versus_obs
         expected = (risk_pos[p_r].sum() + np.sum(layout.neg_weight[n_r] * risk_neg[n_r])) / population
         assert entry["crossfit_per_region"]["mean_predicted"] == pytest.approx(expected)
         assert entry["crossfit_pooled"]["ece_deciles"] >= 0 and len(entry["crossfit_per_region"]["deciles"]) >= 1
-    small = min(REGIONS, key=lambda r: cv.region_positive_counts(layout, REGIONS)[r])
+    small = min(REGIONS, key=lambda r: region_positive_counts(layout, REGIONS)[r])
     pooled_only = cv.region_calibration_summary(layout, oof, REGIONS, 100, cfg)["regions"][small]
     assert pooled_only["calibrator"].startswith("pooled")
     assert pooled_only["crossfit_per_region"]["ece_deciles"] == pytest.approx(pooled_only["crossfit_pooled"]["ece_deciles"])

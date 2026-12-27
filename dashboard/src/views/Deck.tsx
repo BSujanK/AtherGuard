@@ -57,7 +57,7 @@ function useToday() {
 
 function Title() {
   return (
-    <div className={styles.title}>
+    <div>
       <Part as="h1" className={styles.wordmark}>
         AetherGuard
       </Part>
@@ -66,7 +66,7 @@ function Title() {
       </Part>
       <Part className={styles.meta}>
         <span className="num">0.05°</span> grid <i aria-hidden="true" /> daily at <span className="num">11:00</span> IST <i aria-hidden="true" />
-        <span className="num">4</span> days ahead
+        <span className="num">3</span> days ahead
       </Part>
     </div>
   )
@@ -267,12 +267,12 @@ function Sources() {
 const LEDGER = [
   { label: 'Cells assessed each day', value: 36792 },
   { label: 'Landslide cell-days the model learned from, 2007–2017', value: 789 },
-  { label: 'Non-landslide cell-days it learned against', value: 399272 },
+  { label: 'Random cell-days its false alarms were counted on, 2007–2017', value: 399272 },
   { label: 'Independent landslides held back to test it, 2018–2025', value: 87 },
-  { label: '…caught at Warning or above, within 10 km and a day', value: 83 },
-  { label: '…caught at Emergency, within 10 km and a day', value: 78 },
+  { label: '…caught at Warning or above, within 10 km and a day', value: 79 },
+  { label: '…caught at Emergency, within 10 km and a day', value: 67 },
   { label: 'Integrity checks on every published day', value: 19 },
-  { label: 'Automated tests guarding the code', value: 3542 },
+  { label: 'Automated tests guarding the code', value: 3588 },
 ]
 
 function Numbers() {
@@ -292,7 +292,7 @@ function Numbers() {
         ))}
       </dl>
       <Part as="p" className={styles.note}>
-        The 87 were tested once, after every choice was fixed, at the same alert burden as the model before. Recorded
+        The 87 were kept out of training; the catch counts are for the alert levels as published today. Recorded
         landslides after 2018 are incomplete, so the catch counts compare models rather than promise a rate.
       </Part>
     </div>
@@ -367,7 +367,9 @@ export default function Deck() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLElement && e.target.closest('input, select, textarea')) return
-      if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key) && !(e.key === 'Enter' && e.target instanceof HTMLButtonElement)) {
+      // Space and Enter belong to a focused button or link: they activate it.
+      if ((e.key === ' ' || e.key === 'Enter') && e.target instanceof HTMLElement && e.target.closest('button, a')) return
+      if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) {
         e.preventDefault()
         move(1)
       } else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) {

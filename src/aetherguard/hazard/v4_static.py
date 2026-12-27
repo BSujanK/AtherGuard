@@ -19,7 +19,6 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 from ..config import PROJECT_ROOT, data_root, load_config_file
@@ -50,7 +49,7 @@ def load_development(study: dict, features_dir: Path | None = None, static: pd.D
     static = static_table() if static is None else static
     samples = pd.concat([hd.load_table(hd.SAMPLE_NAMES[s], root, extras, use) for s in hd.DEVELOPMENT_SPLITS], ignore_index=True)
     universe = pd.concat([hd.load_table(hd.UNIVERSE_NAMES[s], root, extras, use) for s in hd.DEVELOPMENT_SPLITS], ignore_index=True)
-    column_map = {**hd.load_column_map(root, extras, use, base["meta_columns"]), **{c: GROUP for c in STATIC_COLUMNS}}
+    column_map = {**hd.load_column_map(root, extras, use, base["meta_columns"]), **dict.fromkeys(STATIC_COLUMNS, GROUP)}
     return hd.build_development(join_static(samples, static), join_static(universe, static), column_map)
 
 
@@ -94,8 +93,6 @@ def run_dev(study: dict, features_dir: Path | None = None, say=print, force: boo
         vc.save_oof(out / v4.OOF_SUBDIR, frames[name], result)
     comparison = v4.compare(frames, study)
     stage = v4.stage_one(comparison["difference"])
-    stage["rule"] = stage["rule"].replace("v4_int", challenger).replace("v4-int", "v4-static")
-    stage["verdict"] = stage["verdict"].replace("v4-int", "v4-static")
     say(f"stage 1: {challenger} - {reference} FA@90 {stage['difference']:+.4f} [{stage['ci'][0]:+.4f}, {stage['ci'][1]:+.4f}] "
         f"-> {'passed' if stage['passed'] else 'FAILED'} ({stage['verdict']})")
     model_dir = None

@@ -21,7 +21,6 @@ IMD_SHARE_OF_CURRENT_UTC_DAY = 3 / 24     # 0.125, exact in binary floating poin
 HOURS_PER_DAY = 24
 # Hour stamp T (UTC) covers the hour (T-1h, T]; the IMD day labelled D has stamps in (03:00 UTC D-1, 03:00 UTC D].
 _STAMP_TO_DAY_SHIFT = pd.Timedelta(hours=4)  # (T - 4h).floor("D") is D-1, because T-1h is the hour start
-DEFAULT_WINDOWS = (1, 3, 5, 7, 14, 30)
 
 
 def _naive_index(values, what: str) -> pd.DatetimeIndex:
@@ -98,32 +97,3 @@ def exact_imd_day_from_hourly_utc(hour_timestamps, values) -> pd.Series:
     totals = grouped.sum().where(complete)
     full = pd.date_range(totals.index[0], totals.index[-1], freq="D", name="imd_date")
     return totals.reindex(full).astype(np.float64)
-
-
-def trailing_sums(values, windows=DEFAULT_WINDOWS, max_missing: int = 0) -> dict[int, np.ndarray]:
-    """Trailing sums over `windows` days ending at, and including, each index.
-
-    Day basis: whatever the input series uses (one value per consecutive day); feed IMD-day series to get sums
-    that end on IMD day D. Returns {window: float64 array, same length as `values`}.
-
-    No partial windows: the result is NaN while the window extends before the first element, and NaN when more than
-    `max_missing` of its days are NaN or when every day in it is NaN. With `max_missing` > 0 a tolerated missing day
-    contributes 0, so the sum is a lower bound; the default 0 never does that. Zero rain is a value, not missing.
-    """
-    array = _values_1d(values)
-    if max_missing < 0:
-        raise ValueError(f"max_missing must be >= 0, got {max_missing}")
-    result: dict[int, np.ndarray] = {}
-    missing = np.isnan(array)
-    zero_filled = np.where(missing, 0.0, array)
-    for window in windows:
-        if int(window) != window or window < 1:
-            raise ValueError(f"windows must be positive integers, got {window!r}")
-        window = int(window)
-        out = np.full(len(array), np.nan, dtype=np.float64)
-        if len(array) >= window:
-            sums = np.lib.stride_tricks.sliding_window_view(zero_filled, window).sum(axis=1)
-            n_missing = np.lib.stride_tricks.sliding_window_view(missing, window).sum(axis=1)
-            out[window - 1:] = np.where((n_missing <= max_missing) & (n_missing < window), sums, np.nan)
-        result[window] = out
-    return result

@@ -54,6 +54,10 @@ district_warnings:                   # live.district_warnings: one level per dis
   rule: data/processed/alerts/district_cap/rule_alternative.json   # share of a district's cells per region, season and level
   cells: data/processed/districts/cell_districts.parquet           # python -m aetherguard.serve.districts build (ODbL 1.0)
 
+alert_evidence:                      # live.alert_evidence: what stands behind the warnings; changes no level (spec 2026-12-27)
+  reference: reports/phase12_alert_evidence.json                   # python -m aetherguard.verify.alert_evidence (2007-2017)
+  people: configs/cell_population.csv                          # python -m aetherguard.serve.population (WorldPop 2020, CC BY 4.0)
+
 cap:                                 # live.cap: district warnings as CAP 1.2 files beside the issue log; nothing is sent
   status: Draft                      # Draft, Test or Exercise. `Actual` is refused in code: warning the public is the authority's act.
   sender: aetherguard-research       # identifies the system, not a person
@@ -61,7 +65,7 @@ cap:                                 # live.cap: district warnings as CAP 1.2 fi
 hysteresis_history_days: 30         # previous days of the live state fed to the level hysteresis (consecutive days only)
 top_cells: 20                        # cells per lead listed in the bulletin
 
-forecast_widening: reports/forecast_widening.json   # produced by the forecast-skill step (live/forecast_skill.py)
+forecast_widening: reports/forecast_widening.json   # live/forecast_select.py; its `fallback` block (raw GFS): live/forecast_skill.py
 forecast_selection: reports/forecast_selection.json  # which forecast rain each lead uses (live/forecast_select.py); GFS everywhere without it
 
 early_map:                           # how the Early run is used for UTC day D-1

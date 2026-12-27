@@ -365,7 +365,6 @@ def test_is_covered_uses_the_coverage_mask_and_is_false_off_grid(store):
     assert grid.is_covered(6.5 + 5 * 0.25, 66.5 + 5 * 0.25) is False      # never valid
     assert grid.is_covered(6.5 + 31 * 0.25, 66.5 + 31 * 0.25) is False    # valid < 95 % in 2024
     assert grid.is_covered(60.0, 76.25) is False
-    assert grid.covered_cells == 129 * 135 - 2
 
 
 def test_series_spans_years_with_the_day_label_convention(store):
@@ -491,7 +490,7 @@ def test_real_nepal_points_are_nan_and_uncovered_and_dehradun_is_covered(real_gr
     assert real_grid.is_covered(30.25, 78.0) is True   # Dehradun
     mask = np.load(REAL_STORE / "imd_coverage_mask.npy")
     print(f"\ncoverage mask {mask.shape}, covered cells {int(mask.sum())} of {mask.size}")
-    assert mask.shape == (129, 135) and real_grid.covered_cells == int(mask.sum()) > 0
+    assert mask.shape == (129, 135) and int(mask.sum()) > 0
 
 
 @pytest.mark.realdata

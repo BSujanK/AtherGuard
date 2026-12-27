@@ -77,7 +77,7 @@
   transition: opacity var(--dur-quick) var(--ease-out);
 }
 
-.chip .num {
+.chip :global(.num) {
   font-weight: 600;
 }
 

@@ -133,8 +133,11 @@ def _sets(store: ReplayStore) -> dict[str, dict]:
         return {}
 
 
-def _run_dates(live_dir: Path, filename: str = "alerts.parquet") -> list[str]:
-    """Dates of the live run directories holding `filename`, ascending."""
+RUN_FILES = ("alerts.parquet", "run.json")       # run.json is written last: a day without it is a run that is going on or that died
+
+
+def _run_dates(live_dir: Path, *files: str) -> list[str]:
+    """Dates of the live run directories holding `files` (default: those of a finished run), ascending."""
     if not live_dir.is_dir():
         return []
     found = []
@@ -143,7 +146,7 @@ def _run_dates(live_dir: Path, filename: str = "alerts.parquet") -> list[str]:
             Date.fromisoformat(child.name)
         except ValueError:
             continue
-        if (child / filename).is_file():
+        if all((child / name).is_file() for name in files or RUN_FILES):
             found.append(child.name)
     return sorted(found)
 
@@ -165,7 +168,7 @@ def _alert_source(request: Request, day: str, set_name: str | None) -> tuple[str
     """(set name, alert table path) answering `day`; a live run directory answers the unnamed and the `live` set."""
     store, config = _store(request), _config(request)
     run = config.live_dir / day / "alerts.parquet"
-    if set_name in (None, LIVE_SET) and run.is_file():
+    if set_name in (None, LIVE_SET) and all((run.parent / name).is_file() for name in RUN_FILES):
         return LIVE_SET, run
     try:
         name = store.resolve_set(day, set_name)
@@ -210,6 +213,15 @@ def scrub(message: str, *roots: Path) -> str:
                 message = message.replace(form + separator, lead)
             message = message.replace(form, shown or ".")
     return ABSOLUTE_PATH.sub(lambda match: re.split(r"[\\/]", match.group().rstrip("\\/"))[-1], message)
+
+
+def scrubbed(value):
+    """`value`, a JSON document of the daily run, with `scrub` applied to every text in it."""
+    if isinstance(value, dict):
+        return {key: scrubbed(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [scrubbed(item) for item in value]
+    return scrub(value) if isinstance(value, str) else value
 
 
 # ---- mode, grid, history --------------------------------------------------------------------------------------------
@@ -258,11 +270,21 @@ def _newest_live_model(live_dir: Path) -> dict:
     return model if isinstance(model, dict) else {}
 
 
-def _valid_regional_thresholds(value) -> dict[str, dict] | None:
-    """{region: thresholds} for the regions of `value` that hold usable thresholds (`_valid_thresholds`), else None."""
+def _with_measured_max(thresholds: dict | None, model: dict, scope: str) -> dict | None:
+    """`thresholds` with `measured_max`, the highest chance the model's calibration measured in `scope`, when the run has it."""
+    steps = model.get("measured_max")
+    step = steps.get(scope) if isinstance(steps, dict) else None
+    known = isinstance(step, (int, float)) and not isinstance(step, bool) and 0 < step < 1
+    return {**thresholds, "measured_max": float(step)} if thresholds and known else thresholds
+
+
+def _valid_regional_thresholds(value, model: dict | None = None) -> dict[str, dict] | None:
+    """{region: thresholds} for the regions of `value` that hold usable thresholds (`_valid_thresholds`), else None. With
+    the run's `model` entry each region also gets its `measured_max`."""
     if not isinstance(value, dict):
         return None
-    found = {str(region): t for region, entry in value.items() if (t := _valid_thresholds(entry))}
+    found = {str(region): _with_measured_max(t, model or {}, str(region))
+             for region, entry in value.items() if (t := _valid_thresholds(entry))}
     return found or None
 
 
@@ -273,9 +295,10 @@ def served_thresholds(store: ReplayStore, live_dir: Path, shown: dict) -> dict |
     if shown["mode"] == "none":
         return None
     if shown["set"] == LIVE_SET:
-        found = _valid_thresholds(_newest_live_model(live_dir).get("thresholds"))
+        model = _newest_live_model(live_dir)
+        found = _valid_thresholds(model.get("thresholds"))
         if found:
-            return found
+            return _with_measured_max(found, model, POOLED_SCOPE)
     try:
         return _valid_thresholds(store.manifest.get("thresholds"))
     except StoreError:
@@ -289,7 +312,8 @@ def served_regional_thresholds(store: ReplayStore, live_dir: Path, shown: dict) 
     if shown["mode"] == "none":
         return None
     if shown["set"] == LIVE_SET:
-        return _valid_regional_thresholds(_newest_live_model(live_dir).get("thresholds_by_region"))
+        model = _newest_live_model(live_dir)
+        return _valid_regional_thresholds(model.get("thresholds_by_region"), model)
     try:
         return _valid_regional_thresholds(store.manifest.get("thresholds_by_region"))
     except StoreError:
@@ -307,10 +331,10 @@ def cell_thresholds(live_dir: Path, day: str, region: str | None, lead: int = 0)
     summary = run_summary(live_dir, day) or {}
     model = summary.get("forecast_model") if lead > 0 and isinstance(summary.get("forecast_model"), dict) else summary.get("model")
     model = model if isinstance(model, dict) else {}
-    own = (_valid_regional_thresholds(model.get("thresholds_by_region")) or {}).get(region) if region else None
+    own = (_valid_regional_thresholds(model.get("thresholds_by_region"), model) or {}).get(region) if region else None
     if own:
         return own, region
-    pooled = _valid_thresholds(model.get("thresholds"))
+    pooled = _with_measured_max(_valid_thresholds(model.get("thresholds")), model, POOLED_SCOPE)
     return (pooled, POOLED_SCOPE) if pooled else (None, None)
 
 
@@ -338,7 +362,7 @@ def served_scored_status(live_dir: Path, shown: dict) -> dict:
                  and (found := _lead0_counts(live_dir, day)) is not None and found[0] > 0), None)
     reason = (run_summary(live_dir, shown["latest_date"]) or {}).get("retry_reason")
     return {"scored_share": counts[0] / counts[1], "last_scored_date": last,
-            "scored_reason": reason if isinstance(reason, str) and reason.strip() else None}
+            "scored_reason": scrub(reason) if isinstance(reason, str) and reason.strip() else None}
 
 
 def available_leads(shown: dict, live_dir: Path) -> dict[str, list[int]]:
@@ -851,7 +875,7 @@ def sources_status(live_dir: Path) -> dict:
     if path is None:
         return {"available": False, "reason": f"no live run yet (no {FRESHNESS_FILE} under {display_path(live_dir)})"}
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return scrubbed(json.loads(path.read_text(encoding="utf-8")))
     except OSError as error:
         return {"available": False,
                 "reason": f"{display_path(path)} is unreadable: {error.strerror or type(error).__name__}"}
@@ -867,7 +891,7 @@ def sources(request: Request) -> dict:
 def _document(path: Path, missing: str) -> dict:
     """{available, ...the JSON file} or {available: false, reason}: a file the daily run has not written yet is an answer, not an error."""
     try:
-        return {"available": True, **finite_or_none(json.loads(path.read_text(encoding="utf-8")))}
+        return {"available": True, **scrubbed(finite_or_none(json.loads(path.read_text(encoding="utf-8"))))}
     except FileNotFoundError:
         return {"available": False, "reason": missing}
     except (OSError, ValueError) as error:
@@ -884,7 +908,8 @@ def district_warnings(request: Request, date: str | None = Query(None, pattern=D
             return {"available": False, "reason": "no live run yet"}
         date = runs[-1]
     day = _day(date)
-    return {"date": day, **_document(live_dir / day / "district_warnings.json", f"the run of {day} made no district warnings")}
+    return {"date": day, **_document(live_dir / day / "district_warnings.json", f"the run of {day} made no district warnings"),
+            "evidence": _document(live_dir / day / "alert_evidence.json", f"the run of {day} has no evidence file")}
 
 
 @router.get("/record")
@@ -908,11 +933,13 @@ WATCHED_RUN_DAYS = 7     # every open tab polls once a second: watch the newest 
 
 def _snapshot(store: ReplayStore, live_dir: Path) -> tuple[tuple, tuple, tuple | None]:
     """(run files, store manifest, freshness file) identities; any change between two snapshots is an event. The run
-    files are the number of run days and the alert tables of the newest `WATCHED_RUN_DAYS`: a new day and a rerun of a
-    recent one are events, a rerun of an older day shows after a reload."""
+    files are the number of run days, the files of the newest `WATCHED_RUN_DAYS` that a finished run has, and the two that the
+    daily chain writes after it (the record and the health check): a new day and a rerun of a recent one are events, a rerun
+    of an older day shows after a reload."""
     store.refresh()
     days = _run_dates(live_dir)
-    runs = (len(days), *(_stamp(live_dir / d / "alerts.parquet") for d in days[-WATCHED_RUN_DAYS:]))
+    runs = (len(days), *(_stamp(live_dir / d / name) for d in days[-WATCHED_RUN_DAYS:] for name in RUN_FILES),
+            *(_stamp(live_dir / name) for name in ("accountability.json", "health.json")))
     return runs, _stamp(store.root / "store_manifest.json"), _stamp(_newest_freshness(live_dir))
 
 

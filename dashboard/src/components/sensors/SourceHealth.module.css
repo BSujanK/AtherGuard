@@ -207,7 +207,7 @@
   font-weight: 400;
 }
 
-.table td.num {
+.table td:global(.num) {
   white-space: nowrap;
 }
 
@@ -280,7 +280,7 @@
     padding-inline: var(--sp-2);
   }
 
-  .table td.num,
+  .table td:global(.num),
   .table thead th {
     white-space: normal;
   }

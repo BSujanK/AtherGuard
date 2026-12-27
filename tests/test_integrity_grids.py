@@ -106,15 +106,6 @@ def test_availability_and_coverage_counts(rain_dir):
     assert whole["imd"]["station_days"] == 2 * len(DATES)
 
 
-def test_long_table_has_one_row_per_station_day_with_availability_flags(rain_dir):
-    refs = grids.station_grid_refs(META, DATES, rain_dir)
-    long = refs.to_long()
-    assert len(long) == 2 * len(DATES)
-    assert {"station", "date", "imd", "imd_available", "chirps_aligned_available", "gw_top_available"} <= set(long.columns)
-    kl = long[long["station"] == "KL"].set_index("date")
-    assert bool(kl.loc[pd.Timestamp("2007-01-02"), "imd_available"]) and not bool(kl.loc[pd.Timestamp("2006-12-30"), "imd_available"])
-
-
 def test_dates_must_be_consecutive(rain_dir):
     with pytest.raises(ValueError, match="consecutive"):
         grids.station_grid_refs(META, pd.DatetimeIndex(["2007-01-01", "2007-01-03"]), rain_dir)

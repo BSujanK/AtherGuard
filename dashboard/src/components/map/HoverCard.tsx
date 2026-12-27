@@ -2,11 +2,11 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { useMode, usePlaces } from '../../data/hooks'
 import { raisedReasons } from '../../data/reasons'
 import { gridCertainty, sourceName } from '../../data/certainty'
-import { describeOdds, describePlace, describeRisk, MODEL_ESTIMATE, oddsOptions, oddsWhen } from '../../data/summary'
-import { CONFIDENCES, type Grid, LEVELS, type Places } from '../../data/types'
+import { daysAgo, describeOdds, describePlace, describeRisk, MODEL_ESTIMATE, oddsOptions, oddsWhen } from '../../data/summary'
+import { CONFIDENCES, type Grid, LEVELS, type Places, type Thresholds } from '../../data/types'
 import { LEVEL_HEX } from '../../scene/levelColors'
 import { findCell } from '../../scene/riskTexture'
-import { watchForCell } from '../../data/thresholds'
+import { thresholdsForCell } from '../../data/thresholds'
 import { useMapState } from '../../state/map'
 import styles from './MapPanels.module.css'
 
@@ -16,16 +16,16 @@ const OFFSET = 16
  * The details of one cell, from the grid; null when the grid does not hold it. `places` is the table loaded once for
  * the page: nothing here asks the API, so hovering never causes a request.
  */
-export function describeCell(grid: Grid, cell: number, watch?: number | null, places?: Places | null, today = false) {
+export function describeCell(grid: Grid, cell: number, thresholds?: Thresholds | null, places?: Places | null, today = false) {
   const index = findCell(grid, cell)
   if (index < 0) return null
-  const oddsFor = oddsOptions(grid.flags?.[index])
+  const oddsFor = { ...oddsOptions(grid.flags?.[index]), measuredMax: thresholds?.measured_max }
   return {
     cell,
     location: describePlace(cell, places?.lookup(cell), places?.farKm),
     level: grid.level[index]!,
     levelName: LEVELS[grid.level[index]! as 0 | 1 | 2 | 3] ?? 'Unknown',
-    risk: describeRisk(grid.risk[index]!, watch),
+    risk: describeRisk(grid.risk[index]!, thresholds?.watch, thresholds?.measured_max),
     /** "About 1 in N chance ..." in words (why none is given for a rain-capped cell); null where there is no risk to put in words. */
     odds: describeOdds(grid.risk[index]!, oddsWhen(grid.date, grid.lead, today), oddsFor),
     /** The rain trigger capped this cell: its risk is shown only as the model's estimate. */
@@ -56,8 +56,8 @@ export default function HoverCard({ grid }: { grid: Grid | undefined }) {
 
   const mode = useMode().data
   const places = usePlaces().data
-  const today = mode?.mode === 'live' && grid !== undefined && mode.latest_date === grid.date
-  const info = hover && grid ? describeCell(grid, hover.cell, watchForCell(mode, hover.cell), places, today) : null
+  const today = mode?.mode === 'live' && grid !== undefined && mode.latest_date === grid.date && daysAgo(grid.date) === 0
+  const info = hover && grid ? describeCell(grid, hover.cell, thresholdsForCell(mode, hover.cell), places, today) : null
   if (!hover || !info) return null
 
   return (

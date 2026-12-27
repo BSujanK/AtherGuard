@@ -174,10 +174,31 @@ cd <out dir> && vercel deploy --prod
 .venv/Scripts/python -m aetherguard.verify ledger                   # reports/live_verification.{json,md}
 ```
 
+The right-day study, the alert evidence and the command that computes both again are in [reproducing.md](reproducing.md).
+
 Alerts are matched to landslide records within 10 km and a day (tolerant) or on the same cell and day (cell-exact), with
 bootstrap intervals, and compared with simple models raising the same alert burden. Reported events for the live ledger
 are CSV files in `data/raw/manual/reported_events/` with the header
 `date,latitude,longitude,location_text,source_url,accuracy_km`.
+
+## Single steps and studies
+
+The pipeline and the live run call most modules themselves. These are run by hand:
+
+| Command (`python -m ...`) | Does |
+|---|---|
+| `aetherguard.alerts.derive_imerg` | the alert parameters measured on IMERG and the IMD grid (`reports/phase8_alert_config_v4`); not adopted, the live run keeps `alert_config_v3.json` |
+| `aetherguard.ingest.gfs_build --archive` | archived GFS runs, one file per issue day; `--live` for the newest |
+| `aetherguard.ingest.ecmwf_build --archive` | the same for ECMWF; `--publication` measures when a run becomes available |
+| `aetherguard.live.audit_registration` | which rain grid is registered right, judged by the gauges |
+| `aetherguard.live.season_validity` | in which months each part of the chain was developed and tested |
+| `aetherguard.live.replay_report <replay_root>` | past days replayed side by side |
+| `aetherguard.serve.population` | inhabitants per cell from WorldPop (`configs/cell_population.csv`) |
+| `aetherguard.verify.alert_evidence` | what a district warning has been worth, 2007-2017 |
+| `aetherguard.verify.reproduce` | every number of the study again |
+
+`configs/storm_calendar.json` is written by `aetherguard.hazard.right_day_alerts` and read by the live running score. It must not
+change once the score has started, so the module stops when it would.
 
 ## Tests
 

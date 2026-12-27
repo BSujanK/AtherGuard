@@ -100,10 +100,11 @@ def test_duplicate_block_flags_the_whole_longer_copy_and_no_overlap_pairs():
     assert not checks.duplicate_block(col([2.0] * 13 + [1.0]), min_block=7).any()
 
 
-def test_gap_marks_nan_runs_with_their_length():
-    v = col([1.0, NAN, NAN, NAN, 2.0, NAN, 3.0])
-    assert flagged(checks.gap(v)) == [1, 2, 3, 5]
-    assert checks.gap_run_length(v)[:, 0].tolist() == [0, 3, 3, 3, 0, 1, 0]
+def test_l1_flag_matrix_combines_the_reading_checks_and_leaves_gaps_out():
+    src = [0.0, 3.0, 0.0, 7.5, 1.0, 0.0, 2.0]
+    v = col(src + [9.1, 0.3, 0.0] + src + [5, 5, 5, 4, 2000.0, -1.0, NAN, NAN, 1.0])
+    # the copied block (10-16), the stuck run (17-19) and the two values out of bounds (21, 22); not the gap (23, 24)
+    assert flagged(checks.l1_flag_matrix(v)) == [*range(10, 20), 21, 22]
 
 
 def test_dataframe_in_dataframe_out_and_array_in_array_out():
@@ -113,24 +114,6 @@ def test_dataframe_in_dataframe_out_and_array_in_array_out():
     assert isinstance(out, pd.DataFrame) and out.index.equals(frame.index)
     assert out["a"].tolist() == [False, True, True, True, False]
     assert isinstance(checks.stuck(frame.to_numpy(), min_run=3), np.ndarray)
-
-
-def test_run_l1_long_table_reasons_and_combined_flag():
-    src = [0.0, 3.0, 0.0, 7.5, 1.0, 0.0, 2.0]
-    values = np.array(src + [9.1, 0.3, 0.0] + src + [5, 5, 5, 4, 2000.0, -1.0, NAN, NAN, 1.0], np.float32)
-    frame = pd.DataFrame({"IN_A": values}, index=pd.date_range("2001-01-01", periods=len(values)))
-    out = checks.run_l1(frame)
-    assert list(out.columns) == ["station", "date", "bounds", "stuck", "stuck_k10", "duplicate_block",
-                                 "gap", "gap_run_length", "l1_flag"]
-    assert len(out) == len(values) and (out["station"] == "IN_A").all()
-    row = out.set_index("date")
-    d = frame.index
-    assert row.loc[d[12], "duplicate_block"] and row.loc[d[12], "l1_flag"]
-    assert row.loc[d[18], "stuck"] and not row.loc[d[18], "stuck_k10"]
-    assert row.loc[d[21], "bounds"] and row.loc[d[22], "bounds"]
-    assert row.loc[d[23], "gap"] and row.loc[d[23], "gap_run_length"] == 2
-    assert not row.loc[d[23], "l1_flag"]  # a gap is reported, but it is a missing reading, not a bad one
-    assert not row.loc[d[0], "l1_flag"]
 
 
 def test_l1_config_thresholds_documented_in_one_place():

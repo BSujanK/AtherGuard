@@ -527,3 +527,12 @@ def test_writing_the_hazard_part_keeps_the_rain_part_and_the_other_way_round(tmp
     FS.write_report(tmp_path, rain={**rain_section(), "issue_days": 7})
     payload = json.loads((tmp_path / "phase6_forecast_skill.json").read_text(encoding="utf-8"))
     assert payload["rain"]["issue_days"] == 7 and payload["hazard"]["leads"]
+
+
+def test_measuring_raw_gfs_again_keeps_the_factors_of_the_chosen_forecasts(tmp_path):
+    path = tmp_path / "widening.json"
+    measured = {"leads": {"1": {"lo": 0.5}}, "generated_utc": "2026-12-27T10:00:00+00:00"}
+    assert FS.beside_selection(path, measured) == measured
+    chosen = {"configuration": {"2": "ecmwf_ens_mean"}, "leads": {"2": {"lo": 0.7}}, "fallback": {"leads": {}, "source": "old"}}
+    path.write_text(json.dumps(chosen), encoding="utf-8")
+    assert FS.beside_selection(path, measured) == {**chosen, "fallback": {"leads": measured["leads"], "source": "gfs raw, 2026-12-27"}}

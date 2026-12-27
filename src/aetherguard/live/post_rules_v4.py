@@ -3,6 +3,8 @@
     python -m aetherguard.live.post_rules_v4 score-dev   [--years 2007-2017]   # v4 fold models, out-of-fold panels
     python -m aetherguard.live.post_rules_v4 analyze-dev [--force]             # the rules -> post_rules_v4.json
     python -m aetherguard.live.post_rules_v4 report                            # reports/phase8_post_rules_v4.{json,md}
+    python -m aetherguard.live.post_rules_v4 preflight                         # the 2018-2025 panels, no event
+    python -m aetherguard.live.post_rules_v4 heldout                           # the one held-out look
 
 Why. Since 2026-11-13 lead 0 is scored by v4 (`configs/live_run.yaml` `lead0_model_config`), but the post-model rules of the
 run (`post_rules_v3.json`: the ensemble-agreement minimum, the rain trigger, the hold windows and the blind-hold limit) were
@@ -20,12 +22,12 @@ are chosen again for it with the method that chose v3's, and nothing else:
 * `analyze-dev` runs `hardening_dev.run` on those panels with the v4 card's thresholds and `alert_config_v3.json` (the
   pre-declared steps, candidates and adoption rules of section 11, unchanged) and writes the rules to a NEW file,
   `data/processed/alerts/post_rules_v4.json`. `lead_uncertain_bound` is a forecast-lead parameter chosen on v3's
-  forecast-skill pairs; the forecast leads are still scored by v3, so it is copied from the v3 rules and says so.
+  forecast-skill pairs; the forecast leads were scored by v3 when this was written, so it is copied from the v3 rules and says so.
 * `report` evaluates v4 on its development panels with no rules, with the v3 rules (what the live run applies to v4 today)
   and with the v4 rules: alert-cell-day shares and development event detection at each level (own cell, event day), and
   the parameters side by side. v3 on its own panels with its own rules is shown for reference.
 
-Nothing here reads 2018-2025, the held-out events or a live day, and nothing here changes what the live run reads: the
+The first three commands read no day of 2018-2025, no held-out event and no live day, and nothing here changes what the live run reads: the
 live configuration keeps `post_rules_v3.json` until the one held-out look of
 `docs/superpowers/specs/2026-11-13-aetherguard-post-rules-v4.md` has been taken and passed.
 """
@@ -45,7 +47,6 @@ from ..alerts.config import load_config_file as load_alert_config
 from ..config import PROJECT_ROOT, data_root
 from ..features import imerg_intensity as ii
 from ..features import static_w5 as sw
-from ..hazard import model as hm
 from ..hazard.jsonio import dump_json
 from . import backtest as bt
 from . import burden
@@ -167,7 +168,7 @@ def analyze_dev(cfg: dict, directory: Path, rules_path: Path, say, force: bool =
         "protocol": analysis["protocol"],
         "lead_uncertain_bound": {"option": v3_rules.lead_uncertain_bound, "source": RULES_V3,
                                  "note": "a forecast-lead parameter, chosen on v3's forecast-skill pairs; the forecast "
-                                         "leads are scored by v3, so it is the v3 rules' value, not re-derived"},
+                                         "leads were scored by v3 when this was derived, so it is the v3 rules' value"},
         "status": "development only; not read by the live run until the held-out look of "
                   "docs/superpowers/specs/2026-11-13-aetherguard-post-rules-v4.md has passed"})
     say(f"wrote {rules_path}")
@@ -243,7 +244,7 @@ def markdown(result: dict) -> str:
     for key in ("agreement_min", "rain_minimum_mm", "gated_levels", "hold_window_days", "hold_window_days_by_level",
                 "blind_hold_days", "lead_uncertain_bound"):
         lines.append(f"| `{key}` | {json.dumps(p3.get(key))} | {json.dumps(p4.get(key))} |")
-    lines += ["", "`lead_uncertain_bound` is a forecast-lead parameter (the leads are scored by v3) and is copied, not "
+    lines += ["", "`lead_uncertain_bound` is a forecast-lead parameter (the leads were scored by v3 at the time) and is copied, not "
               "re-derived.", "", "## Development burden and detection", "",
               "Share of universe-sample cell-days at the level or above (June-September) and development events at the "
               "level or above on their own cell and day (95% bootstrap interval of the detected share).", "",

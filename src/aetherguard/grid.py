@@ -9,6 +9,16 @@ CELL_DEG = 0.05
 ID_STRIDE = 10_000  # cell_id = lat_index * ID_STRIDE + lon_index
 LAT_ROWS = 3600
 LON_COLS = 7200
+EARTH_RADIUS_KM = 6371.0088
+
+
+def haversine_km(lat1, lon1, lat2, lon2) -> np.ndarray:
+    """Great-circle distance in km between points given in degrees; the arguments broadcast. `integrity.neighbours` keeps its own
+    order of operations, which the frozen station tables were computed with, and `live.audit_geo` its own copy, because an audit
+    does not lean on the code it checks."""
+    phi1, phi2 = np.radians(lat1), np.radians(lat2)
+    a = np.sin((phi2 - phi1) / 2) ** 2 + np.cos(phi1) * np.cos(phi2) * np.sin(np.radians(np.subtract(lon2, lon1)) / 2) ** 2
+    return 2 * EARTH_RADIUS_KM * np.arcsin(np.sqrt(np.clip(a, 0.0, 1.0)))
 
 
 def _axis_index(values, origin: float) -> np.ndarray:

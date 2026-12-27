@@ -58,7 +58,7 @@ def station_climatology(values: pd.DataFrame, train_years: tuple[int, int] = TRA
         v = window[sid].to_numpy(np.float32)
         wet = v[np.isfinite(v) & (v >= WET_MM)]
         if len(wet) < MIN_CLIMATOLOGY_WET_DAYS:
-            out[sid] = {name: np.nan for name in CLIMATOLOGY_PERCENTILES}
+            out[sid] = dict.fromkeys(CLIMATOLOGY_PERCENTILES, np.nan)
         else:
             out[sid] = {name: float(np.percentile(wet, q)) for name, q in CLIMATOLOGY_PERCENTILES.items()}
     return pd.DataFrame.from_dict(out, orient="index", columns=list(CLIMATOLOGY_PERCENTILES))

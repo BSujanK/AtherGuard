@@ -50,7 +50,7 @@ day from `event_date` to `window_end` (an imagery-mapped inventory); such a row 
 `MAX_WINDOW_DAYS` days long (else `window_over_7d`), never merges with a day-dated row, and goes only to
 `qa/inventory_admitted.csv` (the ledger format has no window). `how_found` ("reported" or "imagery") and `record_id` are
 carried through. `build_inventory(max_accuracy_km=...)` sets the accuracy limit (10 km by default, as W1 admitted; W1b
-admits its sources at 5 km, reason `accuracy_over_limit` then).
+admits its sources at 5 km, reason `accuracy_over_5km` then).
 
 Admitted rows go to `<year>.csv` in the ledger format (`ledger.COLUMNS`, `location_text` = "place, district, state") and, with
 the extra columns `EXTRA_COLUMNS`, to `qa/inventory_admitted.csv` for the spot-check against the source URLs. That file is in a
@@ -76,7 +76,6 @@ import pandas as pd
 from .. import grid
 from ..events.policy import normalize_trigger
 from ..hazard.jsonio import dump_json
-from . import geocode as gc
 from . import ledger
 from .geocode import GeocodeError
 from .geocode_osm import geocode_any, nominatim_fetch
@@ -259,7 +258,7 @@ def _duplicate(a: dict, b: dict) -> bool:
             return False
     elif abs((a["day"] - b["day"]).days) > 1:
         return False
-    return a["cell_id"] == b["cell_id"] or float(gc._haversine_km(a["lat"], a["lon"], b["lat"], b["lon"])) <= SAME_PLACE_KM
+    return a["cell_id"] == b["cell_id"] or float(grid.haversine_km(a["lat"], a["lon"], b["lat"], b["lon"])) <= SAME_PLACE_KM
 
 
 def _locate(record: dict, geocoder: Geocoder, max_accuracy_km: float = MAX_ACCURACY_KM) -> None:
@@ -327,6 +326,9 @@ def _beaten_by(record: dict, kept: dict) -> None:
     record["duplicate_of"] = f"{kept['place']} on {kept['day'].isoformat()} ({kept['outlet']}, {kept['source_url']})"
 
 
+NOT_PLACE_REASONS = ("non_rain_trigger", f"window_over_{MAX_WINDOW_DAYS}d")
+
+
 def _apply_corrections(records: list[dict], corrections: dict[tuple[str, str, str], dict]) -> None:
     """Apply the QA corrections to the duplicate group of each keyed row (see the module docstring).
 
@@ -343,6 +345,8 @@ def _apply_corrections(records: list[dict], corrections: dict[tuple[str, str, st
                      dict(zip(("latitude", "longitude", "accuracy_km", "source"), rows[-1]["found"])))
         for row in rows:
             group = groups.get(row["order"], [row])
+            if entry["action"] == "correct" and row["reason"] in NOT_PLACE_REASONS:
+                raise ValueError(f"{CORRECTIONS_NAME}: {key} is rejected as {row['reason']}, which a corrected point does not change")
             if entry["action"] == "exclude":
                 for member in group:
                     member["reason"] = "qa_excluded"

@@ -1,5 +1,4 @@
 """The operating-point options study (verify.operating_options) on tiny synthetic inputs."""
-from datetime import date, timedelta
 
 import numpy as np
 import pandas as pd
@@ -10,12 +9,16 @@ from aetherguard.grid import latlon_to_cell
 from aetherguard.verify import operating_options as O
 
 
+def streamed_cap_thresholds(load, shares) -> list[float]:
+    return O.streamed_cap_thresholds_multi(lambda: ({"x": v} for v in load()), {"x": tuple(shares)})["x"]
+
+
 def test_the_streamed_cap_thresholds_equal_the_exact_ones():
     rng = np.random.default_rng(1)
     parts = [10 ** rng.uniform(-9, -2, 5000) for _ in range(3)] + [np.array([np.nan, 1e-5, 1e-5, 1e-5])]
     pooled = np.concatenate(parts)
     shares = (0.3, 0.05, 0.001)
-    got = O.streamed_cap_thresholds(lambda: iter(parts), shares)
+    got = streamed_cap_thresholds(lambda: iter(parts), shares)
     assert got == [FL.cap_threshold(pooled, s) for s in shares]
 
 
@@ -56,16 +59,11 @@ def test_development_events_keep_every_month_in_domain(tmp_path):
     assert sorted(events["cell_id"].tolist()) == [1, 1, 2]
 
 
-def test_district_week_counts_turn_district_days_into_days_per_week():
-    levels = np.array([[3, 0, 1, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0]], dtype=np.int8)     # 2 districts x 7 days
-    out = O.district_week(levels)
-    assert out["Emergency"]["mean_per_week"] == 0.5 and out["Watch+"]["max_per_week"] == 2.0
-
-
 def test_the_held_out_look_refuses_a_second_time(tmp_path):
+    from aetherguard.verify.operating_point import refuse_second_look
     (tmp_path / "look.json").write_text("{}", encoding="utf-8")
     with pytest.raises(FileExistsError):
-        O.refuse_second_look(tmp_path / "look.json")
+        refuse_second_look(tmp_path / "look.json")
 
 
 def test_the_criterion_checks_burden_and_detection_against_the_declared_bounds():

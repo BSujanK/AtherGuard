@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 import requests
 
+from aetherguard.ingest import gfs
 from aetherguard.live import sources as S
 from aetherguard.live.early_map import EarlyLateMap
 
@@ -248,7 +249,7 @@ def gfs_source(tmp_path, monkeypatch, first_hours=1.5, unavailable=()):
     def fetch_hour(cycle, hour, cfg, dest, root, backtest):
         calls["fetched"].append((cycle.hour, hour))
         if cycle.hour in unavailable:
-            raise S.DownloadError(f"HTTP 403 for the {cycle:%Y-%m-%d %HZ} cycle")
+            raise gfs.DownloadError(f"HTTP 403 for the {cycle:%Y-%m-%d %HZ} cycle")
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(b"GRIB")
     source = S.GfsSource({"domain_bbox": {}}, latency_h=3.95, first_hours_latency_h=3.6, root=tmp_path,
@@ -338,7 +339,6 @@ def test_gfs_backtest_uses_the_archive_and_skips_cycles_issued_after_the_cutoff(
 
 
 def test_fetch_hour_file_prefers_nomads_live_and_the_archive_in_a_backtest(tmp_path, monkeypatch):
-    from aetherguard.ingest import gfs
     seen = []
     monkeypatch.setattr(gfs, "fetch_nomads_hour", lambda cycle, hour, cfg, dest, manifest: seen.append(("nomads", hour)))
     monkeypatch.setattr(gfs, "fetch_archive_hour", lambda cycle, hour, cfg, dest, manifest: seen.append(("archive", hour)))

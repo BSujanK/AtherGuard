@@ -36,6 +36,11 @@ def completeness(summary: dict) -> tuple[bool, bool, bool, int, bool]:
             sum(scored(v) for v in summary["leads"].values()), not (summary.get("intensity") or {}).get("fallback"))
 
 
+def lead_label(lead) -> str:
+    """A lead as the reports print it: D for the day of the run, D+k for a forecast."""
+    return f"D+{lead}" if str(lead) != "0" else "D"
+
+
 def retry_reasons(summary: dict) -> list[str]:
     """Why a later attempt could do better; empty when nothing is missing."""
     reasons = []
@@ -43,10 +48,10 @@ def retry_reasons(summary: dict) -> list[str]:
     if inputs["product"] == "missing":
         detail = ", ".join(f"{k}: {v}" for k, v in inputs.items() if k != "product")
         reasons.append(f"the rain of IMD day D could not be assembled ({detail})")
-    blind = [f"D+{k}" if k != "0" else "D" for k, v in sorted(summary["leads"].items()) if v["published"] and not v["n_scored"]]
+    blind = [lead_label(k) for k, v in sorted(summary["leads"].items()) if v["published"] and not v["n_scored"]]
     if blind and inputs["product"] != "missing":
         reasons.append(f"no cell has a score for {', '.join(blind)}")
-    absent = [f"D+{k}" for k, v in sorted(summary["leads"].items()) if not v["published"]]
+    absent = [lead_label(k) for k, v in sorted(summary["leads"].items()) if not v["published"]]
     if absent:
         reasons.append(f"no forecast for {', '.join(absent)}")
     violations = (summary.get("audit") or {}).get("total_violations")

@@ -66,7 +66,7 @@ def test_noaa_o_is_one_and_a_half_times_the_stations_own_999th_percentile():
 
 
 def test_noaa_s_zero_while_three_neighbours_report_more_than_ten_mm():
-    a = np.zeros(10); b = np.zeros(10); c = np.zeros(10); d = np.zeros(10)
+    a, b, c, d = np.zeros((4, 10))
     a[3], b[3], c[3], d[3] = 0.0, 20, 25, 30     # A reads 0, three neighbours > 10 mm
     a[5], b[5], c[5], d[5] = 0.0, 20, 25, 5      # only two neighbours > 10 mm: not flagged
     v, table = cluster(10, IN_A=a, IN_B=b, IN_C=c, IN_D=d)
@@ -75,7 +75,7 @@ def test_noaa_s_zero_while_three_neighbours_report_more_than_ten_mm():
 
 
 def test_noaa_s_wet_while_all_three_or_more_neighbours_are_below_one_mm():
-    a = np.zeros(10); b = np.zeros(10); c = np.zeros(10); d = np.zeros(10)
+    a, b, c, d = np.zeros((4, 10))
     a[2] = 50.0                                   # wet, neighbours all dry
     a[4], d[4] = 50.0, 3.0                        # one neighbour reports 3 mm: not isolated
     a[6], b[6], c[6], d[6] = 50.0, NAN, NAN, 0.0  # fewer than 3 valid neighbours: no verdict

@@ -285,3 +285,9 @@ def test_terrain_alternatives_use_their_own_variable_and_floor():
     for name in alternatives:                                                    # each lowers exactly its own flat cell
         assert result["summaries"][name]["levels"]["Warning"]["alert_cell_days"] == 2
     assert result["changes"]["T[stat_slope_p90]"]["Warning"]["alert_cell_days_removed"] == 2
+
+
+def test_the_2018_evaluation_is_refused_once_its_result_exists(tmp_path):
+    (tmp_path / P.HELDOUT_FILE).write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="evaluated once"):
+        P.run_heldout({}, tmp_path)

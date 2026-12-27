@@ -34,18 +34,22 @@
   justify-content: flex-end;
 }
 
-.sort {
+.sort,
+.dateHead {
   display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
   padding: 0 0 var(--sp-2);
-  cursor: pointer;
-  background: none;
-  border: 0;
   color: var(--text-3);
   font-size: var(--fs-xs);
   font-weight: 500;
   letter-spacing: 0.02em;
+}
+
+.sort {
+  align-items: center;
+  gap: var(--sp-1);
+  cursor: pointer;
+  background: none;
+  border: 0;
   transition: color var(--dur-quick) var(--ease-out);
 }
 

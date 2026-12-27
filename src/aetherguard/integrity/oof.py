@@ -46,7 +46,7 @@ def inner_split(train_stations, has_episodes, seed: int, share: float = INNER_VA
     rng = np.random.default_rng(seed)
     pool = np.asarray(sorted(s for s in train_stations if has_episodes[s]))
     n_val = max(1, int(round(share * len(pool)))) if len(pool) > 1 else 0
-    val = set(str(s) for s in rng.permutation(pool)[:min(n_val, max(len(pool) - 1, 0))])
+    val = {str(s) for s in rng.permutation(pool)[:min(n_val, max(len(pool) - 1, 0))]}
     return [s for s in train_stations if s not in val], sorted(val)
 
 

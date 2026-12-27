@@ -162,7 +162,7 @@ def allocate(curves: dict[Stratum, dict], target_hits: int) -> Allocation:
     reachable = sum(int(h.max()) for _, h, _ in active.values())
     if reachable < target:
         raise ValueError(f"target of {target} hits is out of reach: the lowest thresholds give {reachable}")
-    thresholds_out: dict[Stratum, float | None] = {s: None for s in curves}
+    thresholds_out: dict[Stratum, float | None] = dict.fromkeys(curves)
     if not active:
         return Allocation(thresholds_out, 0, 0)
 
@@ -496,9 +496,10 @@ def decide(scores: dict) -> dict:
     return {"adopt": not failed, "conditions": conditions, "failed": failed}
 
 
-def refuse_second_look(path: Path) -> None:
-    if Path(path).exists():
-        raise FileExistsError(f"{Path(path).name} exists: the held-out look of {path} has been taken and is not repeated")
+def refuse_second_look(*paths: Path) -> None:
+    for path in map(Path, paths):
+        if path.exists():
+            raise FileExistsError(f"{path.name} exists: the held-out look of {path} has been taken and is not repeated")
 
 
 def evaluate_once(path: Path, build: Callable[[], HeldOut], boot: dict = BOOTSTRAP, published: dict | None = None,
@@ -625,12 +626,8 @@ def _condition_rows(decision: dict) -> list[str]:
     return rows
 
 
-def markdown(result: dict) -> str:
-    held, selected = result["heldout"], result["selected"]
-    scores, decision = held["scores"], held["decision"]
-    verdict = "Adopt" if decision["adopt"] else "Do not adopt"
-    reason = "every condition of spec section 3 passes in both tolerances" if decision["adopt"] else "failed: " + "; ".join(decision["failed"])
-    lines = [
+def _summary_section(selected: str, scores: dict, verdict: str, reason: str) -> list[str]:
+    return [
         "# W2: precision-optimal operating point (phase 7)",
         "",
         f"**{verdict} candidate {selected}** ({reason}). Spec section 3, pre-declared before any result: the "
@@ -661,6 +658,12 @@ def markdown(result: dict) -> str:
         f"{100 / scores['slides']:.1f} points of detection.",
         "- The candidate is not read by the live run; adopting it needs a separate, reviewed wiring step.",
         "",
+    ]
+
+
+def _development_section(result: dict) -> list[str]:
+    selected = result["selected"]
+    return [
         "## Thresholds by region and month (v3 -> candidate; v3 = the stratum keeps v3's)",
         "",
         "Risk thresholds; the three levels are shared by C1 and C2.",
@@ -688,6 +691,11 @@ def markdown(result: dict) -> str:
         "|---|---|---|---|---|---|---|---|",
         *_development_rows(result["development"]),
         "",
+    ]
+
+
+def _heldout_section(selected: str, scores: dict, decision: dict, verdict: str) -> list[str]:
+    return [
         f"## Held-out look, POOLED ({scores['events']} records, {scores['slides']} independent slides; "
         f"{scores['events_outside_panel_days']} further event dated outside the panel days)",
         "",
@@ -708,6 +716,15 @@ def markdown(result: dict) -> str:
         *_condition_rows(decision),
         "",
     ]
+
+
+def markdown(result: dict) -> str:
+    held, selected = result["heldout"], result["selected"]
+    scores, decision = held["scores"], held["decision"]
+    verdict = "Adopt" if decision["adopt"] else "Do not adopt"
+    reason = "every condition of spec section 3 passes in both tolerances" if decision["adopt"] else "failed: " + "; ".join(decision["failed"])
+    lines = (_summary_section(selected, scores, verdict, reason) + _development_section(result)
+             + _heldout_section(selected, scores, decision, verdict))
     return "\n".join(lines)
 
 

@@ -6,6 +6,7 @@ row (outside the region boxes) are NaN. The grid is cached as float16, the preci
 """
 from __future__ import annotations
 
+import uuid
 from pathlib import Path
 
 import numpy as np
@@ -58,7 +59,7 @@ def load_terrain_grid(source: Path | None = None, cache: Path | None = None) -> 
                 return stored["elev"]
     elev = build_terrain_grid(pd.read_parquet(source, columns=["cell_id", ELEVATION_COLUMN]))
     cache.parent.mkdir(parents=True, exist_ok=True)
-    partial = cache.with_name(cache.name + ".tmp")
+    partial = cache.with_name(f"{cache.name}.{uuid.uuid4().hex}.tmp")        # two first requests may build it at once
     with partial.open("wb") as handle:
         np.savez_compressed(handle, elev=elev, stamp=stamp)
     partial.replace(cache)

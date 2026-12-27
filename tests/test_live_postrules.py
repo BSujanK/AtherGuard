@@ -78,12 +78,6 @@ def test_disagreement_needs_a_warning_point_and_a_known_agreement_below_the_mini
     assert not pr.disagrees([3], [0.0], pr.NO_RULES).any()
 
 
-def test_reason_texts_name_the_number_of_members():
-    assert pr.reason_text(pr.CAUSE_ENSEMBLE) == "most of the 20 ensemble models put this cell lower"
-    assert pr.reason_text(pr.CAUSE_ENSEMBLE, 12) == "most of the 12 ensemble models put this cell lower"
-    assert pr.reason_text("imd_missing") is None
-
-
 # ---------------------------------------------------------------------------------------------- lead 0 table
 
 def _engine(rows: list[dict], risk, agreement):

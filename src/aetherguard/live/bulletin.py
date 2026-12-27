@@ -8,6 +8,7 @@ import pandas as pd
 
 from ..alerts.levels import LEVEL_NAMES
 from ..serve import places as pl
+from . import alert_evidence
 
 CONFIDENCE = ("High", "Degraded", "Insufficient")
 SOURCE_LABELS = {"imerg_late": "IMERG Late run", "imerg_early": "IMERG Early run",
@@ -25,8 +26,18 @@ def _utc(text: str | None) -> str:
     return "-" if text is None else text.replace("T", " ").replace("+00:00", "")[:16]
 
 
-def _risk(value) -> str:
-    return "no score" if value is None else f"{value:.3g}"
+def _risk(value, measured_max: float | None = None) -> str:
+    if value is None:
+        return "no score"
+    above = measured_max is not None and value > measured_max * (1 + 1e-6)
+    return f">{measured_max:.3g}" if above else f"{value:.3g}"
+
+
+def measured_max(summary: dict, lead: str, region: str) -> float | None:
+    """The highest chance the calibration of the model behind `lead` measured in `region`; None when the run has none."""
+    model = (summary.get("forecast_model") if lead != "0" else None) or summary.get("model") or {}
+    steps = model.get("measured_max") or {}
+    return steps.get(region, steps.get("pooled"))
 
 
 def cell_set_line(cells: dict) -> str:
@@ -218,6 +229,13 @@ def post_rules_section(summary: dict) -> list[str]:
     return [*lines, ""]
 
 
+def _evidence_cells(behind: dict | None) -> str:
+    if not behind:
+        return " - | - |"
+    people = "not known" if behind["people"] is None else f"{behind['people']:,}"
+    return f" {alert_evidence.share_text(behind['usual'])} | {people} |"
+
+
 def district_section(summary: dict) -> list[str]:
     """The districts a reader must see for D to D+3 (`live.district_warnings`); no section for a run without them."""
     record = summary.get("district_warnings")
@@ -226,6 +244,8 @@ def district_section(summary: dict) -> list[str]:
     lines = ["## District warnings", ""]
     if record["status"] != "ok":
         return [*lines, f"Not available: {record['reason']}.", ""]
+    behind = summary.get("alert_evidence") or {}
+    evidence = {d["date"]: d["districts"] for d in behind.get("days", [])}
     for day in record["days"]:
         lead = "D" if day["lead"] == 0 and not day["carried"] else f"D+{day['lead']}"
         if not day["available"]:
@@ -237,13 +257,14 @@ def district_section(summary: dict) -> list[str]:
                   + ("" if day["rule_confirmed"] else " The district rule was confirmed for the current day only."), ""]
         if day["districts"]:
             snow = "mostly_snow" in day["districts"][0]
-            lines += ["| district | level | cells at Emergency | at Warning | at Watch | cells |" + (" raised cells with mostly snow |" if snow else ""),
-                      "|---|---|---|---|---|---|" + ("---|" if snow else "")]
+            lines += ["| district | level | cells at Emergency | at Warning | at Watch | cells |" + (" raised cells with mostly snow |" if snow else "")
+                      + (" at this level or above, share of days at this time of year 2007-2017 | residents of raised cells |" if evidence else ""),
+                      "|---|---|---|---|---|---|" + ("---|" if snow else "") + ("---|---|" if evidence else "")]
             for d in day["districts"]:
                 name = ", ".join(str(p) for p in (d["district"], d["state"], d["country"]) if p)
                 lines.append(f"| {name} | {d['level_name']}{'' if d['listed_for'] == 'rule' else ' (listed for its Emergency cells)'} | "
                              f"{d['emergency']} | {d['warning']} | {d['watch']} | {d['cells']} |"
-                             + (f" {d['mostly_snow']} |" if snow else ""))
+                             + (f" {d['mostly_snow']} |" if snow else "") + (_evidence_cells(evidence[day["date"]].get(d["district_id"])) if evidence else ""))
             lines.append("")
     return [*lines, f"District boundaries: {record['attribution']}.", ""]
 
@@ -257,6 +278,8 @@ def record_section(summary: dict) -> list[str]:
                           f"sha256 `{issue['hash']}`.",
             "none": lambda: f"Not in the issue log: {issue['reason']}.",
             "failed": lambda: f"**The issue log was not extended**: {issue['reason']}."}[issue["status"]]()
+    if closed := issue.get("closed_month"):
+        text += f" Running score, last closed month {closed['month']}: sha256 `{closed['hash']}`."
     drafts = summary.get("cap")
     if drafts:
         text += (f" CAP drafts: {len(drafts['messages'])} new." if drafts["status"] == "ok" else f" CAP drafts withheld: {drafts['reason']}.")
@@ -294,12 +317,13 @@ def top_section(summary: dict, places: dict[int, str] | None = None) -> list[str
         lines += ["", f"| cell |{' place |' if named else ''} lat, lon | region | level | risk (10-90%) | confidence | reasons |",
                   "|---|" + "---|" * (6 + named)]
         for c in info["top_cells"]:
-            band = "" if c["risk_lo"] is None else f" ({c['risk_lo']:.3g}-{c['risk_hi']:.3g})"
+            top = measured_max(summary, key, c["region"])
+            band = "" if c["risk_lo"] is None else f" ({_risk(c['risk_lo'], top)}-{_risk(c['risk_hi'], top)})"
             why = "; ".join([*c["codes"], *c["reasons"]]) or "-"
             conf = c["confidence"] + (f" [{', '.join(c['confidence_causes'])}]" if c["confidence_causes"] else "")
             where = f" {places.get(c['cell_id'], '-')} |" if named else ""
             lines.append(f"| {c['cell_id']} |{where} {c['lat']:.3f}, {c['lon']:.3f} | {c['region']} | {c['level_name']} | "
-                         f"{_risk(c['risk'])}{band} | {conf} | {why} |")
+                         f"{_risk(c['risk'], top)}{band} | {conf} | {why} |")
     return lines
 
 
@@ -333,7 +357,7 @@ def render(summary: dict, places: dict[int, str] | None = None) -> str:
         i = inputs[label]
         lines.append(f"| {label} | {i['utc_day_0.875']} | {i['utc_day_0.125']} | {i['product']} |")
     lines += ["", "## Failed / missing sources", "", *failed_section(summary), "",
-              *district_section(summary), "## Alerts by lead", "", *counts_table(summary), "", *forecast_rain_section(summary), *post_rules_section(summary),
+              *district_section(summary), *alert_evidence.lines(summary.get("alert_evidence")), "## Alerts by lead", "", *counts_table(summary), "", *forecast_rain_section(summary), *post_rules_section(summary),
               "## Top cells", *top_section(summary, places), ""]
     integrity = summary["integrity"]
     notes = list(summary["notes"])

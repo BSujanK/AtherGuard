@@ -20,7 +20,7 @@ from features_helpers import (
 
 from aetherguard.features import compute, sources
 from aetherguard.grid import cell_center
-from aetherguard.ingest.align import align_utc_to_imd_day, trailing_sums
+from aetherguard.ingest.align import align_utc_to_imd_day
 from aetherguard.ingest.chirps import ChirpsStore
 from aetherguard.ingest.imd import ImdGrid
 from aetherguard.ingest.power import PowerWetness
@@ -35,6 +35,18 @@ def world(tmp_path_factory):
 
 def same(a, b):
     np.testing.assert_array_equal(np.asarray(a, dtype=float), np.asarray(b, dtype=float))
+
+
+def trailing_sums(values, windows) -> dict[int, np.ndarray]:
+    """{window: sum of the window of days ending at each index}; NaN before a full window and where a day in it is NaN."""
+    array = np.asarray(values, dtype=np.float64)
+    out = {}
+    for window in windows:
+        sums = np.full(len(array), np.nan)
+        if len(array) >= window:
+            sums[window - 1:] = np.lib.stride_tricks.sliding_window_view(array, window).sum(axis=1)
+        out[window] = sums
+    return out
 
 
 def cells_with(i_j):

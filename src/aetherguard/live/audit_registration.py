@@ -8,8 +8,7 @@ products, not about which one is displaced, so this study puts the GHCN-Daily ga
 their readings are independent of the grids' registration) next to each product: for every product and every shift, the
 correlation of the gauge rain with the product sampled at the station's pixel moved by the shift (pixels of the product's own
 grid: IMD 0.25 degree, IMERG 0.1 degree, CHIRPS 0.05 degree). A product is registered correctly when its zero shift is among the
-best. Also reported: the IMD final grid against IMERG Late over the same days, the pair the audit compares (IMD real-time is the
-same product family as IMD final).
+best.
 
 Period: 100 IMD days from 2024-06-10 (monsoon: rain at most stations), all selected stations inside the IMERG domain.
 The IMD final grid is also read at the stations with each way of picking a grid column and row (`lookup_index`), over the monsoon
@@ -71,7 +70,7 @@ def imd_lookup_options(meta, rain_dir: Path) -> dict:
     for year in LOOKUP_YEARS:
         first = date(year, 6, 10)
         stations = load_station_set(start=first.isoformat(), end=(first + timedelta(days=DAYS - 1)).isoformat())
-        observed = stations.values.reindex(stations.values.index)[meta["id"]].to_numpy(dtype=np.float64)
+        observed = stations.values[meta["id"]].to_numpy(dtype=np.float64)
         grid = np.array(np.load(Path(rain_dir) / f"imd_{year}.npy", mmap_mode="r")[(first - date(year, 1, 1)).days:][:DAYS])
         grid[grid < 0] = np.nan
         table = {}
@@ -97,7 +96,7 @@ def run_study(out: Path) -> dict:
     stations = load_station_set(start=FIRST_DAY.isoformat(), end=last.isoformat())
     meta = stations.meta
     meta = meta[(meta.lat >= 8.1) & (meta.lat <= 36) & (meta.lon >= 72.1) & (meta.lon <= 98)].reset_index(drop=True)
-    observed = stations.values.reindex(stations.values.index)[meta["id"]].to_numpy(dtype=np.float64)
+    observed = stations.values[meta["id"]].to_numpy(dtype=np.float64)
     cells = np.array([int(latlon_to_cell(a, b)) for a, b in zip(meta["lat"], meta["lon"])])
     flat = F.cell_pixels(cells)
     row, col = flat // imerg_mod.COLS, flat % imerg_mod.COLS

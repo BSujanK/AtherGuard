@@ -184,7 +184,7 @@ export default function Story() {
 
       <section id="today" data-chapter className={styles.chapter} data-place="foot">
         <div className={styles.text}>
-          <h2 className={styles.heading}>{latest ? <>The chart for {formatDate(latest)}.</> : 'Today&rsquo;s chart.'}</h2>
+          <h2 className={styles.heading}>{latest ? <>The chart for {formatDate(latest)}.</> : 'Today’s chart.'}</h2>
           {counts ? (
             <ul className={styles.tally} aria-label="Cells by level">
               {[3, 2, 1, 0].map((level) => (
@@ -199,7 +199,11 @@ export default function Story() {
             </ul>
           ) : (
             <p className={styles.body}>
-              {mode.isError ? 'The data service is not answering, so there is no chart to show.' : 'The counts appear once a run has been published.'}
+              {mode.isError
+                ? 'The data service is not answering, so there is no chart to show.'
+                : grid.isError
+                  ? 'The data service returned an error for the counts, so there is no chart to show.'
+                  : 'The counts appear once a run has been published.'}
             </p>
           )}
           <div className={styles.actions}>

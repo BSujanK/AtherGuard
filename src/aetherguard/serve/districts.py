@@ -112,7 +112,7 @@ def _km(lat: float, lon: float, polygon) -> float:
 
 def cell_districts(cells: pd.DataFrame, polygons: pd.DataFrame, max_nearest_km: float = MAX_NEAREST_KM) -> pd.DataFrame:
     """The district of every cell of `cells` (cell_id, country) under the cell rule of the module doc."""
-    import shapely.affinity  # noqa: F401  (used by _km)
+    import shapely.affinity
     lat, lon = cell_center(cells["cell_id"].to_numpy(dtype=np.int64))
     points = shapely.points(lon, lat)
     geoms = polygons["geometry"].to_numpy()

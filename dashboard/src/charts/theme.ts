@@ -47,7 +47,6 @@ export const TEXT_2 = tint(PALETTE.cloud, 0.78)
 export const TEXT_3 = tint(PALETTE.cloud, 0.62)
 export const GRID_LINE = mixHex(PALETTE.ink, PALETTE.blue, 0.2)
 export const AXIS_LINE = mixHex(PALETTE.ink, PALETTE.blue, 0.6)
-export const SURFACE = mixHex(PALETTE.ink, PALETTE.blue, 0.1)
 export const SURFACE_RAISED = mixHex(PALETTE.ink, PALETTE.blue, 0.16)
 
 /**

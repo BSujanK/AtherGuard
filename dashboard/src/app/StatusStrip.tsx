@@ -1,7 +1,7 @@
 import { type ReactNode, useMemo } from 'react'
 import { countCodes } from '../data/api'
 import { useGrid, useMode } from '../data/hooks'
-import { formatCount, formatDate, formatNextRun, modeLabel } from '../data/summary'
+import { daysAgo, formatCount, formatDate, formatNextRun, modeLabel } from '../data/summary'
 import { useStreamStatus } from '../data/stream'
 import { CONFIDENCES, LEVELS } from '../data/types'
 import styles from './StatusStrip.module.css'
@@ -26,6 +26,8 @@ export default function StatusStrip({ children }: { children?: ReactNode }) {
 
   const data = mode.data
   const unscored = data?.mode === 'live' && data.scored_share != null && data.scored_share < NO_SCORES_BELOW
+  // One day old is the normal state before the 11:00 IST run.
+  const age = data?.mode === 'live' && latest ? daysAgo(latest) : 0
   const badge = mode.isError ? 'unreachable' : data ? data.mode : 'loading'
 
   return (
@@ -55,6 +57,12 @@ export default function StatusStrip({ children }: { children?: ReactNode }) {
         )}
         </div>
       </div>
+
+      {age >= 2 && (
+        <p className={styles.notice} role="status" data-testid="stale-run-notice">
+          Last run {formatDate(latest ?? null)}, {age} days ago
+        </p>
+      )}
 
       {unscored && (
         <p className={styles.notice} role="status" data-testid="no-scores-notice">
