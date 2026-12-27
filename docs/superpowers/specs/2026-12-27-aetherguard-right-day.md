@@ -100,3 +100,46 @@ A literature check of the design changed the wording of its claims, not its test
 - An alert can itself raise reporting. The archive scores of this study were never public, so it cannot act here; it can for the
   live score, and the paper says so.
 - All boosted models choose their trees on the inner year block. v4 chose its trees on the scored fold; `pooled` here does not.
+
+## 10. Stage two, declared 2026-12-27 after the results of `reports/phase11_right_day.md` and before any number below
+
+What stage one showed: a map-and-calendar model reaches 94% of the pooled model's P-AUC gain; day skill is about 0.74 for every
+model and 0.73 for one day of rain. Zhang et al. (egusphere-2026-6400, 9 November 2026) already use the same-cell, same-month design
+to compare rainfall streams for 280 slides in China. The design is cited to them as well; the question here is what share of a
+warning system's score is the place.
+
+### 10.1 What limits the day
+
+The conditional model is refitted with one added input group at a time, on the same rows, folds and seeds:
+
+- `after`: rain of the 24 hours after the 08:30 IST observation hour of the slide's date, which no archive input has. It stands for a perfect
+  rain forecast and is an upper bound, never a product.
+- `intensity`: the intensity inputs of the same day (v4 uses the day before).
+- `area`: neighbourhood rain and antecedent index (`inbr`, `iapi`).
+- `gauge`: the gauge inputs of v6.
+
+Four differences from `conditional`, each with a 98.75% interval (Bonferroni over four). A group counts as informative when its
+interval is above 0.
+
+### 10.2 Two statements instead of one
+
+Place-days come from a sample panel: every day of 2007-2017 at 2,000 random scored cells (the burden, weighted by region) and at every event cell.
+Every score is out of fold; a place's normal month is taken from the other years only.
+
+- `standing notice`: the place-months with the highest mean calendar_map score, up to a share of all place-days.
+- `day alert`: a day whose conditional score is in the top third of that place's normal days for the calendar month.
+
+D1: with standing notices on 16.44% of place-days, day alerts inside them hit more slides than the pooled score cut to the same number
+of place-days in total. Supported if the 95% interval of the difference in hit share is above 0. The reverse, an interval below 0,
+is reported as the pooled alert being better.
+
+Described without a test: hits, hits at a random date of the month, and the share of days a hit place spends under alert, for the
+pooled alert and for day-alert shares from 1/10 to 1 at total burdens of 2, 5, 10 and 16.44%.
+
+### 10.3 Simulation for C4 and C5
+
+The panel's real rain from June to September carries a known hazard `log lambda = a(place) + 1.0 z(log rain1) + 0.5 z(log rain30)`, with a(place)
+from relief and slope. Reports are thinned by the place's road density rank, odds 1, 3, 10 and 50 from the lowest to the highest
+place. Four scorers with a known order of day skill: the true hazard, rain1 with the place term, the place term alone, and the road
+map plus rain30. 200 histories of 1,000 reports each. C5 uses the real storms and the pooled alert, with each month's storms moved
+to a random date together.
