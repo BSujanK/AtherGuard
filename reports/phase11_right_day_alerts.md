@@ -1,0 +1,69 @@
+# Alerts, a known hazard and a running score
+
+Stage two of `docs/superpowers/specs/2026-12-27-aetherguard-right-day.md`. 2007-2017, out-of-fold scores, 1153 reported slides, every day at 2000 sampled places. Intervals resample storm clusters.
+
+## One alert or two statements
+
+D1: standing notices on 16.44% of place-days with day alerts on the top third of a place's usual days cover 5.57% of place-days and hit 705; the pooled alert on as many place-days hits 903. Difference in hit share -0.172 [-0.199, -0.147]: **pooled alert better**.
+
+The last three columns were added after D1 was read and test nothing.
+
+| rule | notice | day share | place-days | hits | at a random date | excess share | days a year at hit places | pooled hits, same place-days | excess minus pooled excess | pooled days a year at hit places |
+|---|---|---|---|---|---|---|---|---|---|---|
+| pooled alert |  |  | 2.00% | 675 | 425 | +0.217 [+0.192, +0.242] | 81 | | | |
+| pooled alert |  |  | 5.00% | 883 | 659 | +0.194 [+0.171, +0.217] | 120 | | | |
+| pooled alert |  |  | 10.00% | 993 | 847 | +0.127 [+0.107, +0.146] | 167 | | | |
+| pooled alert |  |  | 16.44% | 1053 | 969 | +0.073 [+0.058, +0.088] | 212 | | | |
+| notice and day | 2.0% | 0.10 | 0.21% | 226 | 79 | +0.128 [+0.105, +0.152] | 23 | 253 | +0.003 [-0.019, +0.023] | 36 |
+| notice and day | 2.0% | 0.20 | 0.41% | 306 | 141 | +0.143 [+0.120, +0.167] | 42 | 347 | -0.013 [-0.036, +0.011] | 45 |
+| notice and day | 2.0% | 0.33 | 0.68% | 388 | 217 | +0.149 [+0.128, +0.170] | 67 | 441 | -0.038 [-0.062, -0.014] | 52 |
+| notice and day | 2.0% | 0.50 | 1.01% | 442 | 306 | +0.118 [+0.101, +0.136] | 98 | 525 | -0.087 [-0.110, -0.063] | 60 |
+| notice and day | 2.0% | 1.00 | 2.00% | 530 | 530 | +0.000 [+0.000, +0.000] | 183 | 677 | -0.218 [-0.243, -0.194] | 81 |
+| notice and day | 5.0% | 0.10 | 0.53% | 298 | 105 | +0.167 [+0.142, +0.193] | 28 | 389 | +0.001 [-0.024, +0.024] | 49 |
+| notice and day | 5.0% | 0.20 | 1.03% | 412 | 190 | +0.193 [+0.166, +0.219] | 50 | 529 | -0.013 [-0.039, +0.013] | 60 |
+| notice and day | 5.0% | 0.33 | 1.69% | 520 | 291 | +0.199 [+0.173, +0.223] | 78 | 636 | -0.017 [-0.044, +0.011] | 75 |
+| notice and day | 5.0% | 0.50 | 2.52% | 601 | 412 | +0.164 [+0.143, +0.183] | 113 | 733 | -0.055 [-0.083, -0.028] | 88 |
+| notice and day | 5.0% | 1.00 | 5.00% | 719 | 719 | +0.000 [+0.000, +0.000] | 212 | 883 | -0.194 [-0.217, -0.171] | 120 |
+| notice and day | 10.0% | 0.10 | 1.06% | 364 | 129 | +0.204 [+0.175, +0.235] | 31 | 535 | -0.002 [-0.028, +0.023] | 62 |
+| notice and day | 10.0% | 0.20 | 2.06% | 498 | 230 | +0.232 [+0.203, +0.259] | 56 | 682 | +0.017 [-0.010, +0.045] | 82 |
+| notice and day | 10.0% | 0.33 | 3.39% | 622 | 351 | +0.235 [+0.208, +0.260] | 89 | 805 | +0.019 [-0.010, +0.047] | 99 |
+| notice and day | 10.0% | 0.50 | 5.04% | 725 | 501 | +0.194 [+0.173, +0.215] | 130 | 883 | +0.002 [-0.025, +0.030] | 120 |
+| notice and day | 10.0% | 1.00 | 10.00% | 869 | 869 | +0.000 [+0.000, +0.000] | 244 | 993 | -0.127 [-0.146, -0.107] | 167 |
+| notice and day | 16.4% | 0.10 | 1.75% | 423 | 146 | +0.240 [+0.210, +0.273] | 35 | 644 | +0.025 [-0.001, +0.051] | 77 |
+| notice and day | 16.4% | 0.20 | 3.39% | 572 | 260 | +0.270 [+0.239, +0.299] | 64 | 806 | +0.053 [+0.027, +0.080] | 99 |
+| notice and day | 16.4% | 0.33 | 5.57% | 705 | 398 | +0.267 [+0.238, +0.293] | 102 | 903 | +0.081 [+0.054, +0.109] | 126 |
+| notice and day | 16.4% | 0.50 | 8.33% | 819 | 570 | +0.216 [+0.193, +0.237] | 150 | 970 | +0.067 [+0.041, +0.093] | 153 |
+| notice and day | 16.4% | 1.00 | 16.44% | 987 | 987 | +0.000 [+0.000, +0.000] | 281 | 1053 | -0.073 [-0.088, -0.058] | 212 |
+
+## C4: a known hazard under uneven reporting
+
+200 histories of 1000 reports. Largest move of a T-AUC 0.0118 (declared limit 0.01). P-AUC order at even reporting: true hazard, rain and place, place alone, roads and wet month; at 50 to 1: true hazard, rain and place, place alone, roads and wet month. **Not supported**.
+
+| scorer | T-AUC, 1:1 | T-AUC, 3:1 | T-AUC, 10:1 | T-AUC, 50:1 | P-AUC, 1:1 | P-AUC, 3:1 | P-AUC, 10:1 | P-AUC, 50:1 |
+|---|---|---|---|---|---|---|---|---|
+| true hazard | 0.719 | 0.722 | 0.726 | 0.731 | 0.938 | 0.928 | 0.915 | 0.898 |
+| rain and place | 0.717 | 0.720 | 0.724 | 0.729 | 0.935 | 0.924 | 0.909 | 0.891 |
+| roads and wet month | 0.568 | 0.568 | 0.570 | 0.571 | 0.379 | 0.454 | 0.551 | 0.680 |
+| place alone | 0.500 | 0.500 | 0.500 | 0.500 | 0.897 | 0.880 | 0.857 | 0.826 |
+
+## C5: the running score
+
+Bet 0.5; limit 20; 2,000 histories without skill. **Supported**.
+
+| region | months with a slide | storms | histories without skill that reach the limit | evidence at the end of 2017 | months needed to reach the limit |
+|---|---|---|---|---|---|
+| himalaya | 96 | 752 | 2.20% | 20 | 86 |
+| western_ghats | 55 | 111 | 2.60% | 1.76e+03 | 22 |
+
+The same score for pooled alerts on fewer place-days (added after C5 was read):
+
+| place-days | region | histories without skill that reach the limit | evidence at the end of 2017 | months needed to reach the limit |
+|---|---|---|---|---|
+| 2.00% | himalaya | 2.35% | 9.02e+08 | 22 |
+| 2.00% | western_ghats | 2.75% | 2.25e+11 | 11 |
+| 5.00% | himalaya | 2.05% | 2.71e+08 | 16 |
+| 5.00% | western_ghats | 2.90% | 2.47e+11 | 8 |
+| 10.00% | himalaya | 2.45% | 3.25e+04 | 23 |
+| 10.00% | western_ghats | 3.45% | 6.66e+07 | 12 |
+| 16.44% | himalaya | 2.20% | 20 | 86 |
+| 16.44% | western_ghats | 2.60% | 1.76e+03 | 22 |

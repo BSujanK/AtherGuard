@@ -109,7 +109,7 @@ def alert_summary(p: Panel, alert: np.ndarray, draws: np.ndarray) -> dict:
     chance = counts[p.event_place, p.month_index[p.event_day]] / p.month_length[p.month_index[p.event_day]]
     yearly = counts.reshape(len(alert), len(rp.YEARS), 12).sum(axis=2)[p.event_place, p.month_index[p.event_day] // 12]
     return {"burden": p.burden(alert), "hits": int(hit.sum()), "hits_by_chance_date": float(chance.sum()), "excess": cc.mean_interval(hit - chance, draws),
-            "days_a_year_at_hit_places": float(yearly[hit == 1].mean()), "hit": hit}
+            "days_a_year_at_hit_places": float(yearly[hit == 1].mean()), "hit": hit, "chance": chance}
 
 
 def two_statements(p: Panel, draws: np.ndarray) -> dict:
@@ -134,11 +134,13 @@ def two_statements(p: Panel, draws: np.ndarray) -> dict:
             both = alert_summary(p, in_notice & day, draws)
             same = alert_summary(p, pooled_alert(both["burden"]), draws)
             rows.append({"rule": "notice and day", "notice": notice, "day_share": share, **both, "pooled_hits_same_burden": same["hits"],
-                         "difference": cc.mean_interval(both["hit"] - same["hit"], draws)})
+                         "pooled_excess_same_burden": same["excess"], "pooled_days_a_year_same_burden": same["days_a_year_at_hit_places"],
+                         "difference": cc.mean_interval(both["hit"] - same["hit"], draws),
+                         "excess_difference": cc.mean_interval(both["hit"] - both["chance"] - same["hit"] + same["chance"], draws)})
             if notice == WARNING_SHARE and share == DECLARED_SHARE:
                 declared = {**rows[-1]["difference"], "burden": both["burden"], "hits": both["hits"], "pooled_hits": same["hits"]}
     for row in rows:
-        row.pop("hit")
+        del row["hit"], row["chance"]
     verdict = "supported" if declared["low"] > 0 else "pooled alert better" if declared["high"] < 0 else "not supported"
     return {"rows": rows, "D1": {**declared, "verdict": verdict}}
 
@@ -254,12 +256,13 @@ def markdown(r: dict) -> str:
              (f"D1: standing notices on {WARNING_SHARE:.2%} of place-days with day alerts on the top third of a place's usual days cover "
               f"{d['burden']:.2%} of place-days and hit {d['hits']}; the pooled alert on as many place-days hits {d['pooled_hits']}. "
               f"Difference in hit share {_ci(d, True)}: **{d['verdict']}**."), "",
-             "| rule | notice | day share | place-days | hits | at a random date | excess share | pooled hits, same days | days a year at hit places |",
-             "|---|---|---|---|---|---|---|---|---|"]
+             "The last three columns were added after D1 was read and test nothing.", "",
+             ("| rule | notice | day share | place-days | hits | at a random date | excess share | days a year at hit places | pooled hits, same place-days | "
+              "excess minus pooled excess | pooled days a year at hit places |"), "|---" * 11 + "|"]
     for e in r["two_statements"]["rows"]:
         lines.append(f"| {e['rule']} | {'' if e['notice'] is None else format(e['notice'], '.1%')} | {'' if e['day_share'] is None else format(e['day_share'], '.2f')} | "
-                     f"{e['burden']:.2%} | {e['hits']} | {e['hits_by_chance_date']:.0f} | {_ci(e['excess'], True)} | {e.get('pooled_hits_same_burden', '')} | "
-                     f"{e['days_a_year_at_hit_places']:.0f} |")
+                     f"{e['burden']:.2%} | {e['hits']} | {e['hits_by_chance_date']:.0f} | {_ci(e['excess'], True)} | {e['days_a_year_at_hit_places']:.0f} | "
+                     + (f"{e['pooled_hits_same_burden']} | {_ci(e['excess_difference'], True)} | {e['pooled_days_a_year_same_burden']:.0f} |" if e["notice"] else "| | |"))
     lines += ["", "## C4: a known hazard under uneven reporting", "",
               (f"{HISTORIES} histories of {REPORTS} reports. Largest move of a T-AUC {c4['largest_t_auc_move']:.4f} (declared limit 0.01). P-AUC order at even "
                f"reporting: {', '.join(c4['p_auc_order'][1])}; at 50 to 1: {', '.join(c4['p_auc_order'][50])}. **{'Supported' if c4['supported'] else 'Not supported'}**."), "",
@@ -273,6 +276,10 @@ def markdown(r: dict) -> str:
               "|---|---|---|---|---|---|"]
     lines += [f"| {k} | {e['months']} | {e['storms']} | {e['false_crossings']:.2%} | {e['final']:.3g} | {e['months_to_limit'] or 'not reached'} |"
               for k, e in c5["regions"].items()]
+    lines += ["", "The same score for pooled alerts on fewer place-days (added after C5 was read):", "",
+              "| place-days | region | histories without skill that reach the limit | evidence at the end of 2017 | months needed to reach the limit |", "|---|---|---|---|---|"]
+    lines += [f"| {float(share):.2%} | {k} | {e['false_crossings']:.2%} | {e['final']:.3g} | {e['months_to_limit'] or 'not reached'} |"
+              for share, regions in r["running_score_by_burden"].items() for k, e in regions.items()]
     return "\n".join(lines) + "\n"
 
 
@@ -280,9 +287,11 @@ def main() -> int:
     p = Panel()
     draws = cc.cluster_draws(p.events["storm"].to_numpy(), N_BOOT, BOOT_SEED)
     sampled = p.weight > 0
-    warning = p.pooled >= cut_for(p.pooled[sampled].ravel(), np.repeat(p.weight[sampled], p.pooled.shape[1]), WARNING_SHARE)
+    ranked, weight = p.pooled[sampled].ravel(), np.repeat(p.weight[sampled], p.pooled.shape[1])
+    scores = {share: running_score(p, p.pooled >= cut_for(ranked, weight, share)) for share in BURDENS}
     result = {"events": len(p.events), "sampled": int(sampled.sum()), "two_statements": two_statements(p, draws),
-              "C4": known_hazard(simulation_blocks(p)), "C5": running_score(p, warning)}
+              "C4": known_hazard(simulation_blocks(p)), "C5": scores[WARNING_SHARE],
+              "running_score_by_burden": {f"{share:.4f}": e["regions"] for share, e in scores.items()}}
     stem = Path(PROJECT_ROOT) / "reports" / "phase11_right_day_alerts"
     dump_json(stem.with_suffix(".json"), result)
     stem.with_suffix(".md").write_text(markdown(result), encoding="utf-8", newline="\n")
