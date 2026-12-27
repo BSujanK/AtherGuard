@@ -17,3 +17,4 @@
 - BIPAD, 5 seeds: C2 +0.004 [-0.001, +0.009], C3 +0.005 [-0.001, +0.012]. Neither supported; C1 94%.
 - The published volume is described on season days only (section 12).
 - LHASA fetch resumes with `python -m aetherguard.hazard.right_day_lhasa fetch`; the report refuses an unfinished download.
+- LHASA v2 report done on all 913 days, 434 of 441 slides. L1 failed as declared (55%, bar 80%). L2: no interval off 0 (minus conditional +0.005 [-0.017, +0.029], minus rain1 +0.009 [-0.013, +0.032]).
