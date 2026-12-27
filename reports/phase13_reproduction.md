@@ -13,6 +13,10 @@
 
 | Seed trained again | Scores compared | Largest difference |
 |---|---|---|
-| none yet | | |
+| 0 | 3,324,820 | 0.0e+00 |
+| 1 | 3,324,820 | 0.0e+00 |
+| 2 | 3,324,820 | 0.0e+00 |
+| 3 | 3,324,820 | 0.0e+00 |
+| 4 | 3,324,820 | 0.0e+00 |
 
 Computed with python 3.13.5, system Windows AMD64, numpy 2.5.3, pandas 3.0.6, lightgbm 4.7.0, scikit-learn 1.9.1.

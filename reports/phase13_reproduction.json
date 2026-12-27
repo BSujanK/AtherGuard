@@ -51,5 +51,31 @@
       "differ": []
     }
   ],
-  "refits": []
+  "refits": [
+    {
+      "seed": 0,
+      "scores": 3324820,
+      "largest_difference": 0.0
+    },
+    {
+      "seed": 1,
+      "scores": 3324820,
+      "largest_difference": 0.0
+    },
+    {
+      "seed": 2,
+      "scores": 3324820,
+      "largest_difference": 0.0
+    },
+    {
+      "seed": 3,
+      "scores": 3324820,
+      "largest_difference": 0.0
+    },
+    {
+      "seed": 4,
+      "scores": 3324820,
+      "largest_difference": 0.0
+    }
+  ]
 }
