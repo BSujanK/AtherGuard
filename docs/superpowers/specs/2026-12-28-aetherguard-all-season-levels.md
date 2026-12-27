@@ -107,3 +107,22 @@ A second, direct check beside the level. It changes no level, risk or confidence
 ## 7. Out of scope
 
 Retraining v4, forecast-day thresholds of their own (section 4 tests the day itself), snowmelt.
+
+## 8. Results
+
+Both treatments failed as declared, so neither was adopted, no test on 2018-2025 was taken and the live levels are unchanged.
+
+| check | first treatment (`reports/phase13_all_season_levels.json`) | second treatment (`reports/phase13_all_season_levels_weather.json`) |
+|---|---|---|
+| D1 rate at Warning, three periods together | 0.86 [0.62, 1.18], pass | 0.60 [0.43, 0.80], **fail** (lower end below 0.5) |
+| D1 rate at Warning: October, November-February, March-May | 1.10, 0.62, 0.83 | 0.80, 0.52, 0.51 |
+| D2 Watch and June-September unchanged | pass | pass |
+| D3 landslides kept at Warning or above | 114 of 147 (77.6%), **fail** (below 80%) | 130 of 147 (88%), pass |
+| D4 timing better than chance | pass | pass |
+
+What the published levels did in October to May of 2007-2017 is now measured on 195 licence-clean landslide records: per alert at Warning or above a landslide
+was recorded 0.34 [0.26, 0.44] times as often as in June to September (October 0.58, November-February 0.30, March-May 0.27), and those alerts
+held 1.6 [1.4, 1.9] times the landslides that the same places' usual share of alert days would. The notice stays and gives these numbers for the
+period of the alert instead of "too few to judge".
+
+Gauges on the day (section 6) are live code: `live/station_check.py`, 25 km, no effect on any level.

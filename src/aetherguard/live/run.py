@@ -99,7 +99,7 @@ from ..ingest import imerg as imerg_grid
 from ..ingest import imerg_hh
 from ..manifest import sha256_file
 from . import (adapter, alert_evidence, audit, bulletin, cap, district_warnings, forecast_choice, forecast_features, forecast_map, health,
-               issue_log, lock, precip_phase, republish, season)
+               issue_log, lock, precip_phase, republish, season, station_check)
 from . import lead_intensity as li
 from . import postrules as pr
 from .sources import (PERSIST, SOURCE_NAMES, GfsData, GhcnData, ImergSource, LiveRainView, SourceStatus, default_sources,
@@ -168,6 +168,7 @@ class LiveDeps:
     lead_sources: Callable | None = None                     # (day, GfsData | None) -> lead_intensity.LeadSources; None: `lead_intensity`
     expected_risk: bool | None = None                        # None: `lead_intensity.expected_risk` (False without the block)
     phase_stores: dict | None = None                         # run (late, early) -> PhaseStore-like; None: `imerg.processed_dir`
+    station_fetch: Callable[[str], bytes] | None = None      # url -> bytes of the bulletin ring; None: over the network
 
 
 # ------------------------------------------------------------------------------------------------------ inputs
@@ -1360,6 +1361,7 @@ def _run_day(day: date, cfg: dict, force: bool, backtest: bool, deps: LiveDeps, 
                                     rules, persisted_tail)
     published_leads = {0: _write_lead0(day, cfg, run_dir, alert_input, alerts, int((~unscorable).sum()))}
     phase = precip_phase.step(day, cfg, deps.phase_stores, view, cells, irain, alerts, run_dir)
+    measured = station_check.step(day, cfg, view, alerts, run_dir, now, deps.station_fetch)
 
     # ---- forecast leads
     expected = bool(deps.expected_risk if deps.expected_risk is not None
@@ -1387,6 +1389,7 @@ def _run_day(day: date, cfg: dict, force: bool, backtest: bool, deps: LiveDeps, 
         **_source_records(day, cfg, rain.statuses),
         "cell_set": cell_set, "imd_day_inputs": rain.basis, "imerg_gaps": [d.isoformat() for d in view.coverage_gaps()],
         "second_opinion": opinion, "season_of_validity": validity, "precip_phase": phase,
+        "station_check": measured,
         "nowcast_tail": {"product": rain.basis["D"]["utc_day_0.125"], "persisted": persisted_tail},
         "integrity": integrity, "forecast_widening": widening,
         "forecast_rain": {"choice": choice.to_dict(), "leads": {str(k): v["forecast"] for k, v in forecast_leads.items()

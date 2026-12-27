@@ -5,12 +5,19 @@ behind an alert that changes no level, risk or confidence (spec 2026-12-28-aethe
 
 The totals are the stations' own SYNOP reports, decoded by `ingest.synop` for the IMD day (03 to 03 UTC). They never reach the
 integrity engine. A station without a usable total says why; it is never read as dry.
+
+`step` runs once the levels of the day are decided and writes `station_check.json` to the run directory. The bulletins come from
+the US National Weather Service's ring, which keeps about a day, so a rerun of an older day has none.
 """
 from __future__ import annotations
 
 import argparse
+import logging
 import sys
-from datetime import date, timedelta
+import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
@@ -20,9 +27,16 @@ from ..config import PROJECT_ROOT, data_root
 from ..features import imerg_features as IF
 from ..grid import haversine_km, latlon_to_cell
 from ..ingest import synop as S
+from ..ingest import synop_store as store
+from .sources import project_path, write_json_atomic
 
+log = logging.getLogger(__name__)
+
+KEY = "station_check"                 # the block of configs/live_run.yaml and the record of run.json
+FILE = "station_check.json"
 STATIONS_CSV = PROJECT_ROOT / "configs" / "weather_stations.csv"
 BLOCKS = ("42", "43", "44")           # WMO blocks of India, Nepal and Bhutan
+CONNECTIONS = 4                       # files read at a time
 REACH_KM = 100.0                      # stations farther than this from every scored cell are left out of the table
 
 
@@ -53,6 +67,83 @@ def satellite_at(view, stations: pd.DataFrame, day: date) -> np.ndarray:
     rows, cols = np.divmod(IF.cell_pixels(latlon_to_cell(stations["lat"].to_numpy(), stations["lon"].to_numpy())), IF.imerg_mod.COLS)
     utc = view.gather(rows, cols, day - timedelta(days=1), 2)
     return IF.imd_day_series(utc)[:, 0]
+
+
+def fetch_reports(day: date, now: datetime, budget_s: float, fetch: Callable[[str], bytes] | None = None
+                  ) -> tuple[list[S.Report], dict]:
+    """The reports in the ring files written from just before the end of the IMD day `day` up to `now`, and how many files were
+    listed, read and failed. Reading stops after `budget_s` seconds; the files left are counted as `not_read`."""
+    fetch = fetch or (lambda url: store._http_get(url, timeout=20.0))
+    first = S.imd_day_window(day)[1] - timedelta(minutes=10)
+    listed = [(name, stamp) for name, _, stamp in store.parse_listing(fetch(store.RING_URL + "ls-l").decode("latin-1"), now)
+              if first <= stamp <= now]
+    stop_at = time.monotonic() + budget_s
+    late = object()
+
+    def read(name: str):
+        if time.monotonic() > stop_at:
+            return late
+        try:
+            return fetch(store.RING_URL + name).decode("latin-1")
+        except Exception as exc:          # one unreadable file does not lose the others
+            log.warning("ring file %s not read: %s", name, type(exc).__name__)
+            return None
+
+    with ThreadPoolExecutor(CONNECTIONS) as pool:
+        texts = list(pool.map(read, [name for name, _ in listed]))
+    reports = [r for text, (_, stamp) in zip(texts, listed) if isinstance(text, str) for r in S.parse_bulletins(text, stamp, BLOCKS)]
+    return reports, {"listed": len(listed), "read": sum(isinstance(t, str) for t in texts),
+                     "failed": sum(t is None for t in texts), "not_read": sum(t is late for t in texts)}
+
+
+def nearest(stations: list[dict], lat: float, lon: float) -> tuple[dict, float] | None:
+    """The nearest station with a total, and its distance in km; None when no station has one."""
+    known = [s for s in stations if s["measured_mm"] is not None]
+    if not known:
+        return None
+    km = haversine_km(lat, lon, np.array([s["lat"] for s in known]), np.array([s["lon"] for s in known]))
+    return known[int(np.argmin(km))], float(km.min())
+
+
+def step(day: date, cfg: dict, view, alerts: pd.DataFrame, run_dir: Path, now: datetime,
+         fetch: Callable[[str], bytes] | None = None) -> dict:
+    """The run.json `station_check` record of the run of `day`; writes `<run_dir>/station_check.json` when it is ok. Never
+    raises: a failure is the record."""
+    block = cfg.get(KEY) or {}
+    (run_dir / FILE).unlink(missing_ok=True)
+    if not block.get("enabled"):
+        return {"status": "disabled", "reason": f"`{KEY}.enabled` is not true in configs/live_run.yaml"}
+    try:
+        return _measure(day, block, view, alerts, run_dir, now.astimezone(timezone.utc), fetch)
+    except Exception as exc:              # a side output: whatever goes wrong, the run publishes as before
+        log.warning("station check of %s failed: %s", day, type(exc).__name__)
+        (run_dir / FILE).unlink(missing_ok=True)
+        return {"status": "failed", "reason": type(exc).__name__}
+
+
+def _measure(day: date, block: dict, view, alerts: pd.DataFrame, run_dir: Path, now: datetime, fetch) -> dict:
+    end, radius = S.imd_day_window(day)[1], float(block["radius_km"])
+    if not timedelta(0) <= now - end <= timedelta(hours=float(block["ring_hours"])):
+        return {"status": "unavailable", "reason": "the bulletins of this day are not in the ring, which keeps about a day"}
+    reports, files = fetch_reports(day, now, float(block["budget_s"]), fetch)
+    stations = load_stations(project_path(block["stations"]))
+    table = stations.merge(day_totals(reports, stations["wmo"].tolist(), day), on="wmo", validate="one_to_one")
+    table["satellite_mm"] = satellite_at(view, stations, day)
+    clean = lambda v, digits: None if pd.isna(v) else round(float(v), digits)
+    rows = [{"wmo": r.wmo, "name": r.name, "lat": r.lat, "lon": r.lon, "elev_m": clean(r.elev_m, 0),
+             "measured_mm": clean(r.measured_mm, 1), "satellite_mm": clean(r.satellite_mm, 1), "how": r.how}
+            for r in table.itertuples(index=False)]
+    known = table[table["measured_mm"].notna()]
+    if known.empty:
+        return {"status": "unavailable", "reason": "no station's total for this day was in the bulletins", "files": files}
+    write_json_atomic(run_dir / FILE, {"day": day.isoformat(), "window_end_utc": end.isoformat(timespec="minutes"),
+                                       "radius_km": radius, "source": store.NWS_LICENCE, "stations": rows})
+    high = alerts[alerts["level"] >= 2]
+    near = np.array([haversine_km(a, b, known["lat"].to_numpy(), known["lon"].to_numpy()).min() <= radius
+                     for a, b in zip(high["lat"], high["lon"])], dtype=bool)
+    return {"status": "ok", "reason": None, "file": FILE, "files": files, "radius_km": radius,
+            "radius_from": block["measured"], "stations": len(table), "stations_with_total": len(known),
+            "warning_or_above": {"cells": len(high), "with_station_in_radius": int(near.sum())}}
 
 
 def build_stations(say=print) -> pd.DataFrame:

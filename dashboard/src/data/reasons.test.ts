@@ -9,6 +9,7 @@ import {
   featureValueText,
   monthRange,
   precipPhaseText,
+  stationCheckText,
   raisedReasons,
   reasonCode,
   REASON_CODES,
@@ -221,5 +222,21 @@ describe('the rain and snow split of the last 7 days, in words', () => {
   it('says nothing when the run has no share for the cell', () => {
     expect(precipPhaseText({ ...phase, liquidShare7: null })).toBeNull()
     expect(precipPhaseText({ ...phase, acc7: null })).toBeNull()
+  })
+})
+
+describe('the nearest weather station, in words', () => {
+  const check = { station: 'Srinagar', km: 4.2, measuredMm: 111, satelliteMm: 71.9, radiusKm: 25, near: true }
+
+  it('gives the measured total beside the satellite at the station', () => {
+    expect(stationCheckText(check, '2026-12-27')).toMatch(
+      /^The weather station at Srinagar, 4 km away, measured 111 mm in the 24 hours to 8:30 am on .*27.*; the satellite gave 71.9 mm there\.$/,
+    )
+    expect(stationCheckText({ ...check, satelliteMm: null }, '2026-12-27')).not.toContain('satellite')
+  })
+
+  it('gives no reading from a station too far away to say anything', () => {
+    const text = stationCheckText({ ...check, km: 63, near: false }, '2026-12-27')
+    expect(text).toBe('No weather station within 25 km reported. The nearest that did, Srinagar, is 63 km away, too far to check the rain here.')
   })
 })

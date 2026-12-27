@@ -50,6 +50,7 @@ from fastapi.responses import StreamingResponse
 from ..alerts.store import ALERTS_DIR, ReplayStore, StoreError
 from ..config import PROJECT_ROOT, data_root, load_config_file
 from ..grid import CELL_DEG
+from ..live import station_check
 from . import places as pl
 from . import terrain_grid as tg
 from .jsonsafe import NullNaNJSONResponse, finite_or_none
@@ -548,6 +549,23 @@ def precip_phase_detail(live_dir: Path, day: str, cell_id: int) -> dict | None:
     share = _number(row["liquid_share_7"])
     return {"acc_7": _number(row["acc_7"]), "liquid_7": _number(row["liquid_7"]), "liquid_share_7": share,
             "mostly_snow_below": float(below), "mostly_snow": None if share is None else share < float(below)}
+
+
+def station_check_detail(live_dir: Path, day: str, lat: float, lon: float) -> dict | None:
+    """The nearest weather station with a total for the day (`station_check.json`): its distance, what it measured, what the
+    satellite gave there, and whether it is near enough (`radius_km`) to say anything about this place. None when the run
+    wrote no such file."""
+    path = live_dir / day / station_check.FILE
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+        found = station_check.nearest(record["stations"], lat, lon)
+    except (OSError, ValueError, KeyError):
+        return None
+    if found is None:
+        return None
+    station, km = found
+    return {"station": station["name"], "km": round(km, 1), "measured_mm": station["measured_mm"],
+            "satellite_mm": station["satellite_mm"], "radius_km": record["radius_km"], "near": km <= record["radius_km"]}
 
 
 def forecast_points(live_dir: Path, run_day: str, cell_id: int) -> list[dict]:

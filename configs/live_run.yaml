@@ -37,6 +37,7 @@ schedule:
 season_of_validity:                  # live.season: a lead dated outside these months is published unchanged and flagged
   months: [6, 7, 8, 9]               # `outside_validated_season` (run.json and bulletin); the post-model rules and alert
   source: reports/phase8_season_validity.md   # parameters were derived on June-September only
+  measured: reports/phase13_all_season_levels_weather.json    # how often alerts of the other months held landslides, 2007-2017
 
 year_round:                          # live.year_round: the adopted per-season treatment of lead 0 (reports/phase8_year_round.md):
   enabled: true                      # October-December without the uncertain_high raise to Watch; thresholds, June-September
@@ -48,6 +49,14 @@ precip_phase:                        # live.precip_phase: per cell, the share of
   enabled: true                      # liquid (precip_phase.parquet, run.json `precip_phase`, bulletin line). Changes no level or risk;
   min_acc_mm: 1.0                    # a failure leaves the run as it was. Spec 2026-12-12-aetherguard-year-round-trust.md, stage 6b.
   mostly_snow_liquid_share_below: 0.5   # a cell with a liquid share under this is "mostly snow"
+
+station_check:                       # live.station_check: what weather stations measured on the day, beside the satellite at each
+  enabled: true                      # station (station_check.json). Changes no level, risk or confidence; a failure leaves the run as it was.
+  stations: configs/weather_stations.csv    # python -m aetherguard.live.station_check stations (NOAA GHCN-Daily station list)
+  radius_km: 25                      # beyond it a station's total tells less about a place than the season's average does
+  measured: reports/phase13_station_agreement.json   # python -m aetherguard.verify.station_agreement
+  ring_hours: 20                     # the source keeps about 25 hours of bulletins
+  budget_s: 90                       # reading stops after this many seconds
 
 district_warnings:                   # live.district_warnings: one level per district and target day beside the cell levels, by the
                                      # rule confirmed on held-out landslides (reports/phase8_district_cap.md). It changes no cell level.

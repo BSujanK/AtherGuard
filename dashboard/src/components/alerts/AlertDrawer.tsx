@@ -10,6 +10,7 @@ import {
   confidenceMeaning,
   monthRange,
   precipPhaseText,
+  stationCheckText,
   reasonCode,
   secondOpinionText,
   SNOW_NOTE,
@@ -102,9 +103,8 @@ function LevelSection({
       </p>
       {detail.season?.outside && (
         <p className={styles.notice} data-testid="outside-season">
-          Outside the tested season.{' '}
           {detail.season.words ??
-            `The model and its alert levels were tested on ${monthRange(detail.season.months)} only; in other months a level is less certain than it looks.`}
+            `Outside the tested season. The model and its alert levels were tested on ${monthRange(detail.season.months)} only; in other months a level is less certain than it looks.`}
         </p>
       )}
       {phase && (
@@ -223,8 +223,14 @@ function ConfidenceSection({ detail }: { detail: CellDetail }) {
       ) : (
         <p className={styles.muted}>No data-quality issue was found for this cell-day.</p>
       )}
-      <p className={styles.muted}>
-        {detail.forecast && detail.unavailable
+      {detail.stationCheck && (
+        <p className={detail.stationCheck.near ? undefined : styles.muted} data-testid="station-check">
+          {stationCheckText(detail.stationCheck, detail.issuedDate)}
+        </p>
+      )}
+      {!(detail.stationCheck && trust.stations === 0) && (
+        <p className={styles.muted}>
+          {detail.forecast && detail.unavailable
           ? detail.unavailable
           : trust.stations === 0
             ? 'No rain gauge reported within 100 km.'
@@ -232,6 +238,7 @@ function ConfidenceSection({ detail }: { detail: CellDetail }) {
               trust.flaggedTypes.length > 0 ? ` (${trust.flaggedTypes.map(words).join(', ')})` : ''
             }, ${trust.outOfDistribution} behaving unusually.`}
       </p>
+      )}
     </Section>
   )
 }

@@ -20,3 +20,5 @@ Request (user, 28 December 2026): resolve the out-of-season limits behind the no
 - 28 Dec: second treatment (`weather`, spec section 2b) declared after the first one's development result and before its own. Run: `sample --workers 2`, then
   `levels --treatment weather --workers 2` (both resume from the files present, log data/logs/all_seasons_weather.log), then `report --treatment weather`.
 - 28 Dec: before any check of the second treatment: risk capped at the calibration's measured maximum per region (one step of exactly 1 carried most of the summed risk). sums_* and sample_* recomputed.
+- 28 Dec RESULT, second treatment (weather, risk capped): D1 FALSE (pooled Warning ratio 0.60, lower bound 0.434 < 0.5; per period 0.80/0.52/0.51), D2 true, D3 true (130 of 147 = 88%), D4 true. Not adopted. No third treatment. Live levels unchanged; the notice stays, its words become the measured numbers.
+- 28 Dec station check wired (display only): live/station_check.py, run.json `station_check`, API field, drawer. Real try on 27 Dec: 177 of 254 stations with a total by 11:10 IST; Srinagar 111.0 mm, Jammu 88.8 mm.

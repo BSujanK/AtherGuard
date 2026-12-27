@@ -5,7 +5,7 @@
  * as its own words rather than dropped, so a new backend code is visible before this table learns it.
  */
 import { formatDate } from './summary'
-import { GRID_FLAG, type PrecipPhase, type RainRule, type SecondOpinion } from './types'
+import { GRID_FLAG, type PrecipPhase, type RainRule, type SecondOpinion, type StationCheck } from './types'
 
 export interface CodeText {
   label: string
@@ -307,4 +307,14 @@ export function precipPhaseText(p: PrecipPhase): string | null {
   if (p.acc7 === null || p.liquidShare7 === null) return null
   const rain = Math.round(p.liquidShare7 * 100)
   return `Last 7 days: ${mm(p.acc7)} of precipitation, about ${rain}% rain and ${100 - rain}% snow (satellite estimate).`
+}
+
+/** What the nearest weather station measured in the 24 hours to 8:30 am, beside the satellite there; or that it is too far to say. */
+export function stationCheckText(s: StationCheck, day: string): string {
+  const km = `${Math.round(s.km)} km`
+  if (!s.near) {
+    return `No weather station within ${Math.round(s.radiusKm)} km reported. The nearest that did, ${s.station}, is ${km} away, too far to check the rain here.`
+  }
+  const satellite = s.satelliteMm === null ? '' : `; the satellite gave ${mm(s.satelliteMm)} there`
+  return `The weather station at ${s.station}, ${km} away, measured ${mm(s.measuredMm)} in the 24 hours to 8:30 am on ${formatDate(day)}${satellite}.`
 }

@@ -114,7 +114,12 @@ They were written down before the results and stay failed.
 
 ## Limits to know before using it
 
-- **Season.** The levels were validated on June to September. A run outside those months is marked on every alert.
+- **Season.** The levels were validated on June to September. A run outside those months is marked on every alert, with the rate
+  measured for its period: in 2007-2017 a landslide was recorded 0.58 times as often per Warning or Emergency in October, 0.30 in
+  November to February and 0.27 in March to May as in June to September. Two corrections of the levels were declared, tested and
+  not adopted ([spec](superpowers/specs/2026-12-28-aetherguard-all-season-levels.md)).
+- **Rain on the ground.** A weather station's day total says something about a place up to about 25 km away. About 8% of the scored
+  cells had a reporting station that near on 27 December 2026; elsewhere the rain rests on satellite and gridded data alone.
 - **Ground truth.** 87 held-out slides are few, and records cluster near roads and towns: 77% of the 2007-2017 cell-days lie in the
   half of the domain with more roads.
 - **Forecast days.** v4-static was adopted after a gate on 2022-2024 and a check on 2025, a season with 3 recorded slides.
