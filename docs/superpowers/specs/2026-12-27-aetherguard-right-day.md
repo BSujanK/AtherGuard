@@ -83,3 +83,20 @@ storm-season months only; Himalaya and Western Ghats apart; frozen positives onl
 
 Precision, skill for unreported slides, lead time, and whether a place is more dangerous than another: the last is exactly what
 cancels. Rain here is the archived product, not what was available at issue time.
+
+## 9. Amendment of 2026-12-27, before any score was computed
+
+A literature check of the design changed the wording of its claims, not its tests.
+
+- What cancels is the reporting rate inside one stratum. The mean over events is still a mean over reported events: where skill
+  differs between places, a well-reported place counts for more. T-AUC is therefore called skill on reported slides, and C4 measures
+  how far uneven reporting can move it.
+- T-AUC is the covariate-adjusted ROC area of Janes and Pepe (2009) with the place-month as the covariate. Conditional boosting
+  exists as a generic method (`clogitboost`; BART in a case-crossover design, arXiv 2311.12016). Steger et al. (2023) drew absences
+  from the slide's own location before its date, in a binary additive model. Hash-chained forecast logs exist. None of these is
+  claimed as new. What the search did not find is their use to score and train a hazard warning under uneven reporting.
+- Referents after the slide are a known objection, because the slope has changed. Added sensitivity: referents before the event only,
+  which gives up the protection of the time-stratified design against trends.
+- An alert can itself raise reporting. The archive scores of this study were never public, so it cannot act here; it can for the
+  live score, and the paper says so.
+- All boosted models choose their trees on the inner year block. v4 chose its trees on the scored fold; `pooled` here does not.
