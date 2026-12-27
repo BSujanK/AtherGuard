@@ -53,7 +53,7 @@ def year_frame(places: pd.DataFrame, year: int) -> pd.DataFrame:
 def build_inputs(places: pd.DataFrame, columns: list[str], lag: int, say=print) -> None:
     inputs = imerg_build.default_inputs()
     store = ImergStore(inputs.index_path.parent, run="late")
-    clim = backtest.default_clim({}, store, F.cell_pixels(np.unique(places["cell_id"])), folder() / "imerg_climatology.npz")
+    clim = backtest.default_clim(store, F.cell_pixels(np.unique(places["cell_id"])), folder() / "imerg_climatology.npz")
     loader, terrain = ii.DayLoader(ii.default_root()), rd.terrain_inputs()
     for year in YEARS:
         path = folder() / f"inputs_{year}.parquet"

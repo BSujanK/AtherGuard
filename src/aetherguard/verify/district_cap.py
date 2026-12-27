@@ -13,7 +13,8 @@ cap on district-days: one share per region, season and level (family F1), or one
 Protocol (spec sections 2-5). Development only (2007-2017 out-of-fold panels on every scored cell). The shares of the curve
 are fitted leave-one-year-out, so every year is scored with shares that never saw it. The choice rule, the cost ratios,
 the chance floor and the held-out criterion are those declared in the spec before this module first ran. `heldout` is the
-one confirming look, which refuses to run twice. The rule is not wired anywhere.
+one confirming look, which refuses to run twice. This module wires nothing; the live run reads
+`rule_alternative.json` for its district warnings (`configs/live_run.yaml`, `live/district_warnings.py`).
 """
 from __future__ import annotations
 
@@ -39,6 +40,7 @@ from ..live import postrules as pr
 from ..live import run as live_run
 from ..serve import districts as DI
 from . import operating_options as oo
+from .operating_point import refuse_second_look
 
 LEVELS = (1, 2, 3)
 LEVEL_NAMES = oo.LEVEL_NAMES
@@ -393,7 +395,7 @@ def rule_file(which: str) -> str:
 
 
 def write_rule(data: Data, family: str, caps: dict, which: str) -> None:
-    """The rule's shares fitted on every development year, written to its own file (never read by the live run)."""
+    """The rule's shares fitted on every development year, written to its own file."""
     final = np.full((data.n_districts, len(FL.SEASON_NAMES), len(LEVELS)), MIN_SHARE)
     for L, cap in caps.items():
         if cap is not None:
@@ -464,7 +466,7 @@ def heldout_look(which: str, say=print) -> dict:
     the W1 events, decided by the criterion of the committed report. Refuses when its result exists."""
     from . import heldout
     path = results_dir() / HELDOUT_FILE
-    oo.refuse_second_look(path)
+    refuse_second_look(path)
     declared = json.loads((PROJECT_ROOT / "reports" / f"{REPORT_STEM}.json").read_text(encoding="utf-8"))
     declared = declared["heldout_criteria"][which]
     rule = json.loads((results_dir() / f"rule_{which}.json").read_text(encoding="utf-8"))
@@ -729,7 +731,8 @@ def markdown(result: dict) -> str:
            "scored cells, so that puts districts on alert most days. This report caps how often a district may be at "
            "each level and shows what the cap costs in covered slides. Every number comes from "
            f"`data/processed/alerts/{RESULTS}/fit.json`: development years 2007-2017, out of fold, today's published cell "
-           "levels (option A), district shares fitted leave-one-year-out. Nothing is wired.", ""]
+           "levels (option A), district shares fitted leave-one-year-out. This module changes nothing in the live run, which later "
+           "adopted the alternative rule for its district warnings (`configs/live_run.yaml`).", ""]
     if result.get("heldout_look") is None:
         out += ["No held-out number is in this report.", ""]
     out += _rules_section(result)

@@ -24,12 +24,11 @@ Both are found by people reporting slides (police, news), never mapped from imag
 bias of the W1 news rows; `how_found` = "reported" says so for the assembly.
 
 HTTP etiquette: a generic User-Agent without personal details, at most one request per `MIN_INTERVAL_S`, every page saved
-on disk and never fetched twice unless `force`.
+on disk. The municipality and district tables are fetched once unless `force`; the records are read anew at each call.
 """
 from __future__ import annotations
 
 import csv
-import hashlib
 import json
 import math
 import time
@@ -40,7 +39,8 @@ from pathlib import Path
 import requests
 
 from ..config import data_root
-from .geocode import _haversine_km
+from ..grid import haversine_km
+from ..manifest import sha256_file
 
 USER_AGENT = "AetherGuard-research/1.0 (landslide verification research prototype)"
 MIN_INTERVAL_S = 1.1
@@ -89,19 +89,16 @@ def _get_json(url: str, params: dict | None = None, sleep: Callable[[float], Non
             return response.json()
         except (requests.RequestException, ValueError) as exc:
             error = exc
-            sleep(5.0 * 2 ** attempt)
+            if attempt < 2:
+                sleep(5.0 * 2 ** attempt)
     raise RuntimeError(f"{url}: {error}")
-
-
-def _sha256(path: Path) -> str:
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 def write_provenance(directory: Path, info: dict) -> Path:
     """`PROVENANCE.json` of a source folder: what it is, where from, the licence line, when, and every file's hash."""
     directory = Path(directory)
     files = sorted(p for p in directory.rglob("*") if p.is_file() and p.name != "PROVENANCE.json")
-    info = {**info, "files": {p.relative_to(directory).as_posix(): {"sha256": _sha256(p), "bytes": p.stat().st_size}
+    info = {**info, "files": {p.relative_to(directory).as_posix(): {"sha256": sha256_file(p), "bytes": p.stat().st_size}
                               for p in files}}
     path = directory / "PROVENANCE.json"
     path.write_text(json.dumps(info, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -166,7 +163,7 @@ def bipad_info(last: date) -> dict:
 def _corner_km(lat: float, lon: float, bbox) -> float:
     """Distance from (lat, lon) to the farthest corner of `bbox` = [lon_min, lat_min, lon_max, lat_max]."""
     x0, y0, x1, y1 = bbox
-    return max(float(_haversine_km(lat, lon, y, x)) for x in (x0, x1) for y in (y0, y1))
+    return max(float(haversine_km(lat, lon, y, x)) for x in (x0, x1) for y in (y0, y1))
 
 
 def _inside(lat: float, lon: float, bbox, margin: float = 1e-4) -> bool:

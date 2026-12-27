@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from ..config import PROJECT_ROOT
-from ..grid import latlon_to_cell, region_labels
+from ..grid import haversine_km, latlon_to_cell, region_labels
 from . import sources
 from .policy import assign_regions, normalize_trigger, positive_flags
 
@@ -20,7 +20,6 @@ ID_NAMESPACE_SOURCES = ("hma", "coolr_reports", "glc")
 DROP_REASONS = ("missing_date", "bad_coordinates", "out_of_scope_region", "missing_country",
                 "duplicate_id", "near_duplicate")
 NEAR_DUPLICATE_KM = 2.0
-EARTH_RADIUS_KM = 6371.0088
 REGIONS = ("himalaya", "western_ghats")
 EVENT_DAY = "event_day"
 INVENTORY_WINDOW = "inventory_window"
@@ -49,13 +48,6 @@ def _valid_coordinates(lat: np.ndarray, lon: np.ndarray) -> np.ndarray:
     with np.errstate(invalid="ignore"):
         return (np.isfinite(lat) & np.isfinite(lon) & (lat >= -90.0) & (lat < 90.0)
                 & (lon >= -180.0) & (lon < 180.0) & ~((lat == 0.0) & (lon == 0.0)))
-
-
-def _haversine_km(lat1: np.ndarray, lon1: np.ndarray, lat2: np.ndarray, lon2: np.ndarray) -> np.ndarray:
-    phi1, phi2 = np.radians(lat1), np.radians(lat2)
-    a = (np.sin((phi2 - phi1) / 2) ** 2
-         + np.cos(phi1) * np.cos(phi2) * np.sin(np.radians(lon2 - lon1) / 2) ** 2)
-    return 2 * EARTH_RADIUS_KM * np.arcsin(np.sqrt(np.clip(a, 0.0, 1.0)))
 
 
 def _mark_duplicate_ids(df: pd.DataFrame, live: pd.Series) -> pd.Series:
@@ -91,7 +83,7 @@ def _mark_near_duplicates(df: pd.DataFrame, live: pd.Series) -> pd.Series:
                 near = np.zeros(current.size, dtype=bool)
                 for start in range(0, current.size, 2000):
                     chunk = current[start:start + 2000]
-                    dist = _haversine_km(lat[chunk][:, None], lon[chunk][:, None],
+                    dist = haversine_km(lat[chunk][:, None], lon[chunk][:, None],
                                          lat[kept_above][None, :], lon[kept_above][None, :])
                     near[start:start + 2000] = (dist < NEAR_DUPLICATE_KM).any(axis=1)
                 dropped[current[near]] = True
@@ -135,7 +127,7 @@ def _id_conflicts(df: pd.DataFrame) -> dict[str, dict]:
         lat_b, lon_b = m["latitude_b"].to_numpy(dtype=float), m["longitude_b"].to_numpy(dtype=float)
         both_valid = _valid_coordinates(lat_a, lon_a) & _valid_coordinates(lat_b, lon_b)
         far = np.zeros(len(m), dtype=bool)
-        far[both_valid] = _haversine_km(lat_a[both_valid], lon_a[both_valid],
+        far[both_valid] = haversine_km(lat_a[both_valid], lon_a[both_valid],
                                         lat_b[both_valid], lon_b[both_valid]) > NEAR_DUPLICATE_KM
         acc_a, acc_b = m["accuracy_km_a"], m["accuracy_km_b"]
         accuracy_differs = ~((acc_a == acc_b) | (acc_a.isna() & acc_b.isna()))

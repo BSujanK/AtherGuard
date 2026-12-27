@@ -392,7 +392,7 @@ def markdown(r: dict) -> str:
              f"{s['n_days']} days from {s['first_day']} to {s['last_day']}: {counts[COMPLETE]} with all four days issued in time, "
              f"{counts[INCOMPLETE]} with a day missing or without scores, {counts[TOO_LATE]} whose stored files were computed after the day, "
              f"{counts[NO_RUN]} without a run. First issue of a day: median {s['median_first_issue_ist']} IST, latest "
-             f"{s['latest_first_issue_ist']} IST. Days issued more than once: {s['reissued_days']}.", "", outage_line(s["outages"]), ""]
+             f"{s['latest_first_issue_ist']} IST. Days issued more than once by the same issuer: {s['reissued_days']}.", "", outage_line(s["outages"]), ""]
     for c in r["log"]:
         lines.append(f"- Issue log `{c['issuer']}`: {c['entries']} lines, head `{c['head']}`, "
                      + ("intact." if not c["problems"] else f"**{len(c['problems'])} problems**: {c['problems'][0]}."))

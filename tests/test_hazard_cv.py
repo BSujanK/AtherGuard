@@ -300,7 +300,7 @@ def test_baselines_are_refitted_inside_every_fold_on_that_folds_training_rows(wo
         return real(samples, universe)
 
     monkeypatch.setattr(bl, "fit_baselines", spy)
-    oofs = cv.run_cv_baselines(dev, layout, tiny_cfg())
+    oofs = cv.run_cv_baselines(dev, layout)
     assert set(oofs) == {"intensity_duration", "lhasa_style", "logistic"}
     assert len(seen) == 7
     for years, (sample_years, universe_years) in zip(FOLDS, seen):
@@ -311,7 +311,7 @@ def test_baselines_are_refitted_inside_every_fold_on_that_folds_training_rows(wo
 
 def test_baseline_oofs_share_the_layout_and_are_comparable(world, result):
     dev, layout = world
-    oofs = cv.run_cv_baselines(dev, layout, tiny_cfg())
+    oofs = cv.run_cv_baselines(dev, layout)
     for oof in oofs.values():
         assert len(oof.pos) == len(result.oof.pos) and len(oof.neg) == len(result.oof.neg)
         assert 0.0 < cv.pooled_metrics(layout, oof)["fa_at_recall_0.9"] <= 1.0

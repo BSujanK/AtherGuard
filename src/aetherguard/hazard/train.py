@@ -129,7 +129,7 @@ def _evaluate_selection(dev: hd.Development, layout: cv.Layout, cfg: dict, final
     min_positives = cfg["calibration"]["min_region_positives"] if per_region else None
     region_calibrator = cv.fit_region_calibrator(layout, final_cv.oof, regions, min_positives) if per_region else None
     say("baselines under the same protocol")
-    baseline_oofs = cv.run_cv_baselines(dev, layout, cfg)
+    baseline_oofs = cv.run_cv_baselines(dev, layout)
     say("bootstrap of the OOF metrics")
     evaluation = evaluate_oofs(layout, {"model": final_cv.oof, **baseline_oofs}, region_calibrator or calibrator, cfg)
     calibration = cv.calibration_summary(layout, final_cv.oof, calibrator, cfg)
@@ -161,7 +161,7 @@ def _final_fit(dev: hd.Development, layout: cv.Layout, cfg: dict, final_cv: cv.C
     return train_rows, model, monotonicity
 
 
-def _payload(dev: hd.Development, layout: cv.Layout, cfg: dict, final_cv: cv.CVResult, grid_results: list[cv.CVResult],
+def _payload(dev: hd.Development, layout: cv.Layout, final_cv: cv.CVResult, grid_results: list[cv.CVResult],
              selected_grid: cv.CVResult, group_table: list[dict], evaluation: dict, calibration: dict,
              region_calibration: dict | None, presence: dict | None, monotonicity: dict, model: hm.HazardModel,
              seconds: float) -> dict:
@@ -254,7 +254,7 @@ def train(features_directory: Path | None = None, out_dir: Path | None = None, c
     say("final refit on all development rows and bootstrap ensemble")
     train_rows, model, monotonicity = _final_fit(dev, layout, cfg, final_cv, calibrator, region_calibrator)
     seconds = time.perf_counter() - started
-    payload = _payload(dev, layout, cfg, final_cv, grid_results, selected_grid, group_table, evaluation, calibration,
+    payload = _payload(dev, layout, final_cv, grid_results, selected_grid, group_table, evaluation, calibration,
                        region_calibration, presence, monotonicity, model, seconds)
     model.card = _card(cfg, directory, layout, final_cv, payload, train_rows, model, calibrator, region_calibrator)
     target = Path(out_dir or hm.configured_model_dir(cfg))

@@ -18,7 +18,8 @@ from . import model as hm
 from .jsonio import dump_json
 from .tables import _num, _table
 
-PROBE_FILE = "susceptibility_probe.json"
+# What was found out about the NASA susceptibility map, and why it is not an input: recorded by hand on 15 October 2026.
+PROBE_FILE = PROJECT_ROOT / "configs" / "hazard_susceptibility_probe.json"
 
 
 def _design_logloss(frame) -> float | None:
@@ -55,7 +56,6 @@ def build_payload(cfg: dict, config: Path, frames: dict, metas: dict, reproducti
         diff = result["differences"][f"{n}-{ch.INCUMBENT}"]
         table.append({"name": n, "adoptable": metas[n]["adoptable"], **ch.adoption(fa_v3, result["metrics"][n][ch.HEADLINE]["value"],
                                                                                    diff["se"])})
-    probe_path = ch.oof_dir(cfg) / PROBE_FILE
     return {
         "created_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "config": hm.display_path(Path(config)), "incumbent": ch.INCUMBENT, "frozen_v2": ch.FROZEN_V2,
@@ -73,7 +73,7 @@ def build_payload(cfg: dict, config: Path, frames: dict, metas: dict, reproducti
                                  "note": f"{len(challengers)} challenger candidates were compared with the same "
                                          "development rows; the chance that the best of them looks better than it is "
                                          "grows with that number. The single look at test_2018 is the check."},
-        "susceptibility_probe": (json.loads(probe_path.read_text(encoding="utf-8")) if probe_path.is_file() else None),
+        "susceptibility_probe": json.loads(PROBE_FILE.read_text(encoding="utf-8")),
         "seconds": seconds,
     }
 

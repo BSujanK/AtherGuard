@@ -60,9 +60,10 @@ def test_development_events_keep_every_month_in_domain(tmp_path):
 
 
 def test_the_held_out_look_refuses_a_second_time(tmp_path):
+    from aetherguard.verify.operating_point import refuse_second_look
     (tmp_path / "look.json").write_text("{}", encoding="utf-8")
     with pytest.raises(FileExistsError):
-        O.refuse_second_look(tmp_path / "look.json")
+        refuse_second_look(tmp_path / "look.json")
 
 
 def test_the_criterion_checks_burden_and_detection_against_the_declared_bounds():

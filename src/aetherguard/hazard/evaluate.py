@@ -2,8 +2,8 @@
 
 A `ScoredSplit` holds, per scorer (the model and the baselines), a `metrics.ScoreSet` over the same rows: the
 in-domain positive cell-days of the split and its weighted universe negatives (non-buffer, non-positive, weights
-renormalised to the universe size per region). Operating thresholds are always chosen on VALIDATION
-and then applied unchanged to other sets; metrics that choose their own threshold on the set (false-alarm share at a
+renormalised to the universe size per region). Operating thresholds are always chosen on the pooled OUT-OF-FOLD
+scores of 2007-2017 and then applied unchanged to other sets; metrics that choose their own threshold on the set (false-alarm share at a
 recall) are labelled as such by the caller.
 """
 from __future__ import annotations

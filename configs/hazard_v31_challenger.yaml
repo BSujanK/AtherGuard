@@ -2,7 +2,7 @@
 # any CV or 2018 number of the study):
 #   python -m aetherguard.hazard.v31_challenger labels   # Step 1: label audit, no model
 #   python -m aetherguard.hazard.v31_challenger dev      # Steps 2-3: cross-validation of C0..C3 and the pre-declared selection
-#   python -m aetherguard.hazard.v31_challenger heldout  # Step 4: the selected candidate on test_2018 (one look) and the live replay
+#   python -m aetherguard.hazard.v31_challenger heldout  # Step 4: the selected candidate on test_2018 (one look); `replay` rescores the live days
 #   python -m aetherguard.hazard.v31_challenger report   # reports/phase6_v31_challenger.{md,json}
 # Everything that is not a candidate setting comes from the frozen v3-live configuration named by `base_config` (folds,
 # seeds, hyper-parameters, 20-member ensemble, per-region isotonic calibration, bootstrap, alert levels): that file is

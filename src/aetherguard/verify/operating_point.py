@@ -496,9 +496,10 @@ def decide(scores: dict) -> dict:
     return {"adopt": not failed, "conditions": conditions, "failed": failed}
 
 
-def refuse_second_look(path: Path) -> None:
-    if Path(path).exists():
-        raise FileExistsError(f"{Path(path).name} exists: the held-out look of {path} has been taken and is not repeated")
+def refuse_second_look(*paths: Path) -> None:
+    for path in map(Path, paths):
+        if path.exists():
+            raise FileExistsError(f"{path.name} exists: the held-out look of {path} has been taken and is not repeated")
 
 
 def evaluate_once(path: Path, build: Callable[[], HeldOut], boot: dict = BOOTSTRAP, published: dict | None = None,

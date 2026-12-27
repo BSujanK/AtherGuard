@@ -306,9 +306,7 @@ def _share_rows(entry: dict, models=MODELS) -> list[str]:
 
 def markdown(result: dict) -> str:
     dev, y18 = result["sets"]["development"], result["sets"]["season_2018"]
-    header = ("| model | tolerance | level | events | hits | POD [95% CI] | alert cell-days | precision [95% CI] | realised share |\n"
-              "|---|---|---|---|---|---|---|---|---|")
-    share_header = "| model | target Watch+ / Warning+ / Emergency | realised |\n|---|---|---|"
+    header, share_header = TABLE_HEADER, SHARE_HEADER
     published = result["protocol"]["published_2018_cell_exact_hits"]
     lines = [
         "# Verification baseline (phase 7, W0)",

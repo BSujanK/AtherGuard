@@ -152,7 +152,7 @@ def build_tables(say=print) -> None:
     inputs = imerg_build.default_inputs()
     store = ImergStore(inputs.index_path.parent, run="late")
     pixels = F.cell_pixels(np.union1d(cells["cell_id"].to_numpy(), events["cell_id"].to_numpy()))
-    clim = backtest.default_clim({}, store, pixels, out / "imerg_climatology.npz")
+    clim = backtest.default_clim(store, pixels, out / "imerg_climatology.npz")
     loader = ii.DayLoader(ii.default_root())
     terrain = terrain_inputs()
     for name, frame in (("month", month_days(events)), ("space", same_day_cells(events, cells))):

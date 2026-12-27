@@ -61,7 +61,7 @@ def markdown(result: dict, static: dict, names: tuple[str, str]) -> str:
         _stage_line("the nine physical columns (amendment)", static["nine"]), "",
         "FA@90 is a false-alarm share, so lower is better; v3's is "
         f"{static['nine']['comparison']['metrics']['C0'][ch.HEADLINE]['value']:.4f}. Nearly all of the eleven-column gain "
-        "came from the built-up share (v3 plus roads and built-up alone: 0.1138). The catalogues place a slide where it "
+        "came from the built-up share (v3 plus roads and built-up alone: 0.1138, as recorded in the spec, section 6). The catalogues place a slide where it "
         "was reported, which is where people and roads are, so those two columns predict that a slide gets recorded at "
         "least as much as that the ground fails, and the held-out events carry the same bias. They were left out of the "
         "hazard model before any held-out look; the cost is that the real effect of road cuts goes with them.", "",

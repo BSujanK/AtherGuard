@@ -217,3 +217,10 @@ def test_live_replay_takes_the_snow_part_off_the_live_acc_7_and_counts_cells_und
     assert out["levels"]["Emergency"]["liquid_acc_7_under_minimum"] == 1          # 40 - 5 * (0.875 + 6) = 5.625
     assert out["levels"]["Warning"]["liquid_acc_7_under_minimum"] == 0            # no rain at its pixel: acc_7 stays 40
     assert out["warning_plus_capped"] == 1
+
+
+def test_a_slide_the_treatment_gains_does_not_make_up_for_one_it_loses():
+    today, treatment, slide = [2, 0, 1, 3], [0, 3, 1, 3], ["a", "b", "c", "d"]
+    assert [LT.slides_lost(today, treatment, slide, k) for k in (1, 2, 3)] == [1, 1, 0]
+    assert LT.slides_lost([2, 0], [0, 2], ["a", "a"], 2) == 0                  # another record of the same slide still finds it
+    assert LT.slides_lost([], [], [], 1) == 0

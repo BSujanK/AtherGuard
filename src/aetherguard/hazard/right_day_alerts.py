@@ -408,7 +408,7 @@ def markdown(r: dict) -> str:
     d, c4, c5 = r["two_statements"]["D1"], r["C4"], r["C5"]
     lines = ["# Alerts, a known hazard and a running score", "",
              ("Stage two of `docs/superpowers/specs/2026-12-27-aetherguard-right-day.md`. 2007-2017, out-of-fold scores, "
-              f"{r['events']} reported slides, every day at {r['sampled']} sampled places. Intervals resample storm clusters."), "",
+              f"{r['events']} landslide cell-days (a cell and day with a reported slide, called a slide below), every day at {r['sampled']} sampled places. Intervals resample storm clusters."), "",
              "## One alert or two statements", "",
              (f"D1: standing notices on {WARNING_SHARE:.2%} of place-days with day alerts on the top third of a place's usual days cover "
               f"{d['burden']:.2%} of place-days and hit {d['hits']}; the pooled alert on as many place-days hits {d['pooled_hits']}. "

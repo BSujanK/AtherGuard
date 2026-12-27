@@ -566,7 +566,7 @@ def markdown(result: dict) -> str:
         "- Tolerant POD has a high chance floor at Watch+ and Warning+: the 10 km / ±1 day window covers about 30-40 "
         "cell-days, so alerts placed at random at the same burden would also hit often. It is meaningful only as a comparison "
         "between models at matched burden; the cell-exact rows are the check that does not reward scattered alerts (v3 leads "
-        "there too).",
+        "there too at Warning+ and Emergency; at Watch+ LHASA detects more).",
         "- Ground truth after 2018 is very incomplete: the reported and catalog events are a small fraction of the slides "
         "that happened. Precision on S1925 and POOLED is therefore relative, for comparing models that raise the same "
         "burden, and is not an absolute false-alarm rate.",

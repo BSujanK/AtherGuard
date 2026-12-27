@@ -182,7 +182,7 @@ def with_bipad(b: dict) -> list[str]:
 def markdown(r: dict) -> str:
     table, claim, rain = r["headline"], r["claims"], r["claims"]["best_rain"]
     lines = ["# Does the model know the day? Same-place scores on 2007-2017", "",
-             (f"{r['events']} reported slides in {r['storms']} storm clusters, {r['seeds']} seeds, year-blocked out-of-fold scores. Design declared "
+             (f"{r['events']} landslide cell-days (a cell and day with a reported slide, called a slide below) in {r['storms']} storm clusters, {r['seeds']} seeds, year-blocked out-of-fold scores. Design declared "
              "first: `docs/superpowers/specs/2026-12-27-aetherguard-right-day.md`. Intervals resample storm clusters."), "",
              ("T-AUC: share of the other days of the month at the same place scored below the slide's day. S-AUC: share of 200 places of the "
              "region scored below it on that day. P-AUC: ordinary ROC area over all places and days. hit@k: the slide's day is among the k "

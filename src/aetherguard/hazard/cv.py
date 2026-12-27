@@ -468,7 +468,7 @@ def operating_thresholds(layout: Layout, oof: Oof, calibrator: cal.MonotoneCalib
 
 # ------------------------------------------------------------------------------------------ baselines
 
-def run_cv_baselines(dev: hd.Development, layout: Layout, cfg: dict) -> dict[str, Oof]:
+def run_cv_baselines(dev: hd.Development, layout: Layout) -> dict[str, Oof]:
     """The three baselines under the same protocol: every baseline is refitted inside each fold on that fold's
     training rows (thresholds, classes and coefficients), and scores the fold's held-out rows."""
     oofs: dict[str, Oof] = {}

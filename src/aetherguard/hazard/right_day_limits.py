@@ -38,7 +38,7 @@ def extra_inputs(month: pd.DataFrame) -> pd.DataFrame:
     inputs = imerg_build.default_inputs()
     store = ImergStore(inputs.index_path.parent, run="late")
     pixels = F.cell_pixels(np.unique(month["cell_id"].to_numpy()))
-    clim = backtest.default_clim({}, store, pixels, rd.output_dir() / "imerg_climatology.npz")
+    clim = backtest.default_clim(store, pixels, rd.output_dir() / "imerg_climatology.npz")
     later = month[["cell_id", "date"]].assign(date=month["date"] + pd.Timedelta(days=1))
     after = F.build_imerg_features(later, store, clim)["irain_acc_1"].where(later["date"] <= rd.LAST_DAY)
     same_day = ii.frame_features(month, ii.DayLoader(ii.default_root()), 0).set_axis(SAME_DAY, axis=1)

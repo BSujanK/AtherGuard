@@ -77,7 +77,7 @@ _last = float("-inf")
 # --- fetching ---------------------------------------------------------------------------------------------------
 
 def gdelt_fetch(params: dict, sleep=time.sleep) -> dict:
-    """One GDELT DOC API call, politely spaced; three attempts. GDELT answers some failures with a plain-text message."""
+    """One GDELT DOC API call, politely spaced; `ATTEMPTS` attempts. GDELT answers some failures with a plain-text message."""
     global _last
     error = None
     for attempt in range(ATTEMPTS):
@@ -96,7 +96,8 @@ def gdelt_fetch(params: dict, sleep=time.sleep) -> dict:
             return json.loads(text)
         except (requests.RequestException, ValueError) as exc:
             error = exc
-            sleep(BACKOFF_S * 2 ** attempt)
+            if attempt < ATTEMPTS - 1:
+                sleep(BACKOFF_S * 2 ** attempt)
     raise RuntimeError(f"GDELT: {error}")
 
 
@@ -115,7 +116,8 @@ def day_params(day: date, country: str) -> dict:
 def fetch_range(start: date, end: date, cache: Path, fetch=gdelt_fetch, say=print,
                 missing: list | None = None) -> list[dict]:
     """Every article of the range (UTC days `start`..`end`) and countries, each tagged with its query country; responses are
-    cached as `<cache>/<country>_<YYYY-MM-DD>_<query_tag>.json` and a cached day is never fetched again, except today's.
+    cached as `<cache>/<country>_<YYYY-MM-DD>_<query_tag>.json` and a cached day is never fetched again; a day that is
+    not over is not cached.
 
     When a fetch fails after its retries (GDELT answering 429 for a long time), fetching stops for the rest of the run, so
     the API is not pressed further: the remaining uncached (country, day) pairs are appended to `missing` and only cached
@@ -130,7 +132,7 @@ def fetch_range(start: date, end: date, cache: Path, fetch=gdelt_fetch, say=prin
     while day <= end:
         for country in COUNTRIES:
             path = cache / f"{country}_{day.isoformat()}_{query_tag()}.json"
-            if path.is_file() and day < today:
+            if path.is_file():
                 page = json.loads(path.read_text(encoding="utf-8"))
             elif blocked:
                 missing.append(f"{country} {day.isoformat()}")
@@ -143,7 +145,8 @@ def fetch_range(start: date, end: date, cache: Path, fetch=gdelt_fetch, say=prin
                     blocked = True
                     missing.append(f"{country} {day.isoformat()}")
                     continue
-                path.write_text(json.dumps(page, ensure_ascii=False), encoding="utf-8")
+                if day < today:                                                     # today is not over: more articles will come
+                    path.write_text(json.dumps(page, ensure_ascii=False), encoding="utf-8")
             rows = page.get("articles", []) or []
             if len(rows) >= MAX_RECORDS:
                 say(f"gdelt: {country} {day}: {len(rows)} articles, the cap; some may be missing")
@@ -249,7 +252,7 @@ def group(rows: list[dict]) -> list[list[dict]]:
     for i, a in enumerate(located):
         for j in range(i + 1, len(located)):
             b = located[j]
-            if abs((a["day"] - b["day"]).days) <= GROUP_DAYS and float(gc._haversine_km(
+            if abs((a["day"] - b["day"]).days) <= GROUP_DAYS and float(grid.haversine_km(
                     a["located"]["lat"], a["located"]["lon"], b["located"]["lat"], b["located"]["lon"])) <= GROUP_KM:
                 parent[root(j)] = root(i)
     groups: dict = {}

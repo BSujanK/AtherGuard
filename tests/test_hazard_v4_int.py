@@ -159,7 +159,7 @@ def test_stage_one_passes_when_the_lower_bound_of_v4_minus_v3_is_not_above_zero(
     record = v4.stage_one(difference(lo, hi))
     assert record["passed"] is passed
     assert record["ci"] == [lo, hi] and record["difference"] == pytest.approx((lo + hi) / 2)
-    assert "lower bound <= 0" in record["rule"] and "v4_int - C0" in record["rule"]
+    assert "lower bound <= 0" in record["rule"] and "candidate - C0" in record["rule"]
 
 
 def degraded(frame: pd.DataFrame, seed: int = 0) -> pd.DataFrame:

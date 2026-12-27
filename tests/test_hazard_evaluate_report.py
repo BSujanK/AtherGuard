@@ -538,3 +538,18 @@ def test_v3_case_frames_are_loaded_with_the_configuration_extra_groups(world3, m
     out = er.case_section(world3["root"] / "model", card, world3["store"], None, True,
                           loader=lambda case: seen.append(case) or frames[case])
     assert seen == ["kerala_2018", "wayanad_2024"] and set(out) == {"kerala_2018", "wayanad_2024"}
+
+
+def test_the_recorded_checksum_is_that_of_the_report_that_is_kept(tmp_path, monkeypatch):
+    model, out = tmp_path / "model", tmp_path / "reports"
+    model.mkdir()
+    monkeypatch.setattr(er, "run_evaluation", lambda *a, **k: {"meta": {"evaluation_seconds": 1.0}})
+    monkeypatch.setattr(er, "render", lambda result: "text")
+    monkeypatch.setattr(er.hm, "hazard_config", lambda path=None: {})
+    monkeypatch.setattr(er.hm, "evaluation_report_stem", lambda cfg: "r")
+    monkeypatch.setattr(er.freeze, "default_external_files", lambda path: {})
+    for n, extra in ((1, []), (2, ["--rerun"])):
+        assert er.main(["--model", str(model), "--out", str(out), *extra]) == 0
+        last = json.loads((model / er.EVALUATION_RECORD).read_text(encoding="utf-8"))["runs"][-1]
+        assert last["report_sha256"] == er.sha256_file(out / "r.json")
+        assert json.loads((out / "r.json").read_text(encoding="utf-8"))["meta"]["test_evaluations_recorded"] == n

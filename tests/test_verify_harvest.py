@@ -151,3 +151,21 @@ def test_the_cache_name_carries_the_query_so_a_new_query_never_reads_old_answers
     hv.harvest(date(2026, 10, 20), date(2026, 10, 20), tmp_path, PLACES, fetch=lambda p: fetched.append(p) or {"articles": []},
                say=lambda m: None)
     assert len(fetched) == 2
+
+
+def test_a_day_that_is_not_over_is_fetched_again_later(tmp_path):
+    today = hv.datetime.now(hv.timezone.utc).date()
+    for expected in (1, 2):
+        pages = []
+        hv.fetch_range(today, today, tmp_path, fetch=lambda p: pages.append(p) or {"articles": []}, say=lambda m: None)
+        assert len(pages) == len(hv.COUNTRIES) and not list(tmp_path.glob("*.json")), expected
+
+
+def test_no_wait_follows_the_last_attempt(monkeypatch):
+    def refused(*args, **kwargs):
+        raise hv.requests.ConnectionError("no network")
+    monkeypatch.setattr(hv.requests, "get", refused)
+    slept = []
+    with pytest.raises(RuntimeError, match="GDELT"):
+        hv.gdelt_fetch({}, sleep=slept.append)
+    assert [s for s in slept if s >= hv.BACKOFF_S] == [60.0, 120.0, 240.0, 480.0]

@@ -409,7 +409,7 @@ def treatments(pos: Rows, neg: Rows, layout: cv.Layout, oof: cv.Oof, base: dict)
     return {"live": live, "season_loyo": season}, fallbacks
 
 
-def stratum_stats(pos: Rows, neg: Rows, p: np.ndarray, n: np.ndarray, treatment: Treatment, level: str) -> dict:
+def stratum_stats(neg: Rows, p: np.ndarray, n: np.ndarray, treatment: Treatment, level: str) -> dict:
     """The alerts of `level` in the rows `p` (positives) and `n` (universe): burden, hits, precision, expected over observed."""
     a_p, a_n = p & treatment.alert_pos[level], n & treatment.alert_neg[level]
     return _alert_stats(int(p.sum()), float(neg.weight[n].sum()), int(a_p.sum()), float(neg.weight[a_n].sum()),
@@ -459,10 +459,10 @@ def evaluate_seed(study: dict, layout: cv.Layout, oofs: dict[str, cv.Oof]) -> di
             for name, (pos, neg) in pop.items():
                 p, n = masks[name]
                 for variant, treatment in treated[name].items():
-                    stats = {level: stratum_stats(pos, neg, p, n, treatment, level) for level in LEVELS}
+                    stats = {level: stratum_stats(neg, p, n, treatment, level) for level in LEVELS}
                     if variant == "season_loyo":
                         stats[DECIDING_LEVEL]["by_year"] = {
-                            str(year): {k: v for k, v in stratum_stats(pos, neg, p & (pos.year == year), n & (neg.year == year),
+                            str(year): {k: v for k, v in stratum_stats(neg, p & (pos.year == year), n & (neg.year == year),
                                                                        treatment, DECIDING_LEVEL).items() if k in ("expected", "hits")}
                             for year in np.unique(neg.year[n])}
                     out[name]["natural"][variant].setdefault(region, {})[season] = stats

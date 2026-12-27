@@ -93,8 +93,6 @@ def run_dev(study: dict, features_dir: Path | None = None, say=print, force: boo
         vc.save_oof(out / v4.OOF_SUBDIR, frames[name], result)
     comparison = v4.compare(frames, study)
     stage = v4.stage_one(comparison["difference"])
-    stage["rule"] = stage["rule"].replace("v4_int", challenger).replace("v4-int", "v4-static")
-    stage["verdict"] = stage["verdict"].replace("v4-int", "v4-static")
     say(f"stage 1: {challenger} - {reference} FA@90 {stage['difference']:+.4f} [{stage['ci'][0]:+.4f}, {stage['ci'][1]:+.4f}] "
         f"-> {'passed' if stage['passed'] else 'FAILED'} ({stage['verdict']})")
     model_dir = None

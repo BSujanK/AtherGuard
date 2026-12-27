@@ -266,11 +266,6 @@ def cluster_bootstrap(hits: np.ndarray, clusters: np.ndarray, boot: dict = BOOT)
     return {"share": [float(x) for x in hits.mean(axis=0)], "ci": [[float(a), float(b)] for a, b in zip(lo, hi)]}
 
 
-def refuse_second_look(path: Path) -> None:
-    if Path(path).exists():
-        raise FileExistsError(f"{Path(path).name} exists: the held-out look has been taken and is not repeated")
-
-
 def decide(declared: dict, look: dict) -> dict:
     """The pre-declared confirmation of an option (spec section 5), literally.
 
@@ -961,8 +956,6 @@ def build_report() -> dict:
 
 
 CAVEATS_OPTIONS = [
-    "Development data only (2007-2017, out of fold, every scored cell). No held-out number is in this report; each "
-    "option's realised detection and burden on 2018-2025 is confirmed by one look, after the choice.",
     "The catalogues miss most landslides and record them where people and roads are, so an alert far from a recorded "
     "event is not necessarily a false alarm, and detection counts what was recorded.",
     "Tolerant matching (10 km, 1 day) has a high chance floor at high burden: the floor column is the detection an "
@@ -1326,6 +1319,9 @@ def markdown_report(result: dict) -> str:
         out += heldout_section(name, look)
     out.append("## Caveats")
     out.append("")
+    looked = "is in the section of the one look" if result.get("heldout_looks") else "comes from one look, after the choice"
+    out.append("- Development data only (2007-2017, out of fold, every scored cell). An option's realised detection and burden on "
+               f"2018-2025 {looked}.")
     out += [f"- {c}" for c in result["caveats"]]
     out.append("")
     return "\n".join(out)
