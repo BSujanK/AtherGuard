@@ -49,8 +49,8 @@ def output_dir() -> Path:
     return data_root() / "processed" / "hazard" / "right_day"
 
 
-def booster_path(name: str, seed: int, fold: int, tag: str = "") -> Path:
-    return output_dir() / "boosters" / f"{name}{tag}_seed{seed}_fold{fold}.txt"
+def booster_path(name: str, seed: int, fold: int, tag: str = "", folder: Path | None = None) -> Path:
+    return (folder or output_dir()) / "boosters" / f"{name}{tag}_seed{seed}_fold{fold}.txt"
 
 
 # --------------------------------------------------------------------------------------------- events and referents
@@ -290,9 +290,10 @@ def training_design(dev: hd.Development, month: pd.DataFrame, events: pd.DataFra
     return hd.Development(samples[[c for c in dev.samples.columns if c in samples]], universe, dev.column_map, dev.universe_sizes)
 
 
-def fit_seed(seed: int, sources=("frozen", "gfld"), tag: str = "", say=print) -> Path:
-    """Out-of-fold scores of every fitted model on the month, space and universe rows for one seed, one npz per run."""
-    out = output_dir() / f"scores{tag}_seed{seed}.npz"
+def fit_seed(seed: int, sources=("frozen", "gfld"), tag: str = "", say=print, folder: Path | None = None) -> Path:
+    """Out-of-fold scores of every fitted model on the month, space and universe rows for one seed, one npz per run, in `folder`
+    (the study's own by default)."""
+    out = (folder or output_dir()) / f"scores{tag}_seed{seed}.npz"
     if out.exists():
         say(f"{out.name} exists")
         return out
@@ -339,7 +340,7 @@ def fit_seed(seed: int, sources=("frozen", "gfld"), tag: str = "", say=print) ->
             chosen = boost(train, inner, cols, cons, selected["hp"], model_seed, settings, conditional, settings["max_rounds"]).best_iteration
             booster = boost(make(outer, FULL_MIX), None, cols, cons, selected["hp"], model_seed, settings, conditional, chosen)
             trees[name].append(chosen)
-            path = booster_path(name, seed, k, tag)
+            path = booster_path(name, seed, k, tag, folder)
             path.parent.mkdir(exist_ok=True)
             booster.save_model(path)
             for f, index in rows.items():

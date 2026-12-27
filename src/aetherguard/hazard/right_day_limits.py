@@ -77,7 +77,7 @@ def markdown(result: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def main() -> int:
+def build() -> dict:
     root = rd.output_dir()
     month = pd.read_parquet(root / "month.parquet")
     month = month[month["source"] != "bipad_nepal"].reset_index(drop=True)
@@ -97,7 +97,11 @@ def main() -> int:
             np.save(stored, np.mean([group_scores(name, s, month, study, columns, constraints) for s in range(rd.SEEDS)], axis=0))
         shares = cc.rank_shares(np.load(stored), month["label"], month["event"])[1]
         groups[name] = {"t_auc": float(shares.mean()), "gain": cc.mean_interval(shares - base_shares, draws, LEVEL)}
-    result = {"events": len(events), "level": LEVEL, "conditional_t_auc": float(base_shares.mean()), "groups": groups}
+    return {"events": len(events), "level": LEVEL, "conditional_t_auc": float(base_shares.mean()), "groups": groups}
+
+
+def main() -> int:
+    result = build()
     stem = PROJECT_ROOT / "reports" / "phase11_right_day_limits"
     stem.with_suffix(".json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n")
     stem.with_suffix(".md").write_text(markdown(result), encoding="utf-8", newline="\n")

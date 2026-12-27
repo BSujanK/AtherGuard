@@ -475,16 +475,20 @@ def markdown(r: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def main() -> int:
-    p = Panel()
+def build(p: Panel) -> dict:
     draws = cc.cluster_draws(p.events["storm"].to_numpy(), N_BOOT, BOOT_SEED)
     sampled = p.weight > 0
     ranked, weight = p.pooled[sampled].ravel(), np.repeat(p.weight[sampled], p.pooled.shape[1])
     scores = {share: running_score(p, p.pooled >= cut_for(ranked, weight, share)) for share in BURDENS}
-    result = {"events": len(p.events), "sampled": int(sampled.sum()), "two_statements": two_statements(p, draws),
-              "C4": known_hazard(simulation_blocks(p)), "C5": scores[WARNING_SHARE],
-              "running_score_by_burden": {f"{share:.4f}": e["regions"] for share, e in scores.items()},
-              "season": season_alerts(p)}
+    return {"events": len(p.events), "sampled": int(sampled.sum()), "two_statements": two_statements(p, draws),
+            "C4": known_hazard(simulation_blocks(p)), "C5": scores[WARNING_SHARE],
+            "running_score_by_burden": {f"{share:.4f}": e["regions"] for share, e in scores.items()},
+            "season": season_alerts(p)}
+
+
+def main() -> int:
+    p = Panel()
+    result = build(p)
     calendar = storm_calendar(p)
     if not CALENDAR_FILE.is_file():
         dump_json(CALENDAR_FILE, calendar)

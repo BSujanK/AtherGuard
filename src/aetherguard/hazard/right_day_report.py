@@ -231,13 +231,18 @@ def build(tag: str = "") -> dict:
             "roads": by_roads(s, claim["best_rain"]), "t_auc_by_seed": s.seed_tauc, "trees": s.trees}
 
 
-def main() -> int:
-    stem = Path(PROJECT_ROOT) / "reports" / "phase11_right_day"
+def full() -> dict:
     result = build()
     if result["seeds"] != rd.SEEDS:
         raise SystemExit(f"{result['seeds']} of {rd.SEEDS} seeds are present")
     other = build("_bipad")
     result["with_bipad"] = {k: other[k] for k in ("events", "storms", "seeds", "headline", "claims")}
+    return result
+
+
+def main() -> int:
+    stem = Path(PROJECT_ROOT) / "reports" / "phase11_right_day"
+    result = full()
     dump_json(stem.with_suffix(".json"), result)
     stem.with_suffix(".md").write_text(markdown(result), encoding="utf-8", newline="\n")
     print(markdown(result))

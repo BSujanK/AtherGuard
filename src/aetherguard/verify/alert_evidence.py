@@ -254,9 +254,13 @@ def rounded(value):
     return float(f"{value:.5g}") if isinstance(value, float) else value
 
 
-def main() -> int:
+def full() -> dict:
     info = json.loads((DC.results_dir() / "districts.json").read_text(encoding="utf-8"))["districts"]
-    result = rounded(jsonable(build(History.load(), info["district_id"])))
+    return rounded(jsonable(build(History.load(), info["district_id"])))
+
+
+def main() -> int:
+    result = full()
     reference_path().write_text(json.dumps(result, separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
     (PROJECT_ROOT / "reports" / f"{REPORT_STEM}.md").write_text(markdown(result), encoding="utf-8")
     for c in result["checks"]:
