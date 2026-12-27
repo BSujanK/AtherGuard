@@ -171,11 +171,9 @@ def _dbf_fields(path: Path, data: bytes, record_len: int) -> list[tuple[str, str
     """(name, type, length, decimals, offset in record) of every field descriptor."""
     fields = []
     pos, offset = 32, 1
-    while True:
-        if pos >= len(data):
+    while data[pos:pos + 1] != b"\r":
+        if pos + 32 > len(data):
             raise CatalogFormatError(f"{path}: truncated dBase field descriptors")
-        if data[pos] == 0x0D:
-            break
         name = data[pos:pos + 11].split(b"\x00", 1)[0].decode("ascii", errors="replace")
         ftype = chr(data[pos + 11])
         if ftype not in _DBF_TYPES:

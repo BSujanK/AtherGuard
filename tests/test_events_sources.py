@@ -129,6 +129,14 @@ def test_read_dbf_rejects_truncated_files_and_unknown_field_types(tmp_path):
         sources.read_dbf(blob)
 
 
+@pytest.mark.parametrize("size", [33, 42, 48, 63, 64])
+def test_read_dbf_rejects_a_file_cut_inside_its_field_descriptors(tmp_path, size):
+    path = write_dbf(tmp_path / "t.dbf", [("name", "C", 5, 0)], [{"name": "a"}])
+    path.write_bytes(path.read_bytes()[:size])
+    with pytest.raises(CatalogFormatError, match="truncated dBase field descriptors"):
+        sources.read_dbf(path)
+
+
 def hma_record(**kw):
     rec = {"ev_id": 684, "ev_date": "20080801", "loc_accu": "5km", "ls_trig": "rain",
            "ctry_code": "NP", "latitude": 28.1, "longitude": 84.2}
