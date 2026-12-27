@@ -6,7 +6,7 @@ Stage two of `docs/superpowers/specs/2026-12-27-aetherguard-right-day.md`. 2007-
 
 D1: standing notices on 16.44% of place-days with day alerts on the top third of a place's usual days cover 5.57% of place-days and hit 705; the pooled alert on as many place-days hits 903. Difference in hit share -0.172 [-0.199, -0.147]: **pooled alert better**.
 
-The last three columns were added after D1 was read and test nothing.
+The last three columns were added after D1 was read and test nothing. The spec named the burdens 2, 5, 10 and 16.44% as totals; the table sets the notice to these shares, so the totals of the two-part rules are lower.
 
 | rule | notice | day share | place-days | hits | at a random date | excess share | days a year at hit places | pooled hits, same place-days | excess minus pooled excess | pooled days a year at hit places |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -48,7 +48,7 @@ The last three columns were added after D1 was read and test nothing.
 
 ## C5: the running score
 
-Bet 0.5; limit 20; 2,000 histories without skill. **Supported**.
+Bet 0.5; limit 20; 2,000 histories without skill, whose dates come from the uniform law the score assumes, so the bound holds by construction; see the second form below. **Supported**.
 
 | region | months with a slide | storms | histories without skill that reach the limit | evidence at the end of 2017 | months needed to reach the limit |
 |---|---|---|---|---|---|
@@ -82,3 +82,18 @@ The 16.44% of the published comparison is a share of the place-days of April to 
 | 10.00% | 898 | 709 | +0.172 [+0.151, +0.194] | 115 | western_ghats | 11 of 47 | 2009-10 | 3.00% |
 | 16.44% | 966 | 841 | +0.114 [+0.096, +0.132] | 141 | himalaya | 47 of 74 | 2014-04 | 2.40% |
 | 16.44% | 966 | 841 | +0.114 [+0.096, +0.132] | 141 | western_ghats | 15 of 47 | 2010-09 | 2.65% |
+
+## The running score, second form (section 12)
+
+The storm's date is drawn from the calendar law of the other years' storms. C6, at most 5% of year-swap histories reach the limit: **not supported**. An alert that knows only the calendar ends below the limit: **yes**.
+
+| season place-days | region | months to the limit | reached in | evidence, end of 2017 | year swaps that end as high (not declared) | year-swap crossings | first form, year-swap crossings | calendar alert, second form: highest evidence | calendar alert, evidence at the end |
+|---|---|---|---|---|---|---|---|---|---|
+| 2.00% | himalaya | 11 of 74 | 2008-09 | 6.64e+09 | 0 of 2000 | 4.95% | 11.00% | 1.19 | 0.18 |
+| 2.00% | western_ghats | 15 of 47 | 2010-09 | 1.1e+05 | 0 of 2000 | 0.70% | 1.20% | 7.77 | 2.77 |
+| 5.00% | himalaya | 19 of 74 | 2009-10 | 1.9e+08 | 0 of 2000 | 1.60% | 4.80% | 1.02 | 0.41 |
+| 5.00% | western_ghats | 6 of 47 | 2008-09 | 1e+10 | 0 of 2000 | 5.70% | 7.85% | 1.00 | 0.04 |
+| 10.00% | himalaya | 31 of 74 | 2011-09 | 7.51e+04 | 0 of 2000 | 1.10% | 6.85% | 2.59 | 1.94 |
+| 10.00% | western_ghats | 11 of 47 | 2009-10 | 2.77e+08 | 0 of 2000 | 6.50% | 8.25% | 1.85 | 1.06 |
+| 16.44% | himalaya | 52 of 74 | 2014-09 | 135 | 2 of 2000 | 3.40% | 7.80% | 1.51 | 1.41 |
+| 16.44% | western_ghats | 18 of 47 | 2011-07 | 6.1e+05 | 0 of 2000 | 4.05% | 5.85% | 1.65 | 0.36 |

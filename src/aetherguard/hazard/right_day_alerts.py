@@ -273,7 +273,7 @@ class DatedStorms:
         self.p, self.per_year = p, len(p.month_starts) // len(rp.YEARS)
         events = p.events.assign(place=p.event_place, day=p.event_day)
         first = events["day"] == events.groupby(["region", "storm"])["day"].transform("min")
-        storms = events[first].groupby(["region", "storm"]).agg(day=("day", "first"), places=("place", lambda x: np.unique(x))).reset_index()
+        storms = events[first].groupby(["region", "storm"]).agg(day=("day", "first"), places=("place", lambda x: tuple(sorted(set(x))))).reset_index()
         storms["month"] = np.asarray(p.month_index)[storms["day"]]
         self.months = {region: sorted((int(m), [(int(d) - int(p.month_starts[m]), q) for d, q in zip(g["day"], g["places"])]) for m, g in own.groupby("month"))
                        for region, own in storms.groupby("region")}
@@ -296,7 +296,7 @@ class DatedStorms:
         for i, (m, storms) in enumerate(self.months[region]):
             source = m if year_of is None else m % self.per_year + self.per_year * int(year_of[i])
             start, length = self.p.month_starts[source], self.p.month_length[m]
-            shares = [alert[places, start:start + length].mean(axis=0) for _, places in storms]
+            shares = [alert[list(places), start:start + length].mean(axis=0) for _, places in storms]
             out.append(cc.month_e_value(shares, [d for d, _ in storms], BET, None if uniform else self.law[region][m]))
         return out
 
@@ -314,7 +314,8 @@ class DatedStorms:
                            "path_months": [f"{self.p.days[self.p.month_starts[m]]:%Y-%m}" for m, _ in months],
                            "months_to_limit": int(reached[0]) + 1 if len(reached) else None,
                            "limit_reached_in": f"{self.p.days[self.p.month_starts[months[reached[0]][0]]]:%Y-%m}" if len(reached) else None,
-                           "year_swap_crossings": float((swapped >= EVIDENCE_LIMIT).any(axis=1).mean())}
+                           "year_swap_crossings": float((swapped >= EVIDENCE_LIMIT).any(axis=1).mean()),
+                           "year_swaps_ending_as_high": int((swapped[:, -1] >= real[-1]).sum())}
         return out
 
 
@@ -361,7 +362,8 @@ def markdown(r: dict) -> str:
              (f"D1: standing notices on {WARNING_SHARE:.2%} of place-days with day alerts on the top third of a place's usual days cover "
               f"{d['burden']:.2%} of place-days and hit {d['hits']}; the pooled alert on as many place-days hits {d['pooled_hits']}. "
               f"Difference in hit share {_ci(d, True)}: **{d['verdict']}**."), "",
-             "The last three columns were added after D1 was read and test nothing.", "",
+             ("The last three columns were added after D1 was read and test nothing. The spec named the burdens 2, 5, 10 and 16.44% as totals; the table sets "
+              "the notice to these shares, so the totals of the two-part rules are lower."), "",
              ("| rule | notice | day share | place-days | hits | at a random date | excess share | days a year at hit places | pooled hits, same place-days | "
               "excess minus pooled excess | pooled days a year at hit places |"), "|---" * 11 + "|"]
     for e in r["two_statements"]["rows"]:
@@ -376,7 +378,7 @@ def markdown(r: dict) -> str:
         own = [e for e in c4["rows"] if e["scorer"] == name]
         lines.append(f"| {name} | " + " | ".join(f"{e['t_auc']:.3f}" for e in own) + " | " + " | ".join(f"{e['p_auc']:.3f}" for e in own) + " |")
     lines += ["", "## C5: the running score", "",
-              (f"Bet {BET}; limit {EVIDENCE_LIMIT:.0f}; {NULL_HISTORIES:,} histories without skill. **{'Supported' if c5['supported'] else 'Not supported'}**."), "",
+              (f"Bet {BET}; limit {EVIDENCE_LIMIT:.0f}; {NULL_HISTORIES:,} histories without skill, whose dates come from the uniform law the score assumes, so the bound holds by construction; see the second form below. **{'Supported' if c5['supported'] else 'Not supported'}**."), "",
               "| region | months with a slide | storms | histories without skill that reach the limit | evidence at the end of 2017 | months needed to reach the limit |",
               "|---|---|---|---|---|---|"]
     lines += [f"| {k} | {e['months']} | {e['storms']} | {e['false_crossings']:.2%} | {e['final']:.3g} | {e['months_to_limit'] or 'not reached'} |"
@@ -399,12 +401,12 @@ def markdown(r: dict) -> str:
               (f"The storm's date is drawn from the calendar law of the other years' storms. C6, at most 5% of year-swap histories reach the limit: "
                f"**{'supported' if season['C6']['supported'] else 'not supported'}**. An alert that knows only the calendar ends below the limit: "
                f"**{'yes' if season['C6']['calendar_below_limit'] else 'no'}**."), "",
-              ("| season place-days | region | months to the limit | reached in | evidence, end of 2017 | year-swap crossings | first form, year-swap crossings | "
-               "calendar alert, second form: highest evidence | calendar alert, evidence at the end |"), "|---" * 9 + "|"]
+              ("| season place-days | region | months to the limit | reached in | evidence, end of 2017 | year swaps that end as high (not declared) | year-swap crossings | first form, year-swap crossings | "
+               "calendar alert, second form: highest evidence | calendar alert, evidence at the end |"), "|---" * 10 + "|"]
     for e in season["rows"]:
         for k, score in e["second_form"].items():
             lines.append(f"| {e['share']:.2%} | {k} | {score['months_to_limit'] or 'not reached'} of {score['months']} | {score['limit_reached_in'] or ''} | {score['final']:.3g} | "
-                         f"{score['year_swap_crossings']:.2%} | {e['first_form_year_swap'][k]['year_swap_crossings']:.2%} | {max(e['calendar_alert'][k]['path']):.2f} | {e['calendar_alert'][k]['final']:.2f} |")
+                         f"{score['year_swaps_ending_as_high']} of {NULL_HISTORIES} | {score['year_swap_crossings']:.2%} | {e['first_form_year_swap'][k]['year_swap_crossings']:.2%} | {max(e['calendar_alert'][k]['path']):.2f} | {e['calendar_alert'][k]['final']:.2f} |")
     return "\n".join(lines) + "\n"
 
 

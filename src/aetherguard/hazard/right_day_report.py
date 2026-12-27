@@ -172,6 +172,14 @@ def _ci(entry: dict, sign: bool = False) -> str:
     return f"{f.format(entry['mean'])} [{f.format(entry['low'])}, {f.format(entry['high'])}]"
 
 
+def with_bipad(b: dict) -> list[str]:
+    """The declared sensitivity with the records of no stated licence: aggregate numbers only."""
+    c2, c3 = b["claims"]["C2"], b["claims"]["C3"]
+    return ["", "## With the 142 BIPAD records (declared sensitivity, decides nothing)", "",
+            (f"{b['events']} slides, {b['seeds']} seeds. C2 {_ci(c2, True)}: {'supported' if c2['supported'] else 'not supported'}. "
+             f"C3 {_ci(c3, True)}: {'supported' if c3['supported'] else 'not supported'}. C1: {b['claims']['C1']['ratio']:.0%}.")]
+
+
 def markdown(r: dict) -> str:
     table, claim, rain = r["headline"], r["claims"], r["claims"]["best_rain"]
     lines = ["# Does the model know the day? Same-place scores on 2007-2017", "",
@@ -187,16 +195,21 @@ def markdown(r: dict) -> str:
     lines += ["| chance | 0.500 | 0.500 | 0.500 | " + " | ".join(f"{table['chance']['hit'][k]:.3f}" for k in TOP_DAYS) + " |", "", "## Declared claims", "",
               (f"- C1, most measured skill is place and season: calendar_map reaches {claim['C1']['ratio']:.0%} of the pooled model's P-AUC gain "
               f"over chance (declared 80%): **{'supported' if claim['C1']['supported'] else 'not supported'}**."),
+              (f"  Gains do not add up: {rain}, which knows neither place nor month, reaches {(table[rain]['p_auc'] - 0.5) / (table['pooled']['p_auc'] - 0.5):.0%} "
+              "of the same gain (comparison added after review)."),
               (f"- C2, training at the day helps: T-AUC conditional - pooled {_ci(claim['C2'], True)}: "
               f"**{'supported' if claim['C2']['supported'] else 'not supported'}**."),
               (f"- C3, the model beats rain on the day: conditional - {rain} {_ci(claim['C3'], True)}: "
               f"**{'supported' if claim['C3']['supported'] else 'not supported'}**."),
-              *(f"- Described, not declared: {k} {_ci(v, True)}." for k, v in claim["extra"].items()), "", "## Other referents and subsets", "",
+              *(f"- Described, not declared: {k} {_ci(v, True)}." for k, v in claim["extra"].items()), *with_bipad(r["with_bipad"]), "", "## Other referents and subsets", "",
+              "`added records only` was not declared.", "",
               f"| case | events | pooled | conditional | {rain} | conditional - pooled | conditional - {rain} |", "|---|---|---|---|---|---|---|"]
     for name, e in r["sensitivities"].items():
         lines.append(f"| {name} | {e['pooled']['n']} | {_ci(e['pooled'])} | {_ci(e['conditional'])} | {_ci(e[rain])} | "
                      f"{_ci(e['conditional - pooled'], True)} | {_ci(e[f'conditional - {rain}'], True)} |")
-    lines += ["", f"## Alerts on {WARNING_SHARE:.1%} of all place-days", "",
+    lines += ["", f"## Alerts on {WARNING_SHARE:.1%} of all place-days of the year (not declared)", "",
+              ("The published comparison takes this share of April to October only, so the alert here is heavier; see the season table of "
+              "`phase11_right_day_alerts.md`."), "",
               "| model | slides hit | hits its own alert days would give a random date in the month | excess share |", "|---|---|---|---|"]
     for m, e in r["alerts"].items():
         lines.append(f"| {m} | {e['hits']} of {e['events']} | {e['hits_by_chance_date']:.0f} | {_ci(e['excess_share'], True)} |")
@@ -224,9 +237,8 @@ def main() -> int:
     result = build()
     if result["seeds"] != rd.SEEDS:
         raise SystemExit(f"{result['seeds']} of {rd.SEEDS} seeds are present")
-    if list(rd.output_dir().glob("scores_bipad_seed*.npz")):
-        other = build("_bipad")
-        result["with_bipad"] = {k: other[k] for k in ("events", "storms", "seeds", "headline", "claims")}
+    other = build("_bipad")
+    result["with_bipad"] = {k: other[k] for k in ("events", "storms", "seeds", "headline", "claims")}
     dump_json(stem.with_suffix(".json"), result)
     stem.with_suffix(".md").write_text(markdown(result), encoding="utf-8", newline="\n")
     print(markdown(result))

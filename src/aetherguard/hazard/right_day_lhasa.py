@@ -51,11 +51,14 @@ def fetch_day(day: date, ids: np.ndarray, manifest: Manifest) -> str:
         return "kept"
     try:
         source = lhasa.fetch_lhasa(day, folder() / "source", manifest=manifest)
-        values = lhasa.cell_max(source, ids, day)
-    except (DownloadError, lhasa.LhasaFormatError) as exc:
+    except DownloadError as exc:
         return f"{type(exc).__name__}"
-    np.save(path, values)
-    source.unlink()
+    try:
+        np.save(path, lhasa.cell_max(source, ids, day))
+    except lhasa.LhasaFormatError as exc:
+        return f"{type(exc).__name__}"
+    finally:
+        source.unlink()                 # a file that does not decode must not be taken as current by the next run
     return "fetched"
 
 
@@ -77,14 +80,16 @@ def fetch(say=print) -> int:
 
 
 class Lhasa:
-    """LHASA values (cell, day), NaN for a day the archive does not hold."""
+    """LHASA values (cell, day), NaN for a cell that is not scored or a day outside the fetched months."""
 
     def __init__(self, days: pd.DatetimeIndex) -> None:
         self.ids = np.sort(rd.scored_cells()["cell_id"].to_numpy(dtype=np.int64))
         self.days = days
-        empty = np.full(len(self.ids), np.nan, dtype=np.float32)
         files = [folder() / f"{d.date()}.npy" for d in days]
-        self.values = np.stack([np.load(f) if f.is_file() else empty for f in files], axis=1)
+        missing = sum(not f.is_file() for f in files)
+        if missing:
+            raise SystemExit(f"{missing} of {len(days)} days are not on disk; run fetch first")
+        self.values = np.stack([np.load(f) for f in files], axis=1)
 
     def at(self, cell: np.ndarray, day: pd.Series, shift: int = 0) -> np.ndarray:
         row = np.searchsorted(self.ids, cell).clip(max=len(self.ids) - 1)
@@ -135,6 +140,7 @@ def report() -> dict:
     known = month["lhasa"].notna()
     complete = month[known & (month["label"] == 1)]["event"]
     month, space = month[known & month["event"].isin(complete)], space[space["event"].isin(complete) & space["lhasa"].notna()]
+    declared = len(events)
     events = events.set_index("event").loc[np.sort(complete)]
     draws = cc.cluster_draws(events["storm"].to_numpy(), N_BOOT, BOOT_SEED)
     own = month[month["label"] == 1].sort_values("event")
@@ -164,24 +170,26 @@ def report() -> dict:
     shares = {n: time_shares(n) for n in ("lhasa", "conditional", "pooled", "rain1", "lhasa_day_before", "lhasa_day_after")}
     area = {n: cc.weighted_auc(own[n].to_numpy(), sampled[n].to_numpy(), sampled["weight"].to_numpy()) for n in ("lhasa", "lhasa_map", "pooled", "rain1")}
     ratio = (area["lhasa_map"] - 0.5) / (area["lhasa"] - 0.5)
-    return {"events": len(events), "storms": int(events["storm"].nunique()), "days": int((~np.isnan(source.values).all(axis=0)).sum()),
+    return {"declared_events": declared, "events": len(events), "storms": int(events["storm"].nunique()), "days": int((~np.isnan(source.values).all(axis=0)).sum()),
             "t_auc": {n: cc.mean_interval(v, draws) for n, v in shares.items()},
             "s_auc": {n: cc.mean_interval(space_shares(n), draws) for n in ("lhasa", "pooled", "rain1")}, "p_auc": area,
-            "L1": {"ratio": ratio, "supported": ratio >= 0.8},
+            "L1": {"ratio": ratio, "supported": ratio >= 0.8, "rain1_ratio": (area["rain1"] - 0.5) / (area["lhasa"] - 0.5)},
             "L2": {n: cc.mean_interval(shares["lhasa"] - shares[n], draws) for n in ("conditional", "pooled", "rain1")}}
 
 
 def markdown(r: dict) -> str:
     lines = ["# NASA LHASA v2 under the same-place scores, April 2015 to December 2017", "",
-             (f"{r['events']} reported slides in {r['storms']} storm clusters, {r['days']} archived days. LHASA v2 was trained on 2015-2018 records of the same global "
+             (f"{r['events']} of the {r['declared_events']} reported slides of the period (the others lie in cells that are not scored), in {r['storms']} storm clusters, {r['days']} archived days. LHASA v2 was trained on 2015-2018 records of the same global "
               "catalogue, and its day may hold rain that falls after the 08:30 IST cut of the other scores. Both favour LHASA. Declared first: "
               "`docs/superpowers/specs/2026-12-27-aetherguard-right-day.md` section 11."), "",
              "| score | T-AUC | S-AUC | P-AUC |", "|---|---|---|---|"]
     for n in ("lhasa", "lhasa_map", "pooled", "conditional", "rain1", "lhasa_day_before", "lhasa_day_after"):
         t, s, p = r["t_auc"].get(n), r["s_auc"].get(n), r["p_auc"].get(n)
         lines.append(f"| {n} | {_ci(t) if t else ''} | {_ci(s) if s else ''} | {f'{p:.3f}' if p else ''} |")
-    lines += ["", f"- L1: LHASA's own place map reaches {r['L1']['ratio']:.0%} of its P-AUC gain (declared 80%): **{'supported' if r['L1']['supported'] else 'not supported'}**."]
-    lines += [f"- L2: T-AUC of LHASA minus {n}: {_ci(e, True)}." for n, e in r["L2"].items()]
+    lines += ["", (f"- L1: LHASA's own place map reaches {r['L1']['ratio']:.0%} of its P-AUC gain (declared 80%): **{'supported' if r['L1']['supported'] else 'not supported'}**. "
+                  f"Gains do not add up: rain1 reaches {r['L1']['rain1_ratio']:.0%} of the same gain.")]
+    lines += [f"- L2: T-AUC of LHASA minus {n}: {_ci(e, True)}{' (not declared)' if n == 'pooled' else ''}." for n, e in r["L2"].items()]
+    lines += ["", "S-AUC, and LHASA one day earlier and later (fewer days to compare, since neighbouring months were not fetched), are descriptive."]
     return "\n".join(lines) + "\n"
 
 
