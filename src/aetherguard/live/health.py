@@ -39,7 +39,8 @@ def check(live_dir: Path, day: date, now: datetime | None = None, laptop: bool =
             late.append(f"no cell has a score for {', '.join(blind)}")
         if (summary.get("audit") or {}).get("total_violations"):
             failures.append(f"the audit of the run found {summary['audit']['total_violations']} violations")
-        for key, name in (("district_warnings", "the district warnings"), ("issue", "the issue log entry")):
+        for key, name in (("district_warnings", "the district warnings"), ("issue", "the issue log entry"),
+                          ("alert_evidence", "the evidence behind the warnings")):
             if (summary.get(key) or {}).get("status") == "failed":
                 failures.append(f"{name} failed: {summary[key]['reason']}")
         try:

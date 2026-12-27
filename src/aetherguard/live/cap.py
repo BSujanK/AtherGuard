@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta
 
 from .issue_log import IST
+from .alert_evidence import usual_text
 from .district_warnings import WARNING
 
 NAMESPACE = "urn:oasis:names:tc:emergency:cap:1.2"
@@ -125,6 +126,8 @@ def message(item: dict, sent: datetime, sender: str, status: str, issuer: str, s
                 "see none.")
         if d.get("mostly_snow"):
             text += f" {d['mostly_snow']} of the cells at Warning or Emergency had mostly snow in the last 7 days; the level counts snow as rain."
+        if d.get("usual") is not None:
+            text += f" {usual_text(item['level'], d['usual'])} About {d['people']:,} people live in the cells at Warning or Emergency."
         if item["lead"]:
             text += f" This is a forecast {item['lead']} day{'s' if item['lead'] > 1 else ''} ahead; the district rule was tested for the current day only."
     _add(info, "description", text)

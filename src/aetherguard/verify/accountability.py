@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 from datetime import date, datetime, timedelta
+from itertools import groupby
 from pathlib import Path
 
 import numpy as np
@@ -140,7 +141,14 @@ def service(record: Record, today: date) -> dict:
             "median_first_issue_ist": clock(minutes[len(minutes) // 2]) if minutes else None,
             "latest_first_issue_ist": clock(minutes[-1]) if minutes else None,
             "reissued_days": sum(n > 1 for n in pd.Series([(e["issuer"], e["run_date"]) for e in record.entries]).value_counts()),
-            "days": days}
+            "outages": outages([d["status"] == COMPLETE for d in days]), "days": days}
+
+
+def outages(complete: list[bool]) -> dict:
+    """The service as reliability figures (Guzzetti et al. 2020, section 6.4): an outage is a run of days without all four days in time."""
+    lengths = [len(list(run)) for good, run in groupby(complete) if not good]
+    return {"available": sum(complete) / len(complete), "count": len(lengths), "mean_days": sum(lengths) / len(lengths) if lengths else 0.0,
+            "longest_days": max(lengths, default=0), "days_between": sum(complete) / len(lengths) if lengths else None}
 
 
 # ------------------------------------------------------------------------------------------- landslides and skill
@@ -347,6 +355,13 @@ def _p(value: float | None, form: str = ".0%") -> str:
     return "-" if value is None else format(value, form)
 
 
+def outage_line(o: dict) -> str:
+    text = f"Complete service on {o['available']:.0%} of the days, {o['count']} outages"
+    if o["count"]:
+        text += f" (mean {o['mean_days']:.1f} days, longest {o['longest_days']}), {o['days_between']:.1f} days of complete service per outage"
+    return text + ". An outage is a run of days without all four days issued in time."
+
+
 def running_score_lines(r: dict) -> list[str]:
     if r["score"] is None:
         return [f"No score: {r['why']}."]
@@ -377,7 +392,7 @@ def markdown(r: dict) -> str:
              f"{s['n_days']} days from {s['first_day']} to {s['last_day']}: {counts[COMPLETE]} with all four days issued in time, "
              f"{counts[INCOMPLETE]} with a day missing or without scores, {counts[TOO_LATE]} whose stored files were computed after the day, "
              f"{counts[NO_RUN]} without a run. First issue of a day: median {s['median_first_issue_ist']} IST, latest "
-             f"{s['latest_first_issue_ist']} IST. Days issued more than once: {s['reissued_days']}.", ""]
+             f"{s['latest_first_issue_ist']} IST. Days issued more than once: {s['reissued_days']}.", "", outage_line(s["outages"]), ""]
     for c in r["log"]:
         lines.append(f"- Issue log `{c['issuer']}`: {c['entries']} lines, head `{c['head']}`, "
                      + ("intact." if not c["problems"] else f"**{len(c['problems'])} problems**: {c['problems'][0]}."))

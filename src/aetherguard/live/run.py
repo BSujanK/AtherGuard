@@ -97,7 +97,7 @@ from ..hazard.freeze import FROZEN_NAME, FrozenMismatchError, default_external_f
 from ..ingest import imerg as imerg_grid
 from ..ingest import imerg_hh
 from ..manifest import sha256_file
-from . import (adapter, audit, bulletin, cap, district_warnings, forecast_choice, forecast_features, forecast_map, health,
+from . import (adapter, alert_evidence, audit, bulletin, cap, district_warnings, forecast_choice, forecast_features, forecast_map, health,
                issue_log, lock, precip_phase, republish, season)
 from . import lead_intensity as li
 from . import postrules as pr
@@ -1404,7 +1404,7 @@ def record_issue(day: date, cfg: dict, summary: dict, live_dir: Path, issued: da
     """The district warnings, the CAP drafts and the line of the issue log of this publication. Each reports its own failure
     in `summary` (`district_warnings`, `cap`, `issue`) and none stops the publication; `live.health` turns a failure into
     an exit code. A backtest is no publication: it gets no message and no line."""
-    built, issuer = None, issue_log.current_issuer()
+    built, said, issuer = None, None, issue_log.current_issuer()
     try:
         issue_log.finish_last_line(issue_log.log_dir(live_dir, issuer) / issue_log.LOG_FILE)
     except OSError as exc:
@@ -1417,6 +1417,15 @@ def record_issue(day: date, cfg: dict, summary: dict, live_dir: Path, issued: da
         except Exception as exc:
             log.exception("district warnings failed")
             summary["district_warnings"] = {"status": "failed", "reason": f"{type(exc).__name__}: {str(exc)[:200]}"}
+    if built and cfg.get("alert_evidence"):
+        try:
+            evidence = alert_evidence.build(built, live_dir, district_warnings.DistrictRule.load(cfg), *alert_evidence.load(cfg))
+            write_json_atomic(live_dir / day.isoformat() / alert_evidence.FILE, evidence)
+            summary["alert_evidence"] = {"status": "ok", "file": alert_evidence.FILE, **evidence}
+            said = alert_evidence.beside(built, evidence)
+        except Exception as exc:
+            log.exception("the evidence behind the warnings failed")
+            summary["alert_evidence"] = {"status": "failed", "reason": f"{type(exc).__name__}: {str(exc)[:200]}"}
     if summary["backtest"]:
         summary["issue"] = {"status": "none", "reason": "a backtest is not issued"}
         return
@@ -1427,7 +1436,7 @@ def record_issue(day: date, cfg: dict, summary: dict, live_dir: Path, issued: da
             why = ("the audit of the run found violations" if summary["audit"]["total_violations"] else
                    f"the run of {day} was made on {today}" if day != today else None)
             if why is None:
-                messages = cap.messages(built, issue_log.entries(live_dir, issuer), issued, drafts["sender"], drafts["status"], issuer)
+                messages = cap.messages(said or built, issue_log.entries(live_dir, issuer), issued, drafts["sender"], drafts["status"], issuer)
             summary["cap"] = {"status": "withheld" if why else "ok", "reason": why, "messages": [m["identifier"] for m in messages]}
         entry = issue_log.append(live_dir, issuer, summary, issued, messages=messages, commit=issue_log.code_commit())
         summary["issue"] = {"status": "ok", **{k: entry[k] for k in ("issuer", "seq", "issued_utc", "hash", "previous")}}

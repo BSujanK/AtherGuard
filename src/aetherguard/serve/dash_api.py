@@ -884,7 +884,8 @@ def district_warnings(request: Request, date: str | None = Query(None, pattern=D
             return {"available": False, "reason": "no live run yet"}
         date = runs[-1]
     day = _day(date)
-    return {"date": day, **_document(live_dir / day / "district_warnings.json", f"the run of {day} made no district warnings")}
+    return {"date": day, **_document(live_dir / day / "district_warnings.json", f"the run of {day} made no district warnings"),
+            "evidence": _document(live_dir / day / "alert_evidence.json", f"the run of {day} has no evidence file")}
 
 
 @router.get("/record")

@@ -8,6 +8,7 @@ import pandas as pd
 
 from ..alerts.levels import LEVEL_NAMES
 from ..serve import places as pl
+from . import alert_evidence
 
 CONFIDENCE = ("High", "Degraded", "Insufficient")
 SOURCE_LABELS = {"imerg_late": "IMERG Late run", "imerg_early": "IMERG Early run",
@@ -218,6 +219,13 @@ def post_rules_section(summary: dict) -> list[str]:
     return [*lines, ""]
 
 
+def _evidence_cells(behind: dict | None) -> str:
+    if not behind:
+        return " - | - |"
+    usual = "-" if behind["usual"] is None else f"{behind['usual']:.0%} of days"
+    return f" {usual} | {behind['people']:,} |"
+
+
 def district_section(summary: dict) -> list[str]:
     """The districts a reader must see for D to D+3 (`live.district_warnings`); no section for a run without them."""
     record = summary.get("district_warnings")
@@ -226,6 +234,8 @@ def district_section(summary: dict) -> list[str]:
     lines = ["## District warnings", ""]
     if record["status"] != "ok":
         return [*lines, f"Not available: {record['reason']}.", ""]
+    behind = summary.get("alert_evidence") or {}
+    evidence = {d["date"]: d["districts"] for d in behind.get("days", [])}
     for day in record["days"]:
         lead = "D" if day["lead"] == 0 and not day["carried"] else f"D+{day['lead']}"
         if not day["available"]:
@@ -237,13 +247,14 @@ def district_section(summary: dict) -> list[str]:
                   + ("" if day["rule_confirmed"] else " The district rule was confirmed for the current day only."), ""]
         if day["districts"]:
             snow = "mostly_snow" in day["districts"][0]
-            lines += ["| district | level | cells at Emergency | at Warning | at Watch | cells |" + (" raised cells with mostly snow |" if snow else ""),
-                      "|---|---|---|---|---|---|" + ("---|" if snow else "")]
+            lines += ["| district | level | cells at Emergency | at Warning | at Watch | cells |" + (" raised cells with mostly snow |" if snow else "")
+                      + (" usually at this level or above | people in raised cells |" if evidence else ""),
+                      "|---|---|---|---|---|---|" + ("---|" if snow else "") + ("---|---|" if evidence else "")]
             for d in day["districts"]:
                 name = ", ".join(str(p) for p in (d["district"], d["state"], d["country"]) if p)
                 lines.append(f"| {name} | {d['level_name']}{'' if d['listed_for'] == 'rule' else ' (listed for its Emergency cells)'} | "
                              f"{d['emergency']} | {d['warning']} | {d['watch']} | {d['cells']} |"
-                             + (f" {d['mostly_snow']} |" if snow else ""))
+                             + (f" {d['mostly_snow']} |" if snow else "") + (_evidence_cells(evidence[day["date"]].get(d["district_id"])) if evidence else ""))
             lines.append("")
     return [*lines, f"District boundaries: {record['attribution']}.", ""]
 
@@ -335,7 +346,7 @@ def render(summary: dict, places: dict[int, str] | None = None) -> str:
         i = inputs[label]
         lines.append(f"| {label} | {i['utc_day_0.875']} | {i['utc_day_0.125']} | {i['product']} |")
     lines += ["", "## Failed / missing sources", "", *failed_section(summary), "",
-              *district_section(summary), "## Alerts by lead", "", *counts_table(summary), "", *forecast_rain_section(summary), *post_rules_section(summary),
+              *district_section(summary), *alert_evidence.lines(summary.get("alert_evidence")), "## Alerts by lead", "", *counts_table(summary), "", *forecast_rain_section(summary), *post_rules_section(summary),
               "## Top cells", *top_section(summary, places), ""]
     integrity = summary["integrity"]
     notes = list(summary["notes"])

@@ -47,3 +47,14 @@ counts were made before the October-December change of the Watch level. Calendar
 - **A4 the volume check does not cry wolf.** With each year judged against the other ten, at most 5% of its region-days are marked, on average.
 
 A failed check is printed with the evidence and in the report. No second version of a check is tried on these years. 2018-2025 is not read.
+
+## 4. Result, and what it changed (2026-12-27, after the checks ran)
+
+A1 4 of 4, A2 2 of 2 and A4 2.3% passed. **A3 failed: 6 of 11 years.** 2007 had 6 recorded landslide days at Warning or above where the other years'
+rates give 69; 2017 had 99 against 49. Reporting grew over the years, so a rate from them is no chance of a landslide today. Therefore:
+
+- The bulletin prints counts, not a chance ("20 of 22,228 district-days at Emergency"), and names the failed check beside them.
+- The place's share is printed with it: June to September 393 of 498 landslide days in the Himalaya fell at Warning or above, and the same districts'
+  usual share of such days explains 316 (ratio 1.25). Most of the skill is the place, some of it the day.
+- The people in a cell come from WorldPop 2020 (1 km, UN adjusted, CC BY 4.0), summed per cell and kept in `configs/cell_population.parquet`.
+- The CAP drafts of a district get two sentences, on its usual share of days and on residents.
