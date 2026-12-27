@@ -30,6 +30,8 @@ ODDS = (1, 3, 10, 50)
 HISTORIES, REPORTS = 200, 1000
 NULL_HISTORIES, EVIDENCE_LIMIT = 2000, 20.0
 SIM_SEED = 20261229
+LAW_SD_DAYS, LAW_UNIFORM_STORMS = 7.0, 5.0
+CALENDAR_WINDOW = 7
 
 
 # --------------------------------------------------------------------------------------------- the panel
@@ -262,19 +264,90 @@ def running_score(p: Panel, alert: np.ndarray) -> dict:
     return {"regions": result, "supported": max(r["false_crossings"] for r in result.values()) <= 0.05}
 
 
+# --------------------------------------------------------------------------------------------- the running score, second form (section 12)
+
+class DatedStorms:
+    """Storms by the places hit on their first day, grouped by region and month of the panel, with the calendar law of each month."""
+
+    def __init__(self, p: Panel) -> None:
+        self.p, self.per_year = p, len(p.month_starts) // len(rp.YEARS)
+        events = p.events.assign(place=p.event_place, day=p.event_day)
+        first = events["day"] == events.groupby(["region", "storm"])["day"].transform("min")
+        storms = events[first].groupby(["region", "storm"]).agg(day=("day", "first"), places=("place", lambda x: np.unique(x))).reset_index()
+        storms["month"] = np.asarray(p.month_index)[storms["day"]]
+        self.months = {region: sorted((int(m), [(int(d) - int(p.month_starts[m]), q) for d, q in zip(g["day"], g["places"])]) for m, g in own.groupby("month"))
+                       for region, own in storms.groupby("region")}
+        self.law = {region: {m: self._law(own, m) for m, _ in self.months[region]} for region, own in storms.groupby("region")}
+
+    def _law(self, storms: pd.DataFrame, m: int) -> np.ndarray:
+        """Probability of each day of month `m`: kernel density over the day of the year of the storms of the other years, plus a
+        uniform part worth LAW_UNIFORM_STORMS storms."""
+        days = self.p.days
+        own = days[self.p.month_starts[m]:self.p.month_starts[m] + self.p.month_length[m]]
+        others = days[storms["day"].to_numpy()]
+        others = others[others.year != own.year[0]].day_of_year.to_numpy()
+        density = np.exp(-0.5 * ((own.day_of_year.to_numpy()[:, None] - others) / LAW_SD_DAYS) ** 2).sum(axis=1) / (LAW_SD_DAYS * np.sqrt(2 * np.pi))
+        weight = density + LAW_UNIFORM_STORMS / len(own)
+        return weight / weight.sum()
+
+    def e_values(self, alert: np.ndarray, region: str, uniform: bool = False, year_of=None) -> list[float]:
+        """The e-value of every month with a storm. `year_of[i]`: the year whose alerts stand in for those of the i-th month."""
+        out = []
+        for i, (m, storms) in enumerate(self.months[region]):
+            source = m if year_of is None else m % self.per_year + self.per_year * int(year_of[i])
+            start, length = self.p.month_starts[source], self.p.month_length[m]
+            shares = [alert[places, start:start + length].mean(axis=0) for _, places in storms]
+            out.append(cc.month_e_value(shares, [d for d, _ in storms], BET, None if uniform else self.law[region][m]))
+        return out
+
+    def score(self, alert: np.ndarray, uniform: bool = False) -> dict:
+        """The evidence for `alert` in each region and how often it passes the limit when each month's alerts are another year's."""
+        rng, out = np.random.default_rng(SIM_SEED), {}
+        for region, months in self.months.items():
+            real = cc.running_evidence(self.e_values(alert, region, uniform))
+            by_year = np.array([self.e_values(alert, region, uniform, np.full(len(months), y)) for y in range(len(rp.YEARS))])
+            own = np.array([m // self.per_year for m, _ in months])
+            other = (own + rng.integers(1, len(rp.YEARS), size=(NULL_HISTORIES, len(months)))) % len(rp.YEARS)
+            swapped = np.cumprod(by_year[other, np.arange(len(months))], axis=1)
+            reached = np.flatnonzero(real >= EVIDENCE_LIMIT)
+            out[region] = {"months": len(months), "storms": sum(len(s) for _, s in months), "final": float(real[-1]), "path": real.tolist(),
+                           "path_months": [f"{self.p.days[self.p.month_starts[m]]:%Y-%m}" for m, _ in months],
+                           "months_to_limit": int(reached[0]) + 1 if len(reached) else None,
+                           "limit_reached_in": f"{self.p.days[self.p.month_starts[months[reached[0]][0]]]:%Y-%m}" if len(reached) else None,
+                           "year_swap_crossings": float((swapped >= EVIDENCE_LIMIT).any(axis=1).mean())}
+        return out
+
+
+def calendar_rate(p: Panel, alert: np.ndarray) -> np.ndarray:
+    """(place, day): the share of the other years in which the place was under `alert` within CALENDAR_WINDOW days of the date."""
+    n_days = p.pooled.shape[1] // len(rp.YEARS)
+    by_year = alert.reshape(len(alert), len(rp.YEARS), n_days).astype(np.float32)
+    kernel = np.ones(2 * CALENDAR_WINDOW + 1)
+    width = np.convolve(np.ones(n_days), kernel, "same")
+    total = np.apply_along_axis(np.convolve, 1, by_year.sum(axis=1), kernel, "same") / width
+    own = np.stack([np.apply_along_axis(np.convolve, 1, by_year[:, y], kernel, "same") / width for y in range(len(rp.YEARS))], axis=1)
+    return ((total[:, None] - own) / (len(rp.YEARS) - 1)).reshape(alert.shape)
+
+
 def season_alerts(p: Panel) -> dict:
-    """The pooled alert on a share of the place-days of April to October, and its running score."""
+    """The pooled alert on a share of the place-days of April to October, and its running score in both forms."""
     season = p.season()
     sampled = season.weight > 0
     ranked, weight = season.pooled[sampled].ravel(), np.repeat(season.weight[sampled], season.pooled.shape[1])
     draws = cc.cluster_draws(season.events["storm"].to_numpy(), N_BOOT, BOOT_SEED)
-    rows = []
+    rows, storms = [], DatedStorms(season)
     for share in BURDENS:
         alert = season.pooled >= cut_for(ranked, weight, share)
+        rate = calendar_rate(season, alert)
+        calendar = rate >= cut_for(rate[sampled].ravel(), weight, share)
         row = alert_summary(season, alert, draws)
         del row["hit"], row["chance"]
-        rows.append({**row, "share": share, "running_score": running_score(season, alert)["regions"]})
-    return {"events": len(season.events), "days_in_season": int(season.month_length[:len(SEASON)].sum()), "rows": rows}
+        rows.append({**row, "share": share, "running_score": running_score(season, alert)["regions"],
+                     "second_form": storms.score(alert), "first_form_year_swap": storms.score(alert, uniform=True),
+                     "calendar_alert": storms.score(calendar), "calendar_alert_place_days": season.burden(calendar)})
+    supported = all(e["year_swap_crossings"] <= 0.05 for r in rows for e in r["second_form"].values())
+    return {"C6": {"supported": supported, "calendar_below_limit": all(e["final"] < EVIDENCE_LIMIT for r in rows for e in r["calendar_alert"].values())},
+            "events": len(season.events), "days_in_season": int(season.month_length[:len(SEASON)].sum()), "rows": rows}
 
 
 # --------------------------------------------------------------------------------------------- report
@@ -322,6 +395,16 @@ def markdown(r: dict) -> str:
         for k, score in e["running_score"].items():
             lines.append(f"| {e['share']:.2%} | {e['hits']} | {e['hits_by_chance_date']:.0f} | {_ci(e['excess'], True)} | {e['days_a_year_at_hit_places']:.0f} | {k} | "
                          f"{score['months_to_limit'] or 'not reached'} of {score['months']} | {score['limit_reached_in'] or ''} | {score['false_crossings']:.2%} |")
+    lines += ["", "## The running score, second form (section 12)", "",
+              (f"The storm's date is drawn from the calendar law of the other years' storms. C6, at most 5% of year-swap histories reach the limit: "
+               f"**{'supported' if season['C6']['supported'] else 'not supported'}**. An alert that knows only the calendar ends below the limit: "
+               f"**{'yes' if season['C6']['calendar_below_limit'] else 'no'}**."), "",
+              ("| season place-days | region | months to the limit | reached in | evidence, end of 2017 | year-swap crossings | first form, year-swap crossings | "
+               "calendar alert, second form: highest evidence | calendar alert, evidence at the end |"), "|---" * 9 + "|"]
+    for e in season["rows"]:
+        for k, score in e["second_form"].items():
+            lines.append(f"| {e['share']:.2%} | {k} | {score['months_to_limit'] or 'not reached'} of {score['months']} | {score['limit_reached_in'] or ''} | {score['final']:.3g} | "
+                         f"{score['year_swap_crossings']:.2%} | {e['first_form_year_swap'][k]['year_swap_crossings']:.2%} | {max(e['calendar_alert'][k]['path']):.2f} | {e['calendar_alert'][k]['final']:.2f} |")
     return "\n".join(lines) + "\n"
 
 

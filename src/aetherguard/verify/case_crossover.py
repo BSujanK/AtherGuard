@@ -63,15 +63,16 @@ def mean_interval(values: np.ndarray, draws: np.ndarray, level: float = 0.95) ->
     return {"mean": float(x.mean()), "low": float(low), "high": float(high), "n": int(known.sum())}
 
 
-def month_e_value(shares: list[np.ndarray], event_days: list[int], bet: float) -> float:
+def month_e_value(shares: list[np.ndarray], event_days: list[int], bet: float, law: np.ndarray | None = None) -> float:
     """The e-value of one region and month. `shares[i][d]` is the share of storm i's places that would have been under alert had
-    the storm come on day index d of the month; `event_days[i]` is the day it came. Each storm's bet has mean 1 when the alert
-    days say nothing about its day; averaging keeps that whatever the dependence between the storms."""
+    the storm come on day index d of the month; `event_days[i]` is the day it came. `law[d]` is the probability of day d when the
+    alerts say nothing about the storm's day (every day alike if not given). Each storm's bet has mean 1 under that law; averaging
+    keeps it whatever the dependence between the storms."""
     if not 0 <= bet < 1:
         raise ValueError("the bet must be at least 0 and below 1")
     values = []
     for share, day in zip(shares, event_days, strict=True):
-        average = float(np.mean(share))
+        average = float(np.average(share, weights=law))
         values.append(1.0 if average == 0 else 1 - bet + bet * float(share[day]) / average)
     return float(np.mean(values)) if values else 1.0
 

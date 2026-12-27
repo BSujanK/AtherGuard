@@ -86,3 +86,41 @@ def test_the_season_view_keeps_april_to_october_and_the_slides_of_those_days():
     assert season.days[season.event_day].tolist() == dates[1:].tolist() and season.event_place.tolist() == [1, 0]
     assert season.month_index[season.event_day].tolist() == [0, 13]
     assert season.pooled[0, season.event_day].tolist() == p.event_day[1:].tolist()
+
+
+def april_panel():
+    """One place over April of 2007-2017, a storm on 20 April of every year but 2007, which has it on the 5th."""
+    p = object.__new__(ra.Panel)
+    p.days = pd.DatetimeIndex(np.concatenate([pd.date_range(f"{y}-04-01", f"{y}-04-30") for y in rp.YEARS]))
+    p.month_index = np.repeat(np.arange(11), 30)
+    p.month_starts, p.month_length = np.arange(11) * 30, np.full(11, 30)
+    p.event_day = np.arange(11) * 30 + np.r_[4, np.full(10, 19)]
+    p.event_place = np.zeros(11, dtype=int)
+    p.events = pd.DataFrame({"region": "himalaya", "storm": np.arange(11)})
+    p.pooled = np.zeros((1, 330))
+    return p
+
+
+def test_the_calendar_law_leans_to_the_dates_of_the_other_years_only():
+    law = ra.DatedStorms(april_panel()).law["himalaya"]
+    assert all(np.isclose(w.sum(), 1) for w in law.values())
+    assert law[0].argmax() == 19 and law[1][19] > law[1][4] > law[0][4]
+
+
+def test_an_alert_that_repeats_the_calendar_gains_under_the_uniform_law_and_less_under_the_calendar_law():
+    p = april_panel()
+    storms, every_year = ra.DatedStorms(p), np.zeros((1, 330), dtype=bool)
+    every_year[0, (p.days.day >= 15) & (p.days.day <= 25)] = True
+    assert storms.score(every_year)["himalaya"]["final"] < storms.score(every_year, uniform=True)["himalaya"]["final"]
+    good = np.zeros((1, 330), dtype=bool)
+    good[0, p.event_day] = True
+    assert storms.score(good)["himalaya"]["months_to_limit"] is not None
+
+
+def test_the_calendar_rate_of_a_place_leaves_out_its_own_year():
+    p = april_panel()
+    alert = np.zeros((1, 330), dtype=bool)
+    alert[0, 15] = True
+    rate = ra.calendar_rate(p, alert)
+    assert rate[0, :30].max() == pytest.approx(0, abs=1e-6)
+    assert rate[0, 30 + 15] == pytest.approx(1 / 15 / 10)
