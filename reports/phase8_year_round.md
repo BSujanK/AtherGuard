@@ -1,6 +1,6 @@
 # Year-round alerts: what a level means outside June-September (phase 8, development)
 
-Development years 2007-2017 only, out of fold, every one of the 36,792 scored cells (`data/processed/alerts/year_round/summary.json`, from `python -m aetherguard.verify.year_round`). Nothing here is wired into the live run. A change of the out-of-season levels would be a model change.
+Development years 2007-2017 only, out of fold, every one of the 36,792 scored cells (`data/processed/alerts/year_round/summary.json`, from `python -m aetherguard.verify.year_round`). This module changes nothing in the live run. Its treatment (`uncertain_high` off in October-December) was adopted there later: `configs/live_run.yaml`, `year_round`.
 
 ## Answer
 

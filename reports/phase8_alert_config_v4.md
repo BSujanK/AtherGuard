@@ -39,5 +39,5 @@ Confidence feeds the blind-escalation rule (a cell that is not High and sees hea
 ## Caveats
 
 - IMD final has more gauges than IMD real-time; the live pair can disagree more often than the proxy.
-- The live check covers the few published days with a day-D IMD file (afternoon runs), October-November only.
+- The live check covers the few published days with a day-D IMD file (afternoon runs), 2026 only.
 - Development data only; nothing here was evaluated on held-out years.

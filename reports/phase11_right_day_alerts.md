@@ -1,6 +1,6 @@
 # Alerts, a known hazard and a running score
 
-Stage two of `docs/superpowers/specs/2026-12-27-aetherguard-right-day.md`. 2007-2017, out-of-fold scores, 1153 reported slides, every day at 2000 sampled places. Intervals resample storm clusters.
+Stage two of `docs/superpowers/specs/2026-12-27-aetherguard-right-day.md`. 2007-2017, out-of-fold scores, 1153 landslide cell-days (a cell and day with a reported slide, called a slide below), every day at 2000 sampled places. Intervals resample storm clusters.
 
 ## One alert or two statements
 

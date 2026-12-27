@@ -4,7 +4,7 @@ Development seasons 2007-2017 only, year-blocked, 20 seeds, criteria declared in
 
 **Result: v6r is not adopted.**
 
-PR-AUC 0.01689 against 0.01155: difference +0.00533, 95% interval -0.00236 to +0.01152 (789 landslides on 470 days).
+PR-AUC 0.01689 against 0.01155: difference +0.00533, 95% interval -0.00236 to +0.01152 (789 landslide cell-days on 470 days).
 
 | Criterion | Check | v4 | v6r | Seed SD | Met |
 |---|---|---|---|---|---|

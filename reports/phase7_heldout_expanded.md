@@ -7,7 +7,7 @@ v3 against 3-day rain, a static map, the NASA LHASA v2 nowcast and a rainfall ev
 ## Reading this report
 
 - Days are IMD days: day D runs from 03 UTC of the previous day to 03 UTC of D (08:30 IST to 08:30 IST).
-- Tolerant POD has a high chance floor at Watch+ and Warning+: the 10 km / ±1 day window covers about 30-40 cell-days, so alerts placed at random at the same burden would also hit often. It is meaningful only as a comparison between models at matched burden; the cell-exact rows are the check that does not reward scattered alerts (v3 leads there too).
+- Tolerant POD has a high chance floor at Watch+ and Warning+: the 10 km / ±1 day window covers about 30-40 cell-days, so alerts placed at random at the same burden would also hit often. It is meaningful only as a comparison between models at matched burden; the cell-exact rows are the check that does not reward scattered alerts (v3 leads there too at Warning+ and Emergency; at Watch+ LHASA detects more).
 - Ground truth after 2018 is very incomplete: the reported and catalog events are a small fraction of the slides that happened. Precision on S1925 and POOLED is therefore relative, for comparing models that raise the same burden, and is not an absolute false-alarm rate.
 - Every benchmark except `rain_3d_devcuts` is burden-matched, season by season, to the shares v3 realised in that season, ranking the cell-days by its own score; the realised shares are in the tables. `lhasa_v2` has no score on days its archive lacks, so it can fall short of the target.
 - `ed_threshold` applies Brunetti et al.'s hourly-event exponent to daily wet-day runs, so `ed_threshold_refit`, fitted on the same kind of daily events, is the fairer threshold benchmark.

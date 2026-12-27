@@ -175,6 +175,19 @@ def test_output_never_contains_absolute_paths(tmp_path):
     assert "reports/x.json" in text
 
 
+def test_a_data_folder_elsewhere_keeps_its_place_in_the_labels_and_line_ends_do_not_change_the_hash(tmp_path):
+    data = tmp_path / "other" / "data"
+    cfg = {"finalreport": {"sources": {"index": ["{data}/processed/index.json"]}}}
+    write(data.parent, "data/processed/index.json", {"a": 1})
+    path = data / "processed" / "index.json"
+    srcs = src.Sources(cfg, tmp_path / "project", data, tmp_path / "project" / "reports")
+    assert srcs.label("index") == "data/processed/index.json"
+    path.write_bytes(b'{\n"a": 1\n}\n')
+    unix = srcs.sha256("index")
+    path.write_bytes(b'{\r\n"a": 1\r\n}\r\n')
+    assert srcs.sha256("index") == unix
+
+
 def test_unreadable_json_is_reported_not_raised(tmp_path):
     populate(tmp_path)
     write(tmp_path, "reports/phase3_corrector_report.json", "{not json")

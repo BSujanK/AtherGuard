@@ -194,13 +194,13 @@ def test_evaluate_report_cli_takes_config_and_model(tmp_path, monkeypatch, isola
     expected = isolated_data_root / "processed" / "hazard" / "model_v3_live"
     assert seen["checked"] == seen["model_dir"] == expected and seen["cfg"] == V3
     assert set(seen["external"]) == {"config/hazard_v3.yaml", "report/phase6_v3_cv_report.json"}
-    assert seen["stems"] == ["phase6_live_model_report"] * 2
+    assert seen["stems"] == ["phase6_live_model_report"]              # written once, in its final form
     seen.clear()
     assert er.main(["--config", str(V3_PATH), "--model", str(tmp_path / "m"), "--out", str(tmp_path)]) == 0
     assert seen["model_dir"] == tmp_path / "m"
     seen.clear()
     assert er.main(["--out", str(tmp_path)]) == 0
-    assert seen["model_dir"] == hm.default_model_dir() and seen["stems"] == ["phase3_hazard_report"] * 2
+    assert seen["model_dir"] == hm.default_model_dir() and seen["stems"] == ["phase3_hazard_report"]
 
 
 # ------------------------------------------------------------------------- extra-only feature groups

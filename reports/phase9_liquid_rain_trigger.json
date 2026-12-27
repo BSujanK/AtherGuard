@@ -1,5 +1,5 @@
 {
-  "created_utc": "2026-12-12T15:40:05Z",
+  "created_utc": "2026-12-27T16:24:15Z",
   "spec": "docs/superpowers/specs/2026-12-12-aetherguard-year-round-trust.md",
   "years": [
     2007,
@@ -122,9 +122,9 @@
             "tolerant|1": 1,
             "tolerant|2": 1,
             "tolerant|3": 1,
-            "cell_exact|1": -2,
-            "cell_exact|2": -1,
-            "cell_exact|3": -1
+            "cell_exact|1": 1,
+            "cell_exact|2": 1,
+            "cell_exact|3": 0
           },
           "burden": {
             "himalaya": {
@@ -176,10 +176,10 @@
             "cell_exact|3": 20
           },
           "lost": {
-            "tolerant|1": -1,
+            "tolerant|1": 1,
             "tolerant|2": 0,
             "tolerant|3": 0,
-            "cell_exact|1": -1,
+            "cell_exact|1": 0,
             "cell_exact|2": 0,
             "cell_exact|3": 0
           },
@@ -291,7 +291,7 @@
         },
         {
           "criterion": "post-monsoon (Oct-Dec): at most 1 development slide(s) lost at any level and tolerance",
-          "observed": 0,
+          "observed": 1,
           "limit": 1,
           "passed": true
         },
@@ -337,11 +337,11 @@
           },
           "lost": {
             "tolerant|1": 1,
-            "tolerant|2": 0,
+            "tolerant|2": 1,
             "tolerant|3": 1,
-            "cell_exact|1": -3,
-            "cell_exact|2": -1,
-            "cell_exact|3": -1
+            "cell_exact|1": 1,
+            "cell_exact|2": 1,
+            "cell_exact|3": 0
           },
           "burden": {
             "himalaya": {
@@ -393,10 +393,10 @@
             "cell_exact|3": 20
           },
           "lost": {
-            "tolerant|1": -1,
+            "tolerant|1": 1,
             "tolerant|2": 0,
             "tolerant|3": 0,
-            "cell_exact|1": -1,
+            "cell_exact|1": 0,
             "cell_exact|2": 0,
             "cell_exact|3": 0
           },
@@ -508,7 +508,7 @@
         },
         {
           "criterion": "post-monsoon (Oct-Dec): at most 1 development slide(s) lost at any level and tolerance",
-          "observed": 0,
+          "observed": 1,
           "limit": 1,
           "passed": true
         },

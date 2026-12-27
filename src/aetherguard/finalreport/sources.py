@@ -1,12 +1,11 @@
 """Locating and reading the report sources of the final report (JSON, markdown companions, design docs)."""
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import re
 from pathlib import Path
-
-from ..manifest import sha256_file
 
 MISSING = object()
 _DRIVE = re.compile(r"(?<![A-Za-z])[A-Za-z]:[\\/](?!/)")      # a drive letter alone, never the s:// of https://
@@ -46,6 +45,11 @@ def sanitize(text: str, root: Path) -> str:
     return _DRIVE.sub("<path>/", text)
 
 
+def text_sha256(path: Path) -> str:
+    """Hash of a text file with `\n` line ends, so a checkout on any system gives the same one."""
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
 class Sources:
     """The configured report sources, resolved against a project root, data root and reports directory."""
 
@@ -63,9 +67,10 @@ class Sources:
         return path if path.is_absolute() else self.root / path
 
     def rel(self, path: Path) -> str:
-        for base in (self.root, self.root.resolve()):
+        """`path` inside the project; the data folder reads `data/...` wherever it lies, any other place gives the bare name."""
+        for base, prefix in ((self.root, ""), (self.data, "data/")):
             try:
-                return Path(path).resolve().relative_to(base.resolve()).as_posix()
+                return prefix + Path(path).resolve().relative_to(base.resolve()).as_posix()
             except ValueError:
                 continue
         return Path(path).name
@@ -77,7 +82,7 @@ class Sources:
             found = None
             for template in self._candidates[name]:
                 candidate = self.resolve(template)
-                if candidate.is_file() and not (other is not None and sha256_file(candidate) == sha256_file(other)):
+                if candidate.is_file() and not (other is not None and text_sha256(candidate) == text_sha256(other)):
                     found = candidate
                     break
             self._cache[name] = found
@@ -113,7 +118,7 @@ class Sources:
 
     def sha256(self, name: str) -> str | None:
         path = self.path(name)
-        return sha256_file(path) if path else None
+        return text_sha256(path) if path else None
 
 
 def headings(text: str) -> list[tuple[int, int, str]]:

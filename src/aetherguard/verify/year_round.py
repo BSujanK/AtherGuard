@@ -806,7 +806,7 @@ def markdown(result: dict) -> str:
     lines = ["# Year-round alerts: what a level means outside June-September (phase 8, development)", "",
              f"Development years {years[0]}-{years[-1]} only, out of fold, every one of the 36,792 scored cells "
              "(`data/processed/alerts/year_round/summary.json`, from `python -m aetherguard.verify.year_round`). "
-             "This module changes nothing in the live run. Its treatment (`uncertain_high` off outside June-September) was adopted there "
+             "This module changes nothing in the live run. Its treatment (`uncertain_high` off in October-December) was adopted there "
              "later: `configs/live_run.yaml`, `year_round`.", ""]
     lines += ["## Answer", ""] + [f"- {x}" for x in result["findings"]] + [""]
     lines += _strata_section(d)
