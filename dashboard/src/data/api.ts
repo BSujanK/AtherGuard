@@ -478,7 +478,17 @@ function parseStationCheck(raw: unknown): StationCheck | null {
   if (!isObject(raw) || typeof raw.station !== 'string' || typeof raw.near !== 'boolean') return null
   const [km, measuredMm, radiusKm] = [finiteOrNull(raw.km), finiteOrNull(raw.measured_mm), finiteOrNull(raw.radius_km)]
   if (km === null || measuredMm === null || radiusKm === null) return null
-  return { station: raw.station, km, measuredMm, satelliteMm: finiteOrNull(raw.satellite_mm), radiusKm, near: raw.near }
+  return {
+    station: raw.station,
+    km,
+    higherM: finiteOrNull(raw.higher_m),
+    measuredMm,
+    trace: raw.trace === true,
+    satelliteMm: finiteOrNull(raw.satellite_mm),
+    radiusKm,
+    near: raw.near,
+    allRead: raw.all_read !== false,
+  }
 }
 
 const levelOrNull = (v: unknown): Level | null => {

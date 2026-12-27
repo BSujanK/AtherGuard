@@ -243,13 +243,16 @@ def _amount_24h(report: Report, since_03utc_blocks) -> tuple[float | None, str]:
               if acc.amount_mm is not None and resolve_period(report, acc, since_03utc_blocks) == 24]
     amounts = {acc.amount_mm for acc in groups}
     if len(amounts) == 1:
-        return amounts.pop(), "24h_group"
+        amount = amounts.pop()
+        return amount, "trace" if amount == 0.0 and any(acc.trace for acc in groups) else "24h_group"
     if len(amounts) > 1:
         fine = {acc.amount_mm for acc in groups if acc.group == "7s3"}
         if len(fine) == 1 and max(amounts) - min(amounts) < 1.0:
             return fine.pop(), "24h_group"
         return None, "conflicting_24h_groups"
-    if report.ir == "3":
+    if report.ir == "3":                   # "no precipitation", unless a group of the same report says otherwise
+        if any(acc.amount_mm is None or acc.amount_mm > 0 or acc.trace for acc in report.accumulations):
+            return None, "ir3_contradicted"
         return 0.0, "ir3_zero"
     return None, "no_24h_amount" if report.ir != "4" else "ir4_not_observed"
 
@@ -270,8 +273,8 @@ def _partition(intervals: dict[tuple[datetime, datetime], float], start: datetim
 
 def imd_day_total(versions: dict[tuple[str, datetime], list[Report]], station: str, day,
                   since_03utc_blocks=SINCE_03UTC_BLOCKS) -> tuple[float | None, str]:
-    """(mm, how) for `station` on IMD day `day`. `how` is 24h_group | ir3_zero | partition, or why the value is
-    missing (conflict, ir4_not_observed, no_24h_amount, no_03utc_report). A missing report is never zero."""
+    """(mm, how) for `station` on IMD day `day`. `how` is 24h_group | trace | ir3_zero | partition, or why the value is
+    missing (conflict, ir3_contradicted, ir4_not_observed, no_24h_amount, no_03utc_report). A missing report is never zero."""
     start, end = imd_day_window(day)
     candidates = versions.get((station, end), [])
     if candidates:

@@ -98,7 +98,7 @@ A second, direct check beside the level. It changes no level, risk or confidence
 - Source: SYNOP bulletins of the national services as republished by the US National Weather Service, with the decoder of that branch. Any station
   with a total for the IMD day, not only the 140 of the engine. The decoder's own check against GHCN-Daily (V1) failed as declared (r 0.92, bias
   1.2 mm); a later diagnosis traced part of it to GHCN zeros for missing reports. That stays on record.
-- For each cell: the nearest stations with a total, their distance and height difference, what each measured, and what the satellite gave at the
+- For each cell: the nearest station with a total, its distance and height difference, what it measured, and what the satellite gave at the
   station itself. Comparing at the station asks whether the satellite was right where it can be checked.
 - How far a gauge says anything is measured first: agreement of gauge and satellite by distance and height difference on the stored
   reports of July to November 2026. The radius shown is the largest at which a gauge still tells more than the season's average.

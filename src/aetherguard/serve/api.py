@@ -248,7 +248,7 @@ def risk_cell(request: Request, cell_id: int, date: str = Query(pattern=DATE_PAT
         season=dash_api.season_detail(config.live_dir, _day(date), 0) if name == dash_api.LIVE_SET else None,
         precip_phase=dash_api.precip_phase_detail(config.live_dir, _day(date), int(row["cell_id"]))
         if name == dash_api.LIVE_SET else None,
-        station_check=dash_api.station_check_detail(config.live_dir, _day(date), row["lat"], row["lon"])
+        station_check=dash_api.station_check_detail(config.live_dir, _day(date), int(row["cell_id"]), row["lat"], row["lon"])
         if name == dash_api.LIVE_SET else None)
 
 

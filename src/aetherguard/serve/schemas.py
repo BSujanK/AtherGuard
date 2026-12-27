@@ -139,7 +139,7 @@ class CellExplanation(BaseModel):
     season: dict[str, bool | str | list[int]] | None = None        # live runs: {outside, months, words} of the validated season;
                                                # words (absent for a run without a statement) says what was validated for the date's season
     precip_phase: dict[str, float | bool | None] | None = None   # live lead 0: acc_7, liquid_7 (mm), liquid_share_7, mostly_snow, mostly_snow_below
-    station_check: dict[str, float | bool | str | None] | None = None   # live lead 0: station, km, measured_mm, satellite_mm, radius_km, near
+    station_check: dict[str, float | bool | str | None] | None = None   # live lead 0: dash_api.station_check_detail
     detail_missing: str | None = None          # set when the run predates the per-lead detail
     ensemble: dict[str, float | None] | None = None   # median_risk / agreement of the 20 members (post-model rules)
     rain_rule: dict[str, bool | float | int | str | None] | None = None   # passed / exempt / capped of the rain trigger; a

@@ -1,6 +1,8 @@
 """What weather stations measured beside the satellite (live/station_check.py): the bulletins read, the totals, the radius, the
 API's nearest station, and that no level changes or run fails because of it."""
 import json
+import subprocess
+import sys
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
@@ -108,11 +110,59 @@ def test_the_levels_are_the_same_with_the_check_on_off_failed_or_too_late(tmp_pa
         pd.testing.assert_frame_equal(tables[0], other)
 
 
+def test_a_rerun_without_bulletins_keeps_the_totals_of_the_earlier_run(tmp_path):
+    good = ring({"sn.0001.txt": (NOW - timedelta(hours=2), REPORTS)})
+    summary, run_dir = run_with(tmp_path, good)
+    before = (run_dir / station_check.FILE).read_bytes()
+
+    def down(url):
+        raise ConnectionError("no route")
+    cfg = config(tmp_path)
+    for fetch, now, status in ((down, NOW, "failed"), (good, NOW + timedelta(days=1), "unavailable")):
+        again = live_run.run_day(H.DAY, cfg, force=True, deps=H.make_deps(station_fetch=fetch, now=lambda: now))
+        assert (again["station_check"]["status"], again["station_check"]["kept_earlier"]) == (status, True)
+        assert (run_dir / station_check.FILE).read_bytes() == before
+
+
+def test_a_slow_answer_is_cut_off_when_the_time_is_used_up(monkeypatch):
+    class Slow:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def raise_for_status(self):
+            pass
+
+        def iter_content(self, _):
+            while True:
+                yield b"x"
+
+    monkeypatch.setattr(station_check.requests, "get", lambda *_, **__: Slow())
+    with pytest.raises(TimeoutError):
+        station_check._download("https://example.org", station_check.time.monotonic() + 0.05)
+
+
 def test_the_api_names_the_nearest_station_with_a_total_and_says_whether_it_is_near_enough(tmp_path):
     _, run_dir = run_with(tmp_path, ring({"sn.0001.txt": (NOW - timedelta(hours=2), REPORTS)}))
-    detail = dash_api.station_check_detail(run_dir.parent, H.DAY.isoformat(), *KATHMANDU)
-    assert (detail["station"], detail["measured_mm"], detail["near"]) == ("Kathmandu Airport", 34.0, True)
-    assert detail["km"] == pytest.approx(2.2, abs=0.1)
-    far = dash_api.station_check_detail(run_dir.parent, H.DAY.isoformat(), 27.5, 84.0)     # on the silent station
+    detail = lambda lat, lon, day=H.DAY.isoformat(): dash_api.station_check_detail(
+        run_dir.parent, day, int(station_check.latlon_to_cell(lat, lon)), lat, lon)
+    here = detail(*KATHMANDU)
+    assert (here["station"], here["measured_mm"], here["trace"]) == ("Kathmandu Airport", 34.0, False)
+    assert here["near"] and here["all_read"]
+    assert here["km"] == pytest.approx(2.2, abs=0.1)
+    cells = pd.read_parquet(run_dir / "features_D0.parquet").set_index("cell_id")
+    if "stat_elev_mean" in cells:
+        assert here["higher_m"] == round(1337 - cells.loc[int(station_check.latlon_to_cell(*KATHMANDU)), "stat_elev_mean"])
+    far = detail(27.5, 84.0)                                  # on the station that reported without a total
     assert (far["station"], far["near"], far["radius_km"]) == ("Gorakhpur", False, 25.0)
-    assert dash_api.station_check_detail(run_dir.parent, "2020-01-01", *KATHMANDU) is None
+    assert detail(*KATHMANDU, day="2020-01-01") is None
+
+
+def test_the_api_loads_without_the_modules_of_the_live_run():
+    """The hosted API has no rasterio and never runs the pipeline."""
+    code = ("import sys, aetherguard.serve.api; "
+            "print([m for m in sys.modules if m == 'rasterio' or m.startswith(('aetherguard.live', 'aetherguard.ingest'))])")
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True, timeout=120)
+    assert done.stdout.strip() == "[]"

@@ -92,8 +92,14 @@ def test_outside_the_monsoon_the_words_give_the_rate_measured_for_that_period(da
     assert words.startswith(label) and measured in words and "on alert days 1.6 times as often as chance" in words
 
 
-def test_without_the_measured_report_there_is_no_statement_and_the_flag_stays(tmp_path):
-    record = season.season_record(date(2026, 12, 28), {"season_of_validity": {"measured": str(tmp_path / "none.json")}})
+@pytest.mark.parametrize("damage", [None, {"ratio": None}, {"ci95": []}])
+def test_without_a_readable_measured_report_there_is_no_statement_and_the_flag_stays(tmp_path, damage):
+    path = tmp_path / "measured.json"
+    if damage is not None:
+        report = json.loads(live_run.project_path(season.MEASURED_REPORT).read_text(encoding="utf-8"))
+        report["licence_clean"]["today"]["rate_ratio"]["Warning"]["cold"].update(damage)
+        path.write_text(json.dumps(report), encoding="utf-8")
+    record = season.season_record(date(2026, 12, 28), {"season_of_validity": {"measured": str(path)}})
     assert record["statement"] is None and record["any_outside"] is True
 
 

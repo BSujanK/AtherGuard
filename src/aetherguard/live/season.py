@@ -81,13 +81,15 @@ def statement(day: date, cfg: dict) -> dict | None:
     words that say what was measured; None when one of the two reports cannot be read."""
     path = project_path((cfg.get("year_round") or {}).get("criterion", YEAR_ROUND_REPORT))
     try:
-        summary = json.loads(path.read_text(encoding="utf-8"))["summary"]
-        counts = {season: {kind: sum(summary["slide_counts"][kind][f"{region}|{season}"]["slides"] for region in REGIONS)
-                           for kind in ("development", "heldout_w1")} for season in SEASONS}
-        panels = {season: bool(summary["power"][season]["has_heldout_panels"]) for season in ("post_monsoon", "rest")}
-        rates = measured(cfg)
-    except (OSError, ValueError, KeyError, TypeError):
+        return _statement(day, json.loads(path.read_text(encoding="utf-8"))["summary"], measured(cfg))
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
         return None
+
+
+def _statement(day: date, summary: dict, rates: dict[str, dict]) -> dict:
+    counts = {season: {kind: sum(summary["slide_counts"][kind][f"{region}|{season}"]["slides"] for region in REGIONS)
+                       for kind in ("development", "heldout_w1")} for season in SEASONS}
+    panels = {season: bool(summary["power"][season]["has_heldout_panels"]) for season in ("post_monsoon", "rest")}
     panels["monsoon"] = True
     out = {}
     for lead in LEADS:

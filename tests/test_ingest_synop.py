@@ -138,3 +138,14 @@ def test_rrr_and_r24_within_rounding_keep_the_tenths():
     end = datetime(2024, 7, 1, 3, tzinfo=UTC)
     rep = _report("43198", end, ir="2", accs=[S.Accumulation(7.0, None, "6s3"), S.Accumulation(6.8, 24, "7s3")])
     assert S.imd_day_total(S.latest_versions([rep]), "43198", date(2024, 7, 1)) == (6.8, "24h_group")
+
+
+@pytest.mark.parametrize("groups, expected", [
+    ("31570 40000 10200", (0.0, "ir3_zero")),
+    ("31570 40000 10200 60122", (None, "ir3_contradicted")),      # "none fell", and 12 mm in 12 hours
+    ("31570 40000 10200 6////", (None, "ir3_contradicted")),
+    ("11570 40000 10200 69904", (0.0, "trace")),
+    ("21570 40000 10200 333 79999", (0.0, "trace"))])
+def test_no_rain_is_zero_only_when_the_report_does_not_say_otherwise(groups, expected):
+    report = S.parse_report(f"42379 {groups}", 2026, 11, 15, 3)
+    assert S.imd_day_total(S.latest_versions([report]), "42379", date(2026, 11, 15)) == expected
