@@ -1,0 +1,85 @@
+# Does AetherGuard know the day? Case-crossover evaluation and training
+
+Written 2026-12-27, before any number below was computed. Development data only (2007-2017). The held-out years 2018-2025 are not
+read; a held-out look needs the owner's yes and its own amendment here.
+
+## 1. Problem
+
+Landslide records list slides that somebody reported. They follow roads and towns, and they list no quiet days. A model trained and
+scored on such records can do well by learning where reports come from. The held-out study already hints at this: between v4-int and
+v4 the spatial percentile rose from 85.0 to 89.8 and the temporal percentile went from 73.7 to 73.3. A public alert is a statement
+about a day. The questions are how much of the measured skill concerns the day, and whether training can be aimed at it.
+
+Observation model. For cell s, day t, calendar month m(t) of a given year: a slide is reported with intensity
+`rho(s, m) * exp(a(s, m) + g(x(s, t)))`, where rho is the unknown reporting rate and a the unknown standing hazard of the place in
+that month. Given one report in the stratum (s, year-month), the probability that it falls on day t is
+`exp(g(x_t)) / sum_u exp(g(x_u))`. Both rho and a cancel. This is the time-stratified case-crossover design of epidemiology. What
+does not cancel: reporting that changes inside the month with the weather (a big storm draws reporters), and wrong dates.
+
+## 2. Data
+
+- Events: in-domain positives of the frozen 2007-2017 samples (789) plus the GFLD records of `labels_dev_v2` (364), which carry no
+  licence restriction. The 142 BIPAD records are run once as a sensitivity set and reported apart; they decide nothing.
+- Stratum: the event's cell and calendar month. Referents: every other day of that month. Other event days of the same cell and
+  month are neither cases nor referents of each other. One stratum per event cell-day.
+- Inputs: the 41 inputs of v4, intensity at the declared one-day lag, built by the same code as training. The rows of the frozen
+  positives must reproduce the stored features exactly; otherwise the study stops.
+- Folds: v4's seven year blocks. Every score of an event comes from a model that saw no row of its fold's years.
+- Independent unit for intervals: the storm cluster (1-degree tile, five-day episode). 2,000 paired resamples.
+
+## 3. Scores
+
+- `T-AUC`: mean share of referent days scored below the event day, ties half. Chance 0.5.
+- `hit@k`: share of events whose day is among the k highest-scored days of its place-month, k = 1, 3, 5, with ties shared. Chance
+  k / days in month. This is the skill left when each place may be warned on at most k days a month.
+- `S-AUC`: the same share over 200 random cells of the same region on the same day.
+- `P-AUC`: the usual pooled ROC area against the weighted universe sample of all cells and days.
+
+T-AUC with storm-cluster intervals decides; the rest describe.
+
+## 4. Models
+
+1. `rain1`, `rain3`, `rain7`, `rain3_clim`: one rainfall input each.
+2. `calendar_map`: LightGBM on the static inputs and the calendar month. It never sees weather. T-AUC is 0.5 by construction.
+3. `pooled`: v4's recipe (positives against matched and universe negatives, log-loss) refitted on the same events.
+4. `within_bce`: v4's recipe with the place-month referents as the negatives.
+5. `conditional`: LightGBM with the stratum softmax loss, same inputs, constraints and tree settings; trees by early stopping on an
+   inner year block of the training folds, never on the scored fold.
+6. `clogit`: linear conditional logistic regression on log rain inputs, ridge chosen on the same inner block.
+7. `two_part`: the logit of `calendar_map` plus the `conditional` score, for S-AUC and P-AUC.
+
+Five seeds for the boosted models; scores are averaged over seeds and the spread is reported.
+
+## 5. Claims, declared
+
+- C1, "most measured skill is about place and season": supported if (P-AUC of calendar_map - 0.5) is at least 0.8 of
+  (P-AUC of pooled - 0.5).
+- C2, "aiming the loss at the day helps": supported if T-AUC(conditional) - T-AUC(pooled) has a 95% interval above 0.
+- C3, "the model beats plain rain on the day": supported if T-AUC(conditional) minus the best single-rain T-AUC has a 95% interval
+  above 0. The best rain rule is picked on the same events, which favours rain.
+- C4, "the scores hold when reporting changes": known-truth simulation. Slides drawn from a fixed hazard on the real rain; reporting
+  thinned by place with odds from equal to 50:1. Supported if T-AUC moves by less than 0.01 while P-AUC changes the order of at least
+  one pair of models whose true order is known.
+- C5, "a valid running score": the e-process of section 6 crosses 20 in at most 5% of 2,000 simulated no-skill histories that keep
+  the real clustering of slides in storms.
+
+A claim that fails is reported as failed in the paper.
+
+## 6. The running score for the live service
+
+For each month and region, after the month ends: for a storm cluster of reported slides let S(d) be the share of its places under
+Warning+ if the storm had come on day d of that month, S(d*) its real value and M the mean over all days. The bet
+`e = 1 - b + b S(d*) / M` with b fixed in advance has mean 1 when alert days carry no information on the day. Clusters of a
+month and region are averaged, which stays valid under any dependence, and months multiply. M = 0 gives e = 1: a place never under
+alert is not evidence about timing, and is counted as a miss elsewhere. Only alerts in the hash-chained log at issue time count.
+
+## 7. Sensitivities
+
+Referents at least 4 days from the event; event day taken as the better of day and day before (applied to the referents alike);
+storm-season months only; Himalaya and Western Ghats apart; frozen positives only; with BIPAD; day-of-month trend (referents within
+10 days on both sides).
+
+## 8. What this cannot show
+
+Precision, skill for unreported slides, lead time, and whether a place is more dangerous than another: the last is exactly what
+cancels. Rain here is the archived product, not what was available at issue time.
