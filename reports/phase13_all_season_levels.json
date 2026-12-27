@@ -1,0 +1,801 @@
+{
+  "spec": "docs/superpowers/specs/2026-12-28-aetherguard-all-season-levels.md",
+  "years": [
+    2007,
+    2017
+  ],
+  "bootstrap": {
+    "draws": 2000,
+    "seed": 20261228
+  },
+  "factors_all_years": {
+    "factors": {
+      "monsoon": 1.0,
+      "october": 0.4940023702097726,
+      "cold": 0.32683777726530855,
+      "premonsoon": 0.22522649202448874,
+      "snow": 0.2838252421532245
+    },
+    "pooled": 0.30454600303475904,
+    "landslides": {
+      "october": 37,
+      "cold": 20,
+      "premonsoon": 42,
+      "snow": 11
+    },
+    "expected": {
+      "october": 72.98086069671193,
+      "cold": 60.85141471483834,
+      "premonsoon": 188.23983437277704,
+      "snow": 39.121269553654905
+    },
+    "monsoon_ratio": {
+      "himalaya": 0.5142561212186013,
+      "western_ghats": 1.1420050845981182
+    }
+  },
+  "factors_without_year": {
+    "2007": {
+      "monsoon": 1.0,
+      "october": 0.488971338151504,
+      "cold": 0.3206246562892456,
+      "premonsoon": 0.22058748309071738,
+      "snow": 0.2662581095255424
+    },
+    "2008": {
+      "monsoon": 1.0,
+      "october": 0.489962629742817,
+      "cold": 0.3463390411573315,
+      "premonsoon": 0.2259367735063057,
+      "snow": 0.2707076557251633
+    },
+    "2009": {
+      "monsoon": 1.0,
+      "october": 0.5004688776234995,
+      "cold": 0.3318750867150063,
+      "premonsoon": 0.2243185759608257,
+      "snow": 0.28182472726682856
+    },
+    "2010": {
+      "monsoon": 1.0,
+      "october": 0.4007315472604094,
+      "cold": 0.37869175905775737,
+      "premonsoon": 0.30768125810925656,
+      "snow": 0.26184106591457906
+    },
+    "2011": {
+      "monsoon": 1.0,
+      "october": 0.5046730735334746,
+      "cold": 0.31205308627747763,
+      "premonsoon": 0.23864959634062144,
+      "snow": 0.3169919000946941
+    },
+    "2012": {
+      "monsoon": 1.0,
+      "october": 0.45414295345779987,
+      "cold": 0.3306394003105728,
+      "premonsoon": 0.21906957446373346,
+      "snow": 0.2936936661769157
+    },
+    "2013": {
+      "monsoon": 1.0,
+      "october": 0.5105956165415981,
+      "cold": 0.3008074116130636,
+      "premonsoon": 0.23850942151795287,
+      "snow": 0.3285161894646383
+    },
+    "2014": {
+      "monsoon": 1.0,
+      "october": 0.5517796620544937,
+      "cold": 0.3320838682641915,
+      "premonsoon": 0.21809503164303387,
+      "snow": 0.27906949190286195
+    },
+    "2015": {
+      "monsoon": 1.0,
+      "october": 0.5387296793266957,
+      "cold": 0.3441389341585414,
+      "premonsoon": 0.22832657738320644,
+      "snow": 0.2740851271390581
+    },
+    "2016": {
+      "monsoon": 1.0,
+      "october": 0.4737126340726984,
+      "cold": 0.34116027519335,
+      "premonsoon": 0.2147586520111746,
+      "snow": 0.31280166329874487
+    },
+    "2017": {
+      "monsoon": 1.0,
+      "october": 0.5213591522985753,
+      "cold": 0.26116956637597927,
+      "premonsoon": 0.16359622552307976,
+      "snow": 0.24187678889259612
+    }
+  },
+  "sums": {
+    "monsoon": {
+      "himalaya": {
+        "cell_days": 6081561,
+        "risk": 1365.0785494521942,
+        "landslides": 702
+      },
+      "western_ghats": {
+        "cell_days": 667205,
+        "risk": 56.04178200530707,
+        "landslides": 64
+      }
+    },
+    "october": {
+      "himalaya": {
+        "cell_days": 412142,
+        "risk": 126.99400303098962,
+        "landslides": 35
+      },
+      "western_ghats": {
+        "cell_days": 97617,
+        "risk": 6.7192496631241045,
+        "landslides": 2
+      }
+    },
+    "cold": {
+      "himalaya": {
+        "cell_days": 322107,
+        "risk": 105.89748083570449,
+        "landslides": 14
+      },
+      "western_ghats": {
+        "cell_days": 84649,
+        "risk": 5.598037223886382,
+        "landslides": 6
+      }
+    },
+    "premonsoon": {
+      "himalaya": {
+        "cell_days": 1351456,
+        "risk": 355.59172902820285,
+        "landslides": 40
+      },
+      "western_ghats": {
+        "cell_days": 79489,
+        "risk": 4.706293463841167,
+        "landslides": 2
+      }
+    },
+    "snow": {
+      "himalaya": {
+        "cell_days": 296431,
+        "risk": 76.07351267098508,
+        "landslides": 11
+      },
+      "western_ghats": {
+        "cell_days": 0,
+        "risk": 0.0,
+        "landslides": 0
+      }
+    }
+  },
+  "burden": {
+    "today": {
+      "monsoon": {
+        "himalaya": {
+          "cell_days": 38574448,
+          "at_or_above": [
+            19985513,
+            7528513,
+            2393907
+          ]
+        },
+        "western_ghats": {
+          "cell_days": 10800416,
+          "at_or_above": [
+            4351096,
+            890545,
+            237254
+          ]
+        }
+      },
+      "october": {
+        "himalaya": {
+          "cell_days": 9801704,
+          "at_or_above": [
+            1777472,
+            562608,
+            131038
+          ]
+        },
+        "western_ghats": {
+          "cell_days": 2744368,
+          "at_or_above": [
+            581476,
+            131955,
+            32923
+          ]
+        }
+      },
+      "cold": {
+        "himalaya": {
+          "cell_days": 38028312,
+          "at_or_above": [
+            2545123,
+            642694,
+            162878
+          ]
+        },
+        "western_ghats": {
+          "cell_days": 10647504,
+          "at_or_above": [
+            578160,
+            115424,
+            29543
+          ]
+        }
+      },
+      "premonsoon": {
+        "himalaya": {
+          "cell_days": 29088928,
+          "at_or_above": [
+            7689476,
+            1927517,
+            426335
+          ]
+        },
+        "western_ghats": {
+          "cell_days": 8144576,
+          "at_or_above": [
+            984200,
+            112803,
+            23838
+          ]
+        }
+      }
+    },
+    "corrected": {
+      "monsoon": {
+        "himalaya": {
+          "cell_days": 38574448,
+          "at_or_above": [
+            19985513,
+            7528513,
+            2393907
+          ]
+        },
+        "western_ghats": {
+          "cell_days": 10800416,
+          "at_or_above": [
+            4351096,
+            890545,
+            237254
+          ]
+        }
+      },
+      "october": {
+        "himalaya": {
+          "cell_days": 9801704,
+          "at_or_above": [
+            1777472,
+            264726,
+            47309
+          ]
+        },
+        "western_ghats": {
+          "cell_days": 2744368,
+          "at_or_above": [
+            581476,
+            51141,
+            4173
+          ]
+        }
+      },
+      "cold": {
+        "himalaya": {
+          "cell_days": 38028312,
+          "at_or_above": [
+            2545123,
+            206404,
+            35970
+          ]
+        },
+        "western_ghats": {
+          "cell_days": 10647504,
+          "at_or_above": [
+            578160,
+            38415,
+            2656
+          ]
+        }
+      },
+      "premonsoon": {
+        "himalaya": {
+          "cell_days": 29088928,
+          "at_or_above": [
+            7689476,
+            383369,
+            33565
+          ]
+        },
+        "western_ghats": {
+          "cell_days": 8144576,
+          "at_or_above": [
+            984200,
+            12735,
+            2029
+          ]
+        }
+      }
+    }
+  },
+  "licence_clean": {
+    "today": {
+      "landslides": {
+        "monsoon": 944,
+        "october": 55,
+        "cold": 39,
+        "premonsoon": 101
+      },
+      "rate_ratio": {
+        "Warning": {
+          "october": {
+            "landslides": 37,
+            "expected": 63.51,
+            "ratio": 0.583,
+            "ci95": [
+              0.312,
+              0.917
+            ]
+          },
+          "cold": {
+            "landslides": 21,
+            "expected": 69.93,
+            "ratio": 0.3,
+            "ci95": [
+              0.171,
+              0.455
+            ]
+          },
+          "premonsoon": {
+            "landslides": 52,
+            "expected": 192.44,
+            "ratio": 0.27,
+            "ci95": [
+              0.182,
+              0.376
+            ]
+          },
+          "all": {
+            "landslides": 110,
+            "expected": 325.89,
+            "ratio": 0.338,
+            "ci95": [
+              0.255,
+              0.441
+            ]
+          }
+        },
+        "Emergency": {
+          "october": {
+            "landslides": 30,
+            "expected": 33.42,
+            "ratio": 0.898,
+            "ci95": [
+              0.417,
+              1.493
+            ]
+          },
+          "cold": {
+            "landslides": 14,
+            "expected": 39.52,
+            "ratio": 0.354,
+            "ci95": [
+              0.173,
+              0.596
+            ]
+          },
+          "premonsoon": {
+            "landslides": 32,
+            "expected": 93.98,
+            "ratio": 0.341,
+            "ci95": [
+              0.21,
+              0.495
+            ]
+          },
+          "all": {
+            "landslides": 76,
+            "expected": 166.92,
+            "ratio": 0.455,
+            "ci95": [
+              0.322,
+              0.622
+            ]
+          }
+        }
+      },
+      "timing": {
+        "Warning": {
+          "landslides": 195,
+          "found": 110,
+          "by_chance": 67.44,
+          "ratio": 1.63,
+          "ci95": [
+            1.36,
+            1.91
+          ]
+        },
+        "Emergency": {
+          "landslides": 195,
+          "found": 76,
+          "by_chance": 37.2,
+          "ratio": 2.04,
+          "ci95": [
+            1.55,
+            2.6
+          ]
+        }
+      }
+    },
+    "corrected": {
+      "landslides": {
+        "monsoon": 944,
+        "october": 55,
+        "cold": 39,
+        "premonsoon": 101
+      },
+      "rate_ratio": {
+        "Warning": {
+          "october": {
+            "landslides": 32,
+            "expected": 29.07,
+            "ratio": 1.101,
+            "ci95": [
+              0.53,
+              1.791
+            ]
+          },
+          "cold": {
+            "landslides": 14,
+            "expected": 22.56,
+            "ratio": 0.621,
+            "ci95": [
+              0.303,
+              1.024
+            ]
+          },
+          "premonsoon": {
+            "landslides": 31,
+            "expected": 37.56,
+            "ratio": 0.825,
+            "ci95": [
+              0.508,
+              1.206
+            ]
+          },
+          "all": {
+            "landslides": 77,
+            "expected": 89.19,
+            "ratio": 0.863,
+            "ci95": [
+              0.618,
+              1.175
+            ]
+          }
+        },
+        "Emergency": {
+          "october": {
+            "landslides": 24,
+            "expected": 10.7,
+            "ratio": 2.243,
+            "ci95": [
+              0.893,
+              3.953
+            ]
+          },
+          "cold": {
+            "landslides": 9,
+            "expected": 8.04,
+            "ratio": 1.119,
+            "ci95": [
+              0.364,
+              2.08
+            ]
+          },
+          "premonsoon": {
+            "landslides": 14,
+            "expected": 7.43,
+            "ratio": 1.885,
+            "ci95": [
+              0.991,
+              2.977
+            ]
+          },
+          "all": {
+            "landslides": 47,
+            "expected": 26.17,
+            "ratio": 1.796,
+            "ci95": [
+              1.131,
+              2.636
+            ]
+          }
+        }
+      },
+      "timing": {
+        "Warning": {
+          "landslides": 195,
+          "found": 77,
+          "by_chance": 40.44,
+          "ratio": 1.9,
+          "ci95": [
+            1.48,
+            2.38
+          ]
+        },
+        "Emergency": {
+          "landslides": 195,
+          "found": 47,
+          "by_chance": 15.67,
+          "ratio": 3.0,
+          "ci95": [
+            1.98,
+            4.36
+          ]
+        }
+      }
+    },
+    "slides_found": {
+      "slides": 188,
+      "Watch": {
+        "today": 166,
+        "corrected": 166
+      },
+      "Warning": {
+        "today": 147,
+        "corrected": 114
+      },
+      "Emergency": {
+        "today": 112,
+        "corrected": 70
+      }
+    }
+  },
+  "with_nepal_register": {
+    "today": {
+      "landslides": {
+        "monsoon": 1069,
+        "october": 60,
+        "cold": 45,
+        "premonsoon": 107
+      },
+      "rate_ratio": {
+        "Warning": {
+          "october": {
+            "landslides": 41,
+            "expected": 72.33,
+            "ratio": 0.567,
+            "ci95": [
+              0.311,
+              0.885
+            ]
+          },
+          "cold": {
+            "landslides": 22,
+            "expected": 80.01,
+            "ratio": 0.275,
+            "ci95": [
+              0.155,
+              0.413
+            ]
+          },
+          "premonsoon": {
+            "landslides": 57,
+            "expected": 222.66,
+            "ratio": 0.256,
+            "ci95": [
+              0.177,
+              0.354
+            ]
+          },
+          "all": {
+            "landslides": 120,
+            "expected": 374.99,
+            "ratio": 0.32,
+            "ci95": [
+              0.241,
+              0.412
+            ]
+          }
+        },
+        "Emergency": {
+          "october": {
+            "landslides": 31,
+            "expected": 38.45,
+            "ratio": 0.806,
+            "ci95": [
+              0.384,
+              1.334
+            ]
+          },
+          "cold": {
+            "landslides": 14,
+            "expected": 45.78,
+            "ratio": 0.306,
+            "ci95": [
+              0.135,
+              0.502
+            ]
+          },
+          "premonsoon": {
+            "landslides": 34,
+            "expected": 110.36,
+            "ratio": 0.308,
+            "ci95": [
+              0.19,
+              0.442
+            ]
+          },
+          "all": {
+            "landslides": 79,
+            "expected": 194.6,
+            "ratio": 0.406,
+            "ci95": [
+              0.28,
+              0.545
+            ]
+          }
+        }
+      },
+      "timing": {
+        "Warning": {
+          "landslides": 212,
+          "found": 120,
+          "by_chance": 70.46,
+          "ratio": 1.7,
+          "ci95": [
+            1.43,
+            2.0
+          ]
+        },
+        "Emergency": {
+          "landslides": 212,
+          "found": 79,
+          "by_chance": 38.22,
+          "ratio": 2.07,
+          "ci95": [
+            1.59,
+            2.63
+          ]
+        }
+      }
+    },
+    "corrected": {
+      "landslides": {
+        "monsoon": 1069,
+        "october": 60,
+        "cold": 45,
+        "premonsoon": 107
+      },
+      "rate_ratio": {
+        "Warning": {
+          "october": {
+            "landslides": 36,
+            "expected": 33.22,
+            "ratio": 1.084,
+            "ci95": [
+              0.545,
+              1.733
+            ]
+          },
+          "cold": {
+            "landslides": 14,
+            "expected": 25.79,
+            "ratio": 0.543,
+            "ci95": [
+              0.236,
+              0.893
+            ]
+          },
+          "premonsoon": {
+            "landslides": 33,
+            "expected": 43.57,
+            "ratio": 0.757,
+            "ci95": [
+              0.456,
+              1.095
+            ]
+          },
+          "all": {
+            "landslides": 83,
+            "expected": 102.58,
+            "ratio": 0.809,
+            "ci95": [
+              0.561,
+              1.08
+            ]
+          }
+        },
+        "Emergency": {
+          "october": {
+            "landslides": 25,
+            "expected": 12.52,
+            "ratio": 1.997,
+            "ci95": [
+              0.82,
+              3.452
+            ]
+          },
+          "cold": {
+            "landslides": 9,
+            "expected": 9.43,
+            "ratio": 0.955,
+            "ci95": [
+              0.307,
+              1.776
+            ]
+          },
+          "premonsoon": {
+            "landslides": 14,
+            "expected": 8.72,
+            "ratio": 1.606,
+            "ci95": [
+              0.801,
+              2.503
+            ]
+          },
+          "all": {
+            "landslides": 48,
+            "expected": 30.66,
+            "ratio": 1.566,
+            "ci95": [
+              0.95,
+              2.249
+            ]
+          }
+        }
+      },
+      "timing": {
+        "Warning": {
+          "landslides": 212,
+          "found": 83,
+          "by_chance": 41.74,
+          "ratio": 1.99,
+          "ci95": [
+            1.57,
+            2.47
+          ]
+        },
+        "Emergency": {
+          "landslides": 212,
+          "found": 48,
+          "by_chance": 15.93,
+          "ratio": 3.01,
+          "ci95": [
+            2.04,
+            4.35
+          ]
+        }
+      }
+    },
+    "slides_found": {
+      "slides": 204,
+      "Watch": {
+        "today": 178,
+        "corrected": 178
+      },
+      "Warning": {
+        "today": 158,
+        "corrected": 122
+      },
+      "Emergency": {
+        "today": 120,
+        "corrected": 74
+      }
+    }
+  },
+  "decision": {
+    "D1": true,
+    "D2": true,
+    "D3": false,
+    "D4": true,
+    "all": false
+  }
+}

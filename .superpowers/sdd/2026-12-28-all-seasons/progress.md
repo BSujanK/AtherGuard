@@ -10,3 +10,10 @@ Request (user, 28 December 2026): resolve the out-of-season limits behind the no
 - 28 Dec: spec docs/superpowers/specs/2026-12-28-aetherguard-all-season-levels.md committed before any number of the study was computed. The uniform
   scales of reports/phase8_year_round.md had been read before.
 - 28 Dec: Zenodo 20084989 (Himalaya) is a supporting set only: no trigger, source or accuracy stated.
+- 28 Dec 03:0x: study module src/aetherguard/verify/all_seasons.py. `sums` done (22 files under data/processed/alerts/all_seasons). `levels` resumes from the files
+  present: `python <runner> aetherguard.verify.all_seasons levels --workers 2`, log data/logs/all_seasons_levels.log. In a worktree the runner must map
+  `data/...` to AETHERGUARD_DATA_DIR (live.sources.project_path does not).
+- 28 Dec: first treatment (one factor per period and one for snow) FAILED D3 as declared: 114 of 147 slides kept at Warning or above (77.6%, needed 80%). D1, D2,
+  D4 held. Not adopted. reports/phase13_all_season_levels.json holds it. Development years only; no held-out record read.
+- 28 Dec: stations (July-November 2026): a gauge tells more than the season's average up to 25 km (reports/phase13_station_agreement.json). 191 stations
+  report on most days; 6.5% of the scored cells have one within 25 km.

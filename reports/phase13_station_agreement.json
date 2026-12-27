@@ -1,0 +1,527 @@
+{
+  "spec": "docs/superpowers/specs/2026-12-28-aetherguard-all-season-levels.md",
+  "first_day": "2026-07-16",
+  "last_day": "2026-11-19",
+  "stations": 184,
+  "min_days": 30,
+  "wet_mm": 10.0,
+  "climb_m": 1000.0,
+  "bootstrap": {
+    "draws": 1000,
+    "seed": 20261228
+  },
+  "satellite_at_b": [
+    {
+      "km": [
+        0,
+        1
+      ],
+      "height": "all",
+      "station_pairs": 184,
+      "pair_days": 21896,
+      "skill": 0.333,
+      "ci95": [
+        0.273,
+        0.395
+      ],
+      "wet_when_gauge_wet": 0.632
+    },
+    {
+      "km": [
+        0,
+        1
+      ],
+      "height": "level",
+      "station_pairs": 184,
+      "pair_days": 21896,
+      "skill": 0.333,
+      "ci95": [
+        0.273,
+        0.395
+      ],
+      "wet_when_gauge_wet": 0.632
+    },
+    {
+      "km": [
+        1,
+        10
+      ],
+      "height": "all",
+      "station_pairs": 8,
+      "pair_days": 1000,
+      "skill": 0.359,
+      "ci95": [
+        0.231,
+        0.465
+      ],
+      "wet_when_gauge_wet": 0.557
+    },
+    {
+      "km": [
+        1,
+        10
+      ],
+      "height": "level",
+      "station_pairs": 8,
+      "pair_days": 1000,
+      "skill": 0.359,
+      "ci95": [
+        0.231,
+        0.465
+      ],
+      "wet_when_gauge_wet": 0.557
+    },
+    {
+      "km": [
+        10,
+        25
+      ],
+      "height": "all",
+      "station_pairs": 6,
+      "pair_days": 685,
+      "skill": 0.089,
+      "ci95": [
+        -0.103,
+        0.264
+      ],
+      "wet_when_gauge_wet": 0.538
+    },
+    {
+      "km": [
+        10,
+        25
+      ],
+      "height": "level",
+      "station_pairs": 6,
+      "pair_days": 685,
+      "skill": 0.089,
+      "ci95": [
+        -0.103,
+        0.264
+      ],
+      "wet_when_gauge_wet": 0.538
+    },
+    {
+      "km": [
+        25,
+        50
+      ],
+      "height": "all",
+      "station_pairs": 36,
+      "pair_days": 4258,
+      "skill": -0.132,
+      "ci95": [
+        -0.264,
+        -0.012
+      ],
+      "wet_when_gauge_wet": 0.492
+    },
+    {
+      "km": [
+        25,
+        50
+      ],
+      "height": "level",
+      "station_pairs": 32,
+      "pair_days": 3768,
+      "skill": -0.068,
+      "ci95": [
+        -0.2,
+        0.05
+      ],
+      "wet_when_gauge_wet": 0.502
+    },
+    {
+      "km": [
+        25,
+        50
+      ],
+      "height": "steep",
+      "station_pairs": 4,
+      "pair_days": 490,
+      "skill": -0.637,
+      "ci95": [
+        -0.948,
+        -0.357
+      ],
+      "wet_when_gauge_wet": 0.382
+    },
+    {
+      "km": [
+        50,
+        75
+      ],
+      "height": "all",
+      "station_pairs": 68,
+      "pair_days": 8098,
+      "skill": -0.103,
+      "ci95": [
+        -0.217,
+        0.005
+      ],
+      "wet_when_gauge_wet": 0.437
+    },
+    {
+      "km": [
+        50,
+        75
+      ],
+      "height": "level",
+      "station_pairs": 60,
+      "pair_days": 7103,
+      "skill": -0.101,
+      "ci95": [
+        -0.218,
+        0.006
+      ],
+      "wet_when_gauge_wet": 0.445
+    },
+    {
+      "km": [
+        50,
+        75
+      ],
+      "height": "steep",
+      "station_pairs": 8,
+      "pair_days": 995,
+      "skill": -0.114,
+      "ci95": [
+        -0.308,
+        0.066
+      ],
+      "wet_when_gauge_wet": 0.398
+    },
+    {
+      "km": [
+        75,
+        100
+      ],
+      "height": "all",
+      "station_pairs": 152,
+      "pair_days": 18027,
+      "skill": -0.174,
+      "ci95": [
+        -0.286,
+        -0.057
+      ],
+      "wet_when_gauge_wet": 0.447
+    },
+    {
+      "km": [
+        75,
+        100
+      ],
+      "height": "level",
+      "station_pairs": 132,
+      "pair_days": 15636,
+      "skill": -0.097,
+      "ci95": [
+        -0.204,
+        0.012
+      ],
+      "wet_when_gauge_wet": 0.457
+    },
+    {
+      "km": [
+        75,
+        100
+      ],
+      "height": "steep",
+      "station_pairs": 20,
+      "pair_days": 2391,
+      "skill": -0.677,
+      "ci95": [
+        -0.918,
+        -0.462
+      ],
+      "wet_when_gauge_wet": 0.38
+    },
+    {
+      "km": [
+        100,
+        150
+      ],
+      "height": "all",
+      "station_pairs": 420,
+      "pair_days": 49705,
+      "skill": -0.266,
+      "ci95": [
+        -0.38,
+        -0.155
+      ],
+      "wet_when_gauge_wet": 0.402
+    },
+    {
+      "km": [
+        100,
+        150
+      ],
+      "height": "level",
+      "station_pairs": 370,
+      "pair_days": 43631,
+      "skill": -0.215,
+      "ci95": [
+        -0.322,
+        -0.112
+      ],
+      "wet_when_gauge_wet": 0.399
+    },
+    {
+      "km": [
+        100,
+        150
+      ],
+      "height": "steep",
+      "station_pairs": 50,
+      "pair_days": 6074,
+      "skill": -0.546,
+      "ci95": [
+        -0.744,
+        -0.366
+      ],
+      "wet_when_gauge_wet": 0.416
+    }
+  ],
+  "gauge_at_b": [
+    {
+      "km": [
+        1,
+        10
+      ],
+      "height": "all",
+      "station_pairs": 8,
+      "pair_days": 994,
+      "skill": 0.694,
+      "ci95": [
+        0.609,
+        0.766
+      ],
+      "wet_when_gauge_wet": 0.701
+    },
+    {
+      "km": [
+        1,
+        10
+      ],
+      "height": "level",
+      "station_pairs": 8,
+      "pair_days": 994,
+      "skill": 0.694,
+      "ci95": [
+        0.609,
+        0.766
+      ],
+      "wet_when_gauge_wet": 0.701
+    },
+    {
+      "km": [
+        10,
+        25
+      ],
+      "height": "all",
+      "station_pairs": 6,
+      "pair_days": 610,
+      "skill": 0.386,
+      "ci95": [
+        0.238,
+        0.528
+      ],
+      "wet_when_gauge_wet": 0.515
+    },
+    {
+      "km": [
+        10,
+        25
+      ],
+      "height": "level",
+      "station_pairs": 6,
+      "pair_days": 610,
+      "skill": 0.386,
+      "ci95": [
+        0.238,
+        0.528
+      ],
+      "wet_when_gauge_wet": 0.515
+    },
+    {
+      "km": [
+        25,
+        50
+      ],
+      "height": "all",
+      "station_pairs": 36,
+      "pair_days": 4050,
+      "skill": 0.051,
+      "ci95": [
+        -0.061,
+        0.154
+      ],
+      "wet_when_gauge_wet": 0.476
+    },
+    {
+      "km": [
+        25,
+        50
+      ],
+      "height": "level",
+      "station_pairs": 32,
+      "pair_days": 3578,
+      "skill": 0.085,
+      "ci95": [
+        -0.025,
+        0.185
+      ],
+      "wet_when_gauge_wet": 0.492
+    },
+    {
+      "km": [
+        25,
+        50
+      ],
+      "height": "steep",
+      "station_pairs": 4,
+      "pair_days": 472,
+      "skill": -0.258,
+      "ci95": [
+        -0.564,
+        0.02
+      ],
+      "wet_when_gauge_wet": 0.296
+    },
+    {
+      "km": [
+        50,
+        75
+      ],
+      "height": "all",
+      "station_pairs": 68,
+      "pair_days": 7724,
+      "skill": 0.023,
+      "ci95": [
+        -0.079,
+        0.121
+      ],
+      "wet_when_gauge_wet": 0.458
+    },
+    {
+      "km": [
+        50,
+        75
+      ],
+      "height": "level",
+      "station_pairs": 60,
+      "pair_days": 6744,
+      "skill": 0.013,
+      "ci95": [
+        -0.091,
+        0.115
+      ],
+      "wet_when_gauge_wet": 0.457
+    },
+    {
+      "km": [
+        50,
+        75
+      ],
+      "height": "steep",
+      "station_pairs": 8,
+      "pair_days": 980,
+      "skill": 0.077,
+      "ci95": [
+        -0.086,
+        0.216
+      ],
+      "wet_when_gauge_wet": 0.467
+    },
+    {
+      "km": [
+        75,
+        100
+      ],
+      "height": "all",
+      "station_pairs": 152,
+      "pair_days": 17002,
+      "skill": -0.065,
+      "ci95": [
+        -0.144,
+        0.014
+      ],
+      "wet_when_gauge_wet": 0.445
+    },
+    {
+      "km": [
+        75,
+        100
+      ],
+      "height": "level",
+      "station_pairs": 132,
+      "pair_days": 14716,
+      "skill": -0.006,
+      "ci95": [
+        -0.087,
+        0.075
+      ],
+      "wet_when_gauge_wet": 0.467
+    },
+    {
+      "km": [
+        75,
+        100
+      ],
+      "height": "steep",
+      "station_pairs": 20,
+      "pair_days": 2286,
+      "skill": -0.456,
+      "ci95": [
+        -0.668,
+        -0.246
+      ],
+      "wet_when_gauge_wet": 0.3
+    },
+    {
+      "km": [
+        100,
+        150
+      ],
+      "height": "all",
+      "station_pairs": 420,
+      "pair_days": 46720,
+      "skill": -0.148,
+      "ci95": [
+        -0.224,
+        -0.075
+      ],
+      "wet_when_gauge_wet": 0.381
+    },
+    {
+      "km": [
+        100,
+        150
+      ],
+      "height": "level",
+      "station_pairs": 370,
+      "pair_days": 40838,
+      "skill": -0.108,
+      "ci95": [
+        -0.183,
+        -0.035
+      ],
+      "wet_when_gauge_wet": 0.389
+    },
+    {
+      "km": [
+        100,
+        150
+      ],
+      "height": "steep",
+      "station_pairs": 50,
+      "pair_days": 5882,
+      "skill": -0.359,
+      "ci95": [
+        -0.491,
+        -0.229
+      ],
+      "wet_when_gauge_wet": 0.343
+    }
+  ]
+}
