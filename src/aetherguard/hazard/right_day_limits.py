@@ -1,15 +1,17 @@
 """What limits the day: the conditional model with one added input group at a time
 (docs/superpowers/specs/2026-12-27-aetherguard-right-day.md section 10.1).
 
-    python -m aetherguard.hazard.right_day_limits             # out-of-fold scores of every group and seed, then a summary
+    python -m aetherguard.hazard.right_day_limits             # out-of-fold scores of every group and seed, then reports/phase11_right_day_limits.{md,json}
 """
 from __future__ import annotations
 
+import json
 import sys
 
 import numpy as np
 import pandas as pd
 
+from ..config import PROJECT_ROOT
 from ..features import imerg_build
 from ..features import imerg_features as F
 from ..features import imerg_intensity as ii
@@ -63,6 +65,18 @@ def group_scores(name: str, seed: int, month: pd.DataFrame, study: dict, columns
     return out
 
 
+def markdown(result: dict) -> str:
+    lines = ["# What limits the choice of the day", "",
+             ("Written by `python -m aetherguard.hazard.right_day_limits`. The conditional model with one added input group at a time, "
+             "development years only (docs/superpowers/specs/2026-12-27-aetherguard-right-day.md, section 10.1). Intervals: "
+             f"{result['level']:.2%}, storm clusters. `after` is the rain of the 24 hours after 08:30 IST on the slide's date: an upper bound, "
+             "not an input that a warning could have had."), "",
+             "| Added inputs | T-AUC | Minus the conditional model |", "|---|---|---|"]
+    lines += [f"| {name} | {e['t_auc']:.4f} | {e['gain']['mean']:+.4f} [{e['gain']['low']:+.4f}, {e['gain']['high']:+.4f}] |"
+              for name, e in result["groups"].items()]
+    return "\n".join(lines) + "\n"
+
+
 def main() -> int:
     root = rd.output_dir()
     month = pd.read_parquet(root / "month.parquet")
@@ -76,13 +90,18 @@ def main() -> int:
     draws = cc.cluster_draws(events["storm"].to_numpy(), N_BOOT, BOOT_SEED)
     base = np.mean([np.load(root / f"scores_seed{s}.npz")["conditional__month"] for s in range(rd.SEEDS)], axis=0)
     base_shares = cc.rank_shares(base, month["label"], month["event"])[1]
+    groups = {}
     for name in GROUPS:
         stored = root / f"limits_{name}.npy"
         if not stored.is_file():
             np.save(stored, np.mean([group_scores(name, s, month, study, columns, constraints) for s in range(rd.SEEDS)], axis=0))
         shares = cc.rank_shares(np.load(stored), month["label"], month["event"])[1]
-        gain = cc.mean_interval(shares - base_shares, draws, LEVEL)
-        print(f"{name}: T-AUC {shares.mean():.4f}, minus conditional {gain['mean']:+.4f} [{gain['low']:+.4f}, {gain['high']:+.4f}]", flush=True)
+        groups[name] = {"t_auc": float(shares.mean()), "gain": cc.mean_interval(shares - base_shares, draws, LEVEL)}
+    result = {"events": len(events), "level": LEVEL, "conditional_t_auc": float(base_shares.mean()), "groups": groups}
+    stem = PROJECT_ROOT / "reports" / "phase11_right_day_limits"
+    stem.with_suffix(".json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n")
+    stem.with_suffix(".md").write_text(markdown(result), encoding="utf-8", newline="\n")
+    print(markdown(result))
     return 0
 
 
