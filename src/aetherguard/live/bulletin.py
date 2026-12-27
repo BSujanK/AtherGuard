@@ -26,8 +26,18 @@ def _utc(text: str | None) -> str:
     return "-" if text is None else text.replace("T", " ").replace("+00:00", "")[:16]
 
 
-def _risk(value) -> str:
-    return "no score" if value is None else f"{value:.3g}"
+def _risk(value, measured_max: float | None = None) -> str:
+    if value is None:
+        return "no score"
+    above = measured_max is not None and value > measured_max * (1 + 1e-6)
+    return f">{measured_max:.3g}" if above else f"{value:.3g}"
+
+
+def measured_max(summary: dict, lead: str, region: str) -> float | None:
+    """The highest chance the calibration of the model behind `lead` measured in `region`; None when the run has none."""
+    model = (summary.get("forecast_model") if lead != "0" else None) or summary.get("model") or {}
+    steps = model.get("measured_max") or {}
+    return steps.get(region, steps.get("pooled"))
 
 
 def cell_set_line(cells: dict) -> str:
@@ -307,12 +317,13 @@ def top_section(summary: dict, places: dict[int, str] | None = None) -> list[str
         lines += ["", f"| cell |{' place |' if named else ''} lat, lon | region | level | risk (10-90%) | confidence | reasons |",
                   "|---|" + "---|" * (6 + named)]
         for c in info["top_cells"]:
-            band = "" if c["risk_lo"] is None else f" ({c['risk_lo']:.3g}-{c['risk_hi']:.3g})"
+            top = measured_max(summary, key, c["region"])
+            band = "" if c["risk_lo"] is None else f" ({_risk(c['risk_lo'], top)}-{_risk(c['risk_hi'], top)})"
             why = "; ".join([*c["codes"], *c["reasons"]]) or "-"
             conf = c["confidence"] + (f" [{', '.join(c['confidence_causes'])}]" if c["confidence_causes"] else "")
             where = f" {places.get(c['cell_id'], '-')} |" if named else ""
             lines.append(f"| {c['cell_id']} |{where} {c['lat']:.3f}, {c['lon']:.3f} | {c['region']} | {c['level_name']} | "
-                         f"{_risk(c['risk'])}{band} | {conf} | {why} |")
+                         f"{_risk(c['risk'], top)}{band} | {conf} | {why} |")
     return lines
 
 

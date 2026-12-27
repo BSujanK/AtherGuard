@@ -272,7 +272,7 @@ const LEDGER = [
   { label: '…caught at Warning or above, within 10 km and a day', value: 79 },
   { label: '…caught at Emergency, within 10 km and a day', value: 67 },
   { label: 'Integrity checks on every published day', value: 19 },
-  { label: 'Automated tests guarding the code', value: 3585 },
+  { label: 'Automated tests guarding the code', value: 3588 },
 ]
 
 function Numbers() {

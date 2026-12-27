@@ -1038,9 +1038,12 @@ def model_files(cfg: dict, handed: bool, key: str = "model_config") -> dict:
 
 
 def model_record(cfg: dict, handed: bool, key: str, model: hm.HazardModel, thresholds) -> dict:
-    """run.json's record of one scoring model: its files, inputs, calibration and the thresholds its risk is compared with."""
+    """run.json's record of one scoring model: its files, inputs, calibration (`measured_max`: the highest chance it
+    measured, per region) and the thresholds its risk is compared with."""
+    regions = model.region_calibrator.by_region if model.region_calibrator else {}
     return {**model_files(cfg, handed, key), "n_columns": len(model.columns),
             "calibration": "per_region" if model.region_calibrator else "pooled",
+            "measured_max": {name: c.measured_max() for name, c in {"pooled": model.calibrator, **regions}.items()},
             "thresholds": pooled_thresholds(thresholds).to_dict(),
             "thresholds_by_region": thresholds.to_dict() if isinstance(thresholds, lv.RegionThresholds) else None}
 

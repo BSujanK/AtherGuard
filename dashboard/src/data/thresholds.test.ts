@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cellAt } from '../test/alertFixtures'
-import { thresholdsFor, watchForCell } from './thresholds'
+import { thresholdsFor, thresholdsForCell } from './thresholds'
 import type { Thresholds } from './types'
 
 const pooled: Thresholds = { watch: 3e-6, warning: 1.2e-5, emergency: 4.8e-5, source: 'pooled' }
@@ -26,11 +26,11 @@ describe('thresholdsFor', () => {
   })
 })
 
-describe('watchForCell', () => {
+describe('thresholdsForCell', () => {
   it('is the Watch threshold of the region holding the cell', () => {
-    expect(watchForCell(mode, cellAt(11.5, 76.1))).toBe(ghats.watch)
-    expect(watchForCell(mode, cellAt(30.025, 80.025))).toBe(himalaya.watch)
-    expect(watchForCell(mode, cellAt(2, 60))).toBe(pooled.watch)
-    expect(watchForCell(undefined, cellAt(11.5, 76.1))).toBeUndefined()
+    expect(thresholdsForCell(mode, cellAt(11.5, 76.1))).toBe(ghats)
+    expect(thresholdsForCell(mode, cellAt(30.025, 80.025))).toBe(himalaya)
+    expect(thresholdsForCell(mode, cellAt(2, 60))).toBe(pooled)
+    expect(thresholdsForCell(undefined, cellAt(11.5, 76.1))).toBeNull()
   })
 })

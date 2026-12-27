@@ -203,6 +203,16 @@ def test_mode_serves_the_thresholds_of_each_region_from_the_newest_run_summary(b
     assert body["thresholds"] == POOLED
 
 
+def test_mode_serves_the_highest_measured_chance_of_each_region(built, tmp_path):
+    client = make_client(built[1], tmp_path)
+    write_model(write_run(tmp_path / "live", "2024-07-10"), thresholds=POOLED, thresholds_by_region=BY_REGION,
+                measured_max={"pooled": 0.0258, "himalaya": 0.0171, "western_ghats": None})
+    body = client.get("/api/mode").json()
+    assert body["thresholds"]["measured_max"] == 0.0258
+    assert body["thresholds_by_region"]["himalaya"]["measured_max"] == 0.0171
+    assert "measured_max" not in body["thresholds_by_region"]["western_ghats"]
+
+
 def test_mode_drops_a_region_whose_thresholds_are_unusable(built, tmp_path):
     client = make_client(built[1], tmp_path)
     bad = {"watch": 0, "warning": 1, "emergency": 2, "source": "x"}

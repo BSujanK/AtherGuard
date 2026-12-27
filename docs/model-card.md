@@ -100,6 +100,9 @@ They were written down before the results and stay failed.
 - **Forecast intervals are wider than they need to be.** The widening factors were measured on v3. A check with v4-static on 122
   issue days of 2024 found 91% to 92% of the outcomes inside the nominal 80% interval. That check is not in a committed report. The
   levels do not use these intervals.
+- **The top of the calibration is not measured.** Above the highest scores every development case was a slide, so the calibrated
+  risk there is exactly 1. The highest chance the calibration measured at lead 0 is 1 in 58 in the Himalaya and 1 in 130 in the
+  Western Ghats. The dashboard and the bulletin write a risk above that as "more than" it. The stored risk and the levels are unchanged.
 - **Live record.** The service started on 16 October 2026. [accountability.md](../reports/accountability.md) says what it
   issued in time and what it missed.
 

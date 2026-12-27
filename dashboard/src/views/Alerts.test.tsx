@@ -288,6 +288,17 @@ describe('the detail drawer', () => {
       expect(dialog).toHaveTextContent('5.1× Watch threshold')
     })
 
+    it('never states a chance above the highest one the calibration measured', async () => {
+      const ofThatDay = { watch: 5e-6, warning: 2e-5, emergency: 6e-5, source: 'run.json', measured_max: 0.0171 }
+      serve({ risk: 1, risk_lo: 0.02, risk_hi: 1, thresholds: ofThatDay, thresholds_region: 'western_ghats' })
+      renderAlerts(`/alerts-why?cell=${CELL}&date=2024-07-30`)
+      const dialog = await screen.findByRole('dialog')
+      await within(dialog).findByText('more than 1,710 per 100k cell-days')
+      expect(dialog).toHaveTextContent('More than a 1 in 58 chance of a landslide')
+      expect(dialog).toHaveTextContent('The whole likely range is above the highest chance')
+      expect(dialog).not.toHaveTextContent('100,000')
+    })
+
     it('labels the thresholds of a run without a regional entry all-India', async () => {
       serve({ thresholds: { watch: 5e-6, warning: 2e-5, emergency: 6e-5, source: 'run.json' }, thresholds_region: 'pooled' })
       renderAlerts(`/alerts-why?cell=${CELL}&date=2024-07-30`)

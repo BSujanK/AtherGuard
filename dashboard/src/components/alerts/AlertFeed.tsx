@@ -1,7 +1,7 @@
 import { Fragment, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { usePlaces } from '../../data/hooks'
 import { describeOdds, describePlace, describeRisk, formatCount, MODEL_ESTIMATE, oddsOptions, oddsWhen, spokenRisk } from '../../data/summary'
-import { watchAt } from '../../data/thresholds'
+import { thresholdsAt } from '../../data/thresholds'
 import { CERTAINTY, LEVELS, type ModeResponse } from '../../data/types'
 import { LEVEL_HEX } from '../../scene/levelColors'
 import { REGION_LABELS, type RegionFilter } from '../../scene/geo'
@@ -262,8 +262,9 @@ export default function AlertFeed({ source, mode, fresh, today = false, announce
                 {Array.from({ length: end - start }, (_, k) => {
                   const i = start + k
                   const row = rowAt(source, order[i]!)
-                  const risk = describeRisk(row.risk, watchAt(mode, row.lat, row.lon))
-                  const oddsFor = oddsOptions(row.flags)
+                  const thresholds = thresholdsAt(mode, row.lat, row.lon)
+                  const risk = describeRisk(row.risk, thresholds?.watch, thresholds?.measured_max)
+                  const oddsFor = { ...oddsOptions(row.flags), measuredMax: thresholds?.measured_max }
                   const odds = describeOdds(row.risk, oddsWhen(grid.date, grid.lead, today), oddsFor)
                   const level = LEVELS[row.level as 0 | 1 | 2 | 3]
                   const isFresh = fresh.has(row.cell)

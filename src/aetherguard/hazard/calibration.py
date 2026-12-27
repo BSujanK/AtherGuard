@@ -44,6 +44,12 @@ class MonotoneCalibrator:
     def predict(self, scores) -> np.ndarray:
         return np.interp(np.asarray(scores, dtype=np.float64), self.x, self.y)
 
+    def measured_max(self) -> float | None:
+        """The highest step below 1. A step of exactly 1 holds slides only, so the chance there is not measured: a risk
+        above this one is known only to be higher. None when no step lies below 1."""
+        below = self.y[self.y < 1.0]
+        return float(below[-1]) if below.size else None
+
     def to_dict(self) -> dict:
         return {"x_thresholds": self.x.tolist(), "y_thresholds": self.y.tolist()}
 

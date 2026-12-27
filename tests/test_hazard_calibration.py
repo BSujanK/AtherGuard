@@ -39,6 +39,12 @@ def test_calibrated_probability_estimates_the_true_base_rate():
     assert cal.predict([0.0])[0] == 0.0
 
 
+def test_the_highest_measured_chance_is_the_last_step_below_one():
+    assert c.MonotoneCalibrator([0.1, 0.5, 0.6, 0.9], [1e-6, 0.017, 1.0, 1.0]).measured_max() == 0.017
+    assert c.MonotoneCalibrator([0.1, 0.5], [1e-6, 0.0075]).measured_max() == 0.0075
+    assert c.MonotoneCalibrator([0.1], [1.0]).measured_max() is None
+
+
 def test_calibrator_round_trips_through_a_dict():
     cal = c.MonotoneCalibrator([0.0, 0.5, 1.0], [0.0, 1e-6, 5e-6])
     again = c.MonotoneCalibrator.from_dict(cal.to_dict())

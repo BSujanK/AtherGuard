@@ -9,6 +9,7 @@ class ThresholdsOut(BaseModel):
     warning: float
     emergency: float
     source: str
+    measured_max: float | None = None       # the highest chance the calibration measured; None: the run does not record it
 
 
 class StoreSet(BaseModel):

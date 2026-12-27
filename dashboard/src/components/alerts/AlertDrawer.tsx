@@ -23,6 +23,8 @@ import {
   formatDate,
   formatDayMonth,
   formatPer100k,
+  formatRangeEnd,
+  isAboveMeasured,
   formatWeekday,
   MODEL_ESTIMATE,
   oddsWhen,
@@ -86,6 +88,7 @@ function LevelSection({
   const odds = describeOdds(detail.risk, oddsWhen(detail.issuedDate, detail.lead, today), {
     capped: isCapped,
     disagrees: detail.confidenceCauses.includes('ensemble_disagrees'),
+    measuredMax: thresholds?.measured_max,
   })
   const certainty = describeCertainty(detail.certainty, detail.levelMin, detail.levelMax)
   const capped = cappedExplanation(detail.reasonCodes, detail.rainRule)
@@ -140,10 +143,13 @@ function LevelSection({
           </span>
         )}
       </p>
-      {detail.riskLo !== null && detail.riskHi !== null && (
+      {detail.riskLo !== null && isAboveMeasured(detail.riskLo, thresholds?.measured_max) && (
+        <p className={styles.muted}>The whole likely range is above the highest chance the model&apos;s calibration measured.</p>
+      )}
+      {detail.riskLo !== null && detail.riskHi !== null && !isAboveMeasured(detail.riskLo, thresholds?.measured_max) && (
         <p className={styles.muted}>
           {isCapped ? `Likely range of the ${MODEL_ESTIMATE}` : 'Likely range'} <span className="num">{formatPer100k(detail.riskLo)}</span> to{' '}
-          <span className="num">{formatPer100k(detail.riskHi)}</span> per 100k cell-days.
+          <span className="num">{formatRangeEnd(detail.riskHi, thresholds?.measured_max)}</span> per 100k cell-days.
           {detail.widened === true && ' The range is widened for forecast uncertainty.'}
         </p>
       )}
@@ -401,7 +407,7 @@ export default function AlertDrawer({
 
   const mode = useMode().data
   const scoped = thresholdsOfCell(detail.data, mode)
-  const risk = describeRisk(detail.data?.risk, scoped.thresholds?.watch)
+  const risk = describeRisk(detail.data?.risk, scoped.thresholds?.watch, scoped.thresholds?.measured_max)
   const latestRun = mode?.mode === 'live' && mode.latest_date === date
   const today = latestRun && date !== null && daysAgo(date) === 0
   const lastScored = mode?.last_scored_date

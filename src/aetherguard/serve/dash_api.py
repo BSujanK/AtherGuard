@@ -270,11 +270,21 @@ def _newest_live_model(live_dir: Path) -> dict:
     return model if isinstance(model, dict) else {}
 
 
-def _valid_regional_thresholds(value) -> dict[str, dict] | None:
-    """{region: thresholds} for the regions of `value` that hold usable thresholds (`_valid_thresholds`), else None."""
+def _with_measured_max(thresholds: dict | None, model: dict, scope: str) -> dict | None:
+    """`thresholds` with `measured_max`, the highest chance the model's calibration measured in `scope`, when the run has it."""
+    steps = model.get("measured_max")
+    step = steps.get(scope) if isinstance(steps, dict) else None
+    known = isinstance(step, (int, float)) and not isinstance(step, bool) and 0 < step < 1
+    return {**thresholds, "measured_max": float(step)} if thresholds and known else thresholds
+
+
+def _valid_regional_thresholds(value, model: dict | None = None) -> dict[str, dict] | None:
+    """{region: thresholds} for the regions of `value` that hold usable thresholds (`_valid_thresholds`), else None. With
+    the run's `model` entry each region also gets its `measured_max`."""
     if not isinstance(value, dict):
         return None
-    found = {str(region): t for region, entry in value.items() if (t := _valid_thresholds(entry))}
+    found = {str(region): _with_measured_max(t, model or {}, str(region))
+             for region, entry in value.items() if (t := _valid_thresholds(entry))}
     return found or None
 
 
@@ -285,9 +295,10 @@ def served_thresholds(store: ReplayStore, live_dir: Path, shown: dict) -> dict |
     if shown["mode"] == "none":
         return None
     if shown["set"] == LIVE_SET:
-        found = _valid_thresholds(_newest_live_model(live_dir).get("thresholds"))
+        model = _newest_live_model(live_dir)
+        found = _valid_thresholds(model.get("thresholds"))
         if found:
-            return found
+            return _with_measured_max(found, model, POOLED_SCOPE)
     try:
         return _valid_thresholds(store.manifest.get("thresholds"))
     except StoreError:
@@ -301,7 +312,8 @@ def served_regional_thresholds(store: ReplayStore, live_dir: Path, shown: dict) 
     if shown["mode"] == "none":
         return None
     if shown["set"] == LIVE_SET:
-        return _valid_regional_thresholds(_newest_live_model(live_dir).get("thresholds_by_region"))
+        model = _newest_live_model(live_dir)
+        return _valid_regional_thresholds(model.get("thresholds_by_region"), model)
     try:
         return _valid_regional_thresholds(store.manifest.get("thresholds_by_region"))
     except StoreError:
@@ -319,10 +331,10 @@ def cell_thresholds(live_dir: Path, day: str, region: str | None, lead: int = 0)
     summary = run_summary(live_dir, day) or {}
     model = summary.get("forecast_model") if lead > 0 and isinstance(summary.get("forecast_model"), dict) else summary.get("model")
     model = model if isinstance(model, dict) else {}
-    own = (_valid_regional_thresholds(model.get("thresholds_by_region")) or {}).get(region) if region else None
+    own = (_valid_regional_thresholds(model.get("thresholds_by_region"), model) or {}).get(region) if region else None
     if own:
         return own, region
-    pooled = _valid_thresholds(model.get("thresholds"))
+    pooled = _with_measured_max(_valid_thresholds(model.get("thresholds")), model, POOLED_SCOPE)
     return (pooled, POOLED_SCOPE) if pooled else (None, None)
 
 

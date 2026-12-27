@@ -31,6 +31,8 @@ export interface Thresholds {
   warning: number
   emergency: number
   source: string | null
+  /** The highest chance the model's calibration measured; a risk above it is known only to be higher. Absent from older runs. */
+  measured_max?: number
 }
 
 export interface ModeResponse {

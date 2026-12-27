@@ -5,6 +5,7 @@ import {
   describePlace,
   describeRisk,
   formatPer100k,
+  formatRangeEnd,
   formatWeekday,
   NEUTRAL_RAIN,
   oddsOptions,
@@ -213,6 +214,20 @@ describe('describeOdds', () => {
       sentence: 'About 1 in 2,200 chance of a landslide in this 5 km cell today (most of the 20 ensemble models put it lower)',
       short: '1 in 2,200',
     })
+  })
+
+  it('says "more than" the highest chance the calibration measured for a risk above it', () => {
+    expect(describeOdds(1, 'today', { measuredMax: 0.0171 })).toEqual({
+      sentence: 'More than a 1 in 58 chance of a landslide in this 5 km cell today',
+      short: 'over 1 in 58',
+    })
+    expect(describeOdds(0.0171, 'today', { measuredMax: 0.0171 })?.short).toBe('1 in 58')
+    expect(describeRisk(1, 0.0001, 0.0171)).toMatchObject({
+      primary: 'more than 1,710 per 100k cell-days',
+      secondary: 'more than 171× Watch threshold',
+    })
+    expect(formatRangeEnd(1, 0.0171)).toBe('more than 1,710')
+    expect(formatRangeEnd(0.0003, 0.0171)).toBe('30')
   })
 
   it('reads the capped and disagreeing options from the grid flag bits', () => {
