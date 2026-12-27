@@ -1438,10 +1438,18 @@ def test_warnings_are_those_of_the_newest_run_or_of_the_day_asked_for(built, tmp
     assert client.get("/api/warnings").json() == {"available": False, "reason": "no live run yet"}
     for day in ("2024-07-09", "2024-07-10"):
         (write_run(tmp_path / "live", day) / "district_warnings.json").write_text(json.dumps({"date": day, "days": [day]}), encoding="utf-8")
+    (tmp_path / "live" / "2024-07-10" / "alert_evidence.json").write_text('{"volume": []}', encoding="utf-8")
     write_run(tmp_path / "live", "2024-07-11")
-    assert client.get("/api/warnings", params={"date": "2024-07-09"}).json() == {"date": "2024-07-09", "available": True, "days": ["2024-07-09"]}
+
+    def without_evidence(day):
+        return {"available": False, "reason": f"the run of {day} has no evidence file"}
+
+    old, beside = (client.get("/api/warnings", params={"date": day}).json() for day in ("2024-07-09", "2024-07-10"))
+    assert old == {"date": "2024-07-09", "available": True, "days": ["2024-07-09"], "evidence": without_evidence("2024-07-09")}
+    assert beside == {"date": "2024-07-10", "available": True, "days": ["2024-07-10"], "evidence": {"available": True, "volume": []}}
     newest = client.get("/api/warnings").json()
-    assert newest == {"date": "2024-07-11", "available": False, "reason": "the run of 2024-07-11 made no district warnings"}
+    assert newest == {"date": "2024-07-11", "available": False, "reason": "the run of 2024-07-11 made no district warnings",
+                      "evidence": without_evidence("2024-07-11")}
     assert client.get("/api/warnings", params={"date": "2024-02-31"}).status_code == 422
 
 

@@ -10,3 +10,6 @@
 
 Verdict: approve with fixes, 12 findings, all taken (spec section 5). Declared checks unchanged: A1, A2, A4 pass, A3 fails.
 Full suite, resumable: `ls -S tests/test_*.py | xargs -P 2 -n 4 python -m pytest -q -W error -p no:cacheprovider`
+Full suite on `3ab67de`: 3,544 passed, 2 skipped, 1 failed. The failure was the exact response of `/api/warnings`, which now has the declared field
+`evidence`; the test states it, and that file passes (175). Later commits touch only the dashboard and that test; dashboard tests 479 passed.
+Not merged: needs the user's yes.
