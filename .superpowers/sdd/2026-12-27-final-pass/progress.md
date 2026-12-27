@@ -40,3 +40,8 @@ Merge and laptop update, 27 December:
 - The laptop moved b865d72 -> 666ed30 at 22:53 IST (branch `hide-task-windows`: `main` plus the tasks without a console window).
   Its three models load. To go back: `git revert -m 1 666ed30 973cbe0` on that branch, then `npm run build` in `dashboard`.
 - Not run: the 62 `realdata` tests, because some open the 2018 files.
+
+Final test on 2018-2025 (approved by the user on 28 December 2026; one look):
+
+- Spec `docs/superpowers/specs/2026-12-28-aetherguard-final-test.md`, code `src/aetherguard/hazard/final_test.py`. Steps, each `python -m aetherguard.hazard.final_test <step>`:
+  development (done), fit (resumable), rehearse, independent review, preflight, look. Outputs in `data/processed/hazard/final_test/`.
