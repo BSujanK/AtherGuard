@@ -114,7 +114,7 @@ it('says what stands behind the warnings: the size of the day, the month before,
   }
   server.use(http.get('*/api/warnings', () => HttpResponse.json({ ...warnings, evidence })))
   show()
-  expect(await screen.findByText('This high on 38% of days here')).toBeInTheDocument()
+  expect(await screen.findByText('This high on 38% of days at this time of year')).toBeInTheDocument()
   expect(screen.getByText('About 1,80,000 residents in raised cells')).toBeInTheDocument()
   expect(screen.getByText('Residents not known')).toBeInTheDocument()
   expect(screen.getByText(/^1 Jul, Himalaya: 6% of cells/)).not.toHaveTextContent('large')

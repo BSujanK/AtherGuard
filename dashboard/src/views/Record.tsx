@@ -55,7 +55,7 @@ function Behind({ evidence, today }: { evidence: Extract<Evidence, { available: 
   return (
     <>
       <p className={styles.fine}>
-        "This high on 38% of days here" means: in 2007-2017 the district was at that level or above on 38% of the days at this time of year. The larger the
+        "This high on 38% of days at this time of year" means: in 2007-2017 the district was at that level or above on 38% of such days. The larger the
         share, the less the level says about this day. Those are levels of the day itself, not forecasts. Residents are not the people in danger; how many
         are is not known.
       </p>
@@ -152,7 +152,7 @@ function DistrictTable({ days, evidence }: { days: WarningDay[]; evidence: Extra
                           ) : null}
                           {behind ? (
                             <>
-                              {behind.usual !== null && <small className="num">This high on {percent(behind.usual)} of days here</small>}
+                              {behind.usual !== null && <small className="num">This high on {percent(behind.usual)} of days at this time of year</small>}
                               <small className="num">
                                 {behind.people === null ? 'Residents not known' : `About ${behind.people.toLocaleString('en-IN')} residents in raised cells`}
                               </small>
