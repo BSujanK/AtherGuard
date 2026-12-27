@@ -46,6 +46,10 @@ day's weather. Everything else is unchanged, the checks of section 3 included. T
 - Poisson regression of the landslide cell-days on the number the monsoon ratio gives for the risk (offset), over the scored cell-days outside the monsoon
   at or above the Watch threshold: every landslide and one in 40 of the rest at weight 40, drawn with a fixed seed. `z` is standardised and `b` has a ridge
   penalty of 4. No setting is searched.
+- Amended the same day, after a first fit and before any check was computed: every risk above the highest chance the model's calibration has measured in the
+  region counts as that chance, in the offset, in `z` and in the monsoon ratio. The calibration's last step is exactly 1; in January to May of four
+  development years 172 cell-days on that step added 166 expected landslides, with one recorded. They had swamped the fit. The same step inflates the summed
+  risks of section 1 and of `reports/phase8_year_round.md` (2.6 times, 6 to 7 times), and the factors of the first treatment, whose result stands as declared.
 - Height, position and population are left out on purpose. Fewer slides are recorded where few people live, and a correction that knew the place would learn that
   as safety.
 

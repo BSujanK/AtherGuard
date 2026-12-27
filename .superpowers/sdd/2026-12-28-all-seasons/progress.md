@@ -19,3 +19,4 @@ Request (user, 28 December 2026): resolve the out-of-season limits behind the no
   report on most days; 6.5% of the scored cells have one within 25 km.
 - 28 Dec: second treatment (`weather`, spec section 2b) declared after the first one's development result and before its own. Run: `sample --workers 2`, then
   `levels --treatment weather --workers 2` (both resume from the files present, log data/logs/all_seasons_weather.log), then `report --treatment weather`.
+- 28 Dec: before any check of the second treatment: risk capped at the calibration's measured maximum per region (one step of exactly 1 carried most of the summed risk). sums_* and sample_* recomputed.

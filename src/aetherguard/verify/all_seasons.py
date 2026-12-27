@@ -32,6 +32,7 @@ from ..hazard.jsonio import dump_json, jsonable
 from ..ingest.imerg_phase import PhaseStore
 from ..live import burden
 from ..live import hardening_dev as D
+from ..live import post_rules_v4 as P
 from ..live import precip_phase as PP
 from ..live import run as live_run
 from ..live.sources import project_path
@@ -80,10 +81,15 @@ def strata_of(periods: np.ndarray, snow: np.ndarray) -> np.ndarray:
     return np.where(snow & (base != 0), STRATA.index("snow"), base).astype(np.int8)
 
 
+def monsoon_ratio(sums: dict[str, dict], risk: str) -> dict[str, float]:
+    """Landslides per unit of summed risk in the monsoon at or above Warning; `risk` is `risk` or `risk_capped`."""
+    return {r: sums["monsoon"][r]["landslides"] / sums["monsoon"][r][risk] for r in REGIONS}
+
+
 def fit_factors(sums: dict[str, dict]) -> dict:
     """The factors of the spec from `sums[stratum][region] = {"risk": summed risk, "landslides": n}`, both over the cell-days
     whose risk is at or above the Warning threshold."""
-    ratio = {r: sums["monsoon"][r]["landslides"] / sums["monsoon"][r]["risk"] for r in REGIONS}
+    ratio = monsoon_ratio(sums, "risk")
     seen = {s: sum(sums[s][r]["landslides"] for r in REGIONS) for s in STRATA[1:]}
     expected = {s: sum(sums[s][r]["risk"] * ratio[r] for r in REGIONS) for s in STRATA[1:]}
     pooled = sum(seen.values()) / sum(expected.values())
@@ -221,11 +227,23 @@ def liquid_shares(y: O.Year, cfg: dict) -> np.ndarray:
     return liquid_share(rain, phase, float(block["min_acc_mm"]))[back]
 
 
+def measured_caps() -> dict[str, float]:
+    """The highest chance the live model's calibration has measured, per region (`run.json` calls it `measured_max`)."""
+    model = live_run.load_live_model(P.v4_cfg(live_run.load_run_config()))
+    return {r: model.region_calibrator.by_region[r].measured_max() for r in REGIONS}
+
+
+def capped_risk(y: O.Year) -> np.ndarray:
+    """(cells, panel days) risk, no higher than the chance measured in the cell's region."""
+    caps = measured_caps()
+    return np.minimum(np.asarray(y.panel["risk"], dtype=np.float64), np.array([caps[r] for r in y.region])[:, None])
+
+
 def weather_features(y: O.Year, card: dict, share: np.ndarray) -> np.ndarray:
     """(cells, panel days, FEATURES); a cell-day without a score has NaN risk and stays NaN."""
     warning = np.array([card[r].as_array()[1] for r in y.region])[:, None]
     with np.errstate(divide="ignore"):
-        log_risk = np.log(np.asarray(y.panel["risk"], dtype=np.float64) / warning)
+        log_risk = np.log(capped_risk(y) / warning)
     return np.stack([log_risk, *(np.log1p(np.asarray(y.panel[f"acc_{w}"], dtype=np.float64)) for w in (1, 3, 7)),
                      np.where(np.isfinite(share), share, 1.0)], axis=-1)
 
@@ -272,6 +290,7 @@ def sums_year(window: str, year: int) -> str:
     risk, strata = y.risk, strata[:, y.first:]
     warning = np.array([card[r].as_array()[1] for r in y.region])[:, None]
     above = y.scored & (np.nan_to_num(risk) >= warning)
+    capped = capped_risk(y)[:, y.first:]
     ci, di = _event_rows(y)
     clean = (y.events["source"] == CLEAN).to_numpy()
     out = {}
@@ -281,7 +300,8 @@ def sums_year(window: str, year: int) -> str:
             cells = y.region == r
             here = above[cells] & (strata[cells] == si)
             ev = clean & (y.region[ci] == r) & (strata[ci, di] == si) & above[ci, di]
-            out[s][r] = {"cell_days": int(here.sum()), "risk": float(risk[cells][here].sum()), "landslides": int(ev.sum())}
+            out[s][r] = {"cell_days": int(here.sum()), "risk": float(risk[cells][here].sum()),
+                         "risk_capped": float(capped[cells][here].sum()), "landslides": int(ev.sum())}
     dump_json(sums_path(window, year), {"year": year, "window": window, "sums": out})
     return f"{window} {year}"
 
@@ -300,7 +320,7 @@ def sample_year(window: str, year: int) -> str:
     drawn = np.random.default_rng([BOOT["seed"], year, WINDOWS.index(window)]).random(use.shape) < 1 / KEEP_ONE_IN
     cells, days = np.nonzero(use & (slide | drawn))
     hit = slide[cells, days]
-    np.savez(sample_path(window, year), z=z[cells, days], period=periods[cells, days], risk=y.risk[cells, days], landslide=hit,
+    np.savez(sample_path(window, year), z=z[cells, days], period=periods[cells, days], risk=capped_risk(y)[:, y.first:][cells, days], landslide=hit,
              region=np.array([REGIONS.index(r) for r in y.region])[cells], weight=np.where(hit, 1.0, float(KEEP_ONE_IN)))
     return f"{window} {year}"
 
@@ -308,13 +328,13 @@ def sample_year(window: str, year: int) -> str:
 def weather_fit(without: int | None = None) -> dict:
     parts = [np.load(sample_path(w, year)) for year in burden.DEV_YEARS if year != without for w in WINDOWS]
     d = {k: np.concatenate([p[k] for p in parts]) for k in ("z", "period", "risk", "landslide", "region", "weight")}
-    ratio = fit_factors(total_sums(without))["monsoon_ratio"]
+    ratio = monsoon_ratio(total_sums(without), "risk_capped")
     expected = d["risk"] * np.array([ratio[r] for r in REGIONS])[d["region"]]
     return fit_weather(d["z"], d["period"], expected, d["landslide"].astype(float), d["weight"])
 
 
 def total_sums(without: int | None = None) -> dict:
-    total = {s: {r: {"cell_days": 0, "risk": 0.0, "landslides": 0} for r in REGIONS} for s in STRATA}
+    total = {s: {r: {"cell_days": 0, "risk": 0.0, "risk_capped": 0.0, "landslides": 0} for r in REGIONS} for s in STRATA}
     for year in burden.DEV_YEARS:
         if year == without:
             continue
