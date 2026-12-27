@@ -193,3 +193,35 @@ New, declared before any number below:
   first day, written by `right_day_alerts`). It is older than the service and does not change while the service runs.
 - One e-value a region and month, bet 0.5, limit 20. A month enters 30 days after it ends, so that late reports are in.
 - The score is reported with the number of storms behind it. It triggers nothing: no alert level depends on it.
+
+## 14. Amendment of 2026-12-27 after the review of the running score (declared before any number below)
+
+What the review found: the first and second form compare the day of a storm with the whole month, so they need the month's alerts not to
+depend on the storm's date. A service that withdraws its alert once a slide is reported breaks that and gains without skill. The live
+version also read lines imported into the log afterwards, and recomputed closed months. The Himalaya at 2% (4.95% of 2,000 year swaps)
+lies above 5% with 100,000. C6 stays failed; the 100,000-history values are printed beside the declared ones.
+
+Third form, a bet settled day by day:
+
+- Unit, storm and calendar law w as in section 12. On day d of the month, given that the storm has not come, its chance under the
+  null is h(d) = w(d) / sum of w from d to the end of the month.
+- S(d) is the share of the storm's places under alert for day d, a(d) the mean of S over d and the 30 days before it (in the archive: those since 1 April of
+  the year; live: those with a statement). The bet multiplies the odds of day d by g(d) = 1 - b + b S(d)/a(d), g = 1 when a(d) = 0, b = 0.5.
+- The storm on day d* pays g(d*) / product over d <= d* of (1 - h(d) + h(d) g(d)). Nothing after d* enters. The month's e-value is the mean over its
+  storms, the score the product over months, the limit 20.
+- The null: given everything known when the alert for a day is issued, the storm comes that day with the calendar's chance.
+- C7: under the year-swap null of section 12, with 100,000 histories, the third form reaches 20 in at most 5% in both regions at 2, 5, 10 and 16.44%.
+- C8: with the real alerts the third form reaches 20 by the end of 2017 in both regions at all four burdens.
+- Shown, no claim since it holds by construction: dates drawn from w and an alert that stands until the storm comes and is then withdrawn, or
+  that is raised only after it; share of 2,000 histories that reach 20 under the second and the third form.
+- No further form is tried on these years. If C7 or C8 fails, it is reported as failed.
+
+Live version, replaces section 13 where they differ:
+
+- Third form. Only lines written at the time of issue (`kind` live) count, the score starts with the first of them, and no score is given when a chain does not verify.
+- The date of a landslide is the earliest of its reports. A landslide with no assessed cell within 10 km is no bet.
+- When a month closes, its landslides, e-values and the checksums of the event files and the calendar are appended to a chained file and never computed
+  again. Reports that arrive later are counted beside the score and do not change it.
+- The page states the assumption, that an alert can itself lead to a report, that two regions give two chances, the result of C7, and the
+  highest value reached.
+- `configs/storm_calendar.json` is written once; a different recomputation stops the program.
