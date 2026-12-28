@@ -92,11 +92,14 @@ await check('alerts: the feed has rows', async () => {
 })
 
 await check('alerts: an alert opens its drawer with the reasons', async () => {
+  // Closing the drawer cancels a history request still under way, so its answer is awaited first.
+  const history = page.waitForResponse((response) => /\/api\/cells\/\d+\/history/.test(response.url()), { timeout: SLOW })
   await page.locator('[data-feed] button[data-index="0"]').click()
   const drawer = page.getByRole('dialog')
   await drawer.waitFor({ timeout: SLOW })
   if ((await drawer.locator('#drawer-title').textContent())?.trim() === '') throw new Error('the drawer has no title')
   await drawer.getByRole('list', { name: 'Why this level' }).waitFor({ timeout: SLOW })
+  await (await history).finished()
   await page.getByRole('button', { name: 'Close alert details' }).click()
   await drawer.waitFor({ state: 'hidden', timeout: 10_000 })
 })
