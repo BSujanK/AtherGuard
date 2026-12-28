@@ -24,3 +24,4 @@ Request (user, 28 December 2026): resolve the out-of-season limits behind the no
 - 28 Dec station check wired (display only): live/station_check.py, run.json `station_check`, API field, drawer. Real try on 27 Dec: 177 of 254 stations with a total by 11:10 IST; Srinagar 111.0 mm, Jammu 88.8 mm.
 - 28 Dec: review of 8c50ebd running; full suite log scratchpad/full.log; preview served on 8795 from scratchpad/prev. Next: fix review findings, ask the user about main + laptop.
 - 28 Dec: all 9 review findings of 8c50ebd fixed (rerun keeps totals, wording, hosted import, trace, time limit, height). Station agreement report unchanged by the decoder fix. Full suite rerun after the fixes: scratchpad/full.log. Waiting on user: main + laptop.
+- 28 Dec 07:51 IST: IMERG Jan-May 2018-2025 download done: 1,130 written, 80 already present, 0 failed; all 1,210 day files on disk, readable. No held-out look taken; needs the user's yes and a new declared plan.
