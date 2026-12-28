@@ -103,7 +103,16 @@ describe('Shell with replay data', () => {
     const tally = await screen.findByRole('list', { name: 'Cells by level' })
     expect(within(tally).getAllByRole('listitem')).toHaveLength(4)
     expect(screen.getByRole('link', { name: 'Open the live map' })).toHaveAttribute('href', '/map')
-    expect(screen.getByRole('link', { name: 'AetherGuard, the story of the chart' })).toHaveAttribute('aria-current', 'page')
+    await settled()
+  })
+
+  it('keeps the bar off the landing page until the live map is opened', async () => {
+    renderApp('/')
+    const bar = () => screen.getByRole('navigation', { name: 'Views' }).closest('[inert]')
+    expect(bar()).not.toBeNull()
+    await userEvent.click(screen.getByRole('link', { name: 'Open the live map' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Live map' })).toBeInTheDocument()
+    expect(bar()).toBeNull()
     await settled()
   })
 

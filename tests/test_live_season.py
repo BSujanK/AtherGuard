@@ -73,19 +73,39 @@ def test_the_statement_gives_each_lead_the_counts_of_its_own_season():
     assert statement["0"]["heldout_detection_decidable"] is True and statement["3"]["heldout_detection_decidable"] is False
     assert statement["3"]["heldout_burden_checked"] is True
     assert "585 development and 83 held-out landslides" in statement["0"]["words"]
-    assert "detection rests on 3 held-out landslides, too few to judge (42 development landslides)" in statement["3"]["words"]
+    assert statement["0"]["measured"] is None
 
 
 def test_the_rest_of_the_year_was_not_checked_on_held_out_years():
     rest = season.season_record(date(2026, 3, 1), {})["statement"]["0"]
     assert rest["season"] == "rest" and rest["months_label"] == "January to May"
     assert rest["heldout_burden_checked"] is False and rest["heldout_detection_decidable"] is False
-    assert "were not checked on held-out years" in rest["words"] and "93 development landslides, 1 held-out" in rest["words"]
+    assert (rest["development_slides"], rest["heldout_licence_clean_slides"]) == (93, 1)
+
+
+@pytest.mark.parametrize("day, label, measured", [
+    (date(2026, 10, 5), "October:", "0.58 times as often per same-day alert (95% interval 0.31 to 0.92, 37 landslides)"),
+    (date(2026, 12, 28), "November to February:", "0.30 times as often per same-day alert (95% interval 0.17 to 0.46, 21 landslides)"),
+    (date(2027, 5, 1), "March to May:", "0.27 times as often per same-day alert (95% interval 0.18 to 0.38, 52 landslides)")])
+def test_outside_the_monsoon_the_words_give_the_rate_measured_for_that_period(day, label, measured):
+    words = season.season_record(day, {})["statement"]["0"]["words"]
+    assert words.startswith(label) and measured in words and "on alert days 1.6 times as often as chance" in words
+
+
+@pytest.mark.parametrize("damage", [None, {"ratio": None}, {"ci95": []}])
+def test_without_a_readable_measured_report_there_is_no_statement_and_the_flag_stays(tmp_path, damage):
+    path = tmp_path / "measured.json"
+    if damage is not None:
+        report = json.loads(live_run.project_path(season.MEASURED_REPORT).read_text(encoding="utf-8"))
+        report["licence_clean"]["today"]["rate_ratio"]["Warning"]["cold"].update(damage)
+        path.write_text(json.dumps(report), encoding="utf-8")
+    record = season.season_record(date(2026, 12, 28), {"season_of_validity": {"measured": str(path)}})
+    assert record["statement"] is None and record["any_outside"] is True
 
 
 def test_the_counts_come_from_the_report_not_from_the_code(tmp_path):
     record = season.season_record(date(2026, 11, 13), report_with(tmp_path, development=7, heldout=2))
-    assert "(7 development landslides)" in record["statement"]["0"]["words"]
+    assert record["statement"]["0"]["development_slides"] == 7
     assert record["statement"]["0"]["heldout_licence_clean_slides"] == 2
 
 
@@ -104,7 +124,7 @@ def test_the_bulletin_adds_the_words_of_each_distinct_flagged_season_once():
     lines = bulletin.season_lines(summary)
     assert "**Outside the validated season (June-September)**" in lines[0]
     assert [line for line in lines if line.startswith("- ")] == ["- " + summary["season_of_validity"]["statement"]["1"]["words"]]
-    mixed = {"season_of_validity": season.season_record(date(2026, 12, 30), {})}        # D, D+1..D+3: October-December, then January
+    mixed = {"season_of_validity": season.season_record(date(2026, 10, 30), {})}        # D, D+1: October, then November
     assert len([line for line in bulletin.season_lines(mixed) if line.startswith("- ")]) == 2
 
 

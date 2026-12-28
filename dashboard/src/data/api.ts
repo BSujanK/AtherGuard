@@ -17,6 +17,7 @@ import {
   type Rain,
   type RainRule,
   type PrecipPhase,
+  type StationCheck,
   type SecondOpinion,
   type RainPayload,
   type SourceEvidence,
@@ -440,6 +441,7 @@ export function parseCellDetail(raw: unknown): CellDetail {
     secondOpinion: parseSecondOpinion(raw.second_opinion),
     season: parseSeason(raw.season),
     precipPhase: parsePrecipPhase(raw.precip_phase),
+    stationCheck: parseStationCheck(raw.station_check),
   }
 }
 
@@ -469,6 +471,23 @@ function parsePrecipPhase(raw: unknown): PrecipPhase | null {
     liquidShare7: finiteOrNull(raw.liquid_share_7),
     mostlySnowBelow: finiteOrNull(raw.mostly_snow_below),
     mostlySnow: typeof raw.mostly_snow === 'boolean' ? raw.mostly_snow : null,
+  }
+}
+
+function parseStationCheck(raw: unknown): StationCheck | null {
+  if (!isObject(raw) || typeof raw.station !== 'string' || typeof raw.near !== 'boolean') return null
+  const [km, measuredMm, radiusKm] = [finiteOrNull(raw.km), finiteOrNull(raw.measured_mm), finiteOrNull(raw.radius_km)]
+  if (km === null || measuredMm === null || radiusKm === null) return null
+  return {
+    station: raw.station,
+    km,
+    higherM: finiteOrNull(raw.higher_m),
+    measuredMm,
+    trace: raw.trace === true,
+    satelliteMm: finiteOrNull(raw.satellite_mm),
+    radiusKm,
+    near: raw.near,
+    allRead: raw.all_read !== false,
   }
 }
 

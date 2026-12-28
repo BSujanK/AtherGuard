@@ -71,6 +71,25 @@ A map with a calendar reaches 94% of the model's gain in ordinary AUC. For the d
 rain. NASA's LHASA v2 scores 0.736 on the days it covers, against 0.731 for the day-trained model and 0.727 for the ordinary one, and
 the intervals of the differences include zero ([report](../reports/phase11_right_day_lhasa.md)).
 
+**The final test, June to December 2018-2025, taken once on 28 December 2026.** 91 licence-clean landslide cell-days in 71 storm clusters. Earlier
+model decisions had used them, and the first claim repeats a known result ([plan](superpowers/specs/2026-12-28-aetherguard-final-test.md),
+[report](../reports/phase14_final_test.md)). Intervals are 98.75%.
+
+| Declared claim | Result | Verdict |
+|---|---|---|
+| The score knows the day (T-AUC above 0.5) | 0.738 (0.647 to 0.815) | supported, a repeat |
+| Place and month alone reach at least 80% of the gain in ordinary AUC | 86% (77% to 96%) | not supported |
+| On the day the model equals one day of rain, within 0.05 | -0.026 (-0.060 to +0.006) | not supported |
+| Warnings hit more landslides than the same alert days at a random date | 65 against 49.2 of 91 | supported, partly known before |
+| The running score of the Emergency alerts reaches 20 | highest 307, last 20.1 | supported, partly known before |
+
+The model scored below plain one-day rain on the day, and the data do not settle whether the difference is real. The same inputs trained to
+tell the day, which beat rain by 0.008 (0.002 to 0.015) on 2007-2017, scored 0.022 below it here (-0.043 to -0.003; described, not a declared claim,
+95%). With Nepal's register the difference is -0.002 (-0.008 to +0.004). So the gain over rain did not carry over to these years. The rain, for the
+models too, is the archived Late record and not what had arrived by the hour of issue. The running score of all
+alerts at Warning or above, which was described and not tested, reached 4.6 and not 20. With Nepal's register added (1,421 cell-days, no licence, decides
+nothing) all five would have been supported.
+
 **What a district warning has been worth.** In the Himalaya from June to September, a landslide was recorded on 1 in 4,129
 district-days below Warning, 1 in 619 at Warning and 1 in 228 at Emergency. Landslide days fell under a warning 1.25 times as
 often (1.16 to 1.34) as the same districts' usual share of warned days explains; in the Western Ghats 1.20 times (1.09 to 1.30).
@@ -88,12 +107,19 @@ They were written down before the results and stay failed.
   end of 2017, and they did not (C8).
 - LHASA's own map should explain 80% of its gain. It explains 55% (L1).
 - The number of landslide days under a warning should be predictable within a factor of 2 in 8 of 11 years. It was in 6 (A3).
+- In the final test on 2018-2025, the map alone was to reach at least 80% of the gain with its whole interval (F2), and the model was to equal
+  one day of rain within 0.05 (F3). Neither was supported.
 - Two ways of counting snow apart from rain failed their criteria, so snow counts as rain
   ([phase 9](../reports/phase9_liquid_rain_trigger.md), [phase split](../reports/phase9_v5_phase_split.md)).
 
 ## Limits to know before using it
 
-- **Season.** The levels were validated on June to September. A run outside those months is marked on every alert.
+- **Season.** The levels were validated on June to September. A run outside those months is marked on every alert, with the rate
+  measured for its period: in 2007-2017 a landslide was recorded 0.58 times as often per Warning or Emergency in October, 0.30 in
+  November to February and 0.27 in March to May as in June to September. Two corrections of the levels were declared, tested and
+  not adopted ([spec](superpowers/specs/2026-12-28-aetherguard-all-season-levels.md)).
+- **Rain on the ground.** A weather station's day total says something about a place up to about 25 km away. About 8% of the scored
+  cells had a reporting station that near on 27 December 2026; elsewhere the rain rests on satellite and gridded data alone.
 - **Ground truth.** 87 held-out slides are few, and records cluster near roads and towns: 77% of the 2007-2017 cell-days lie in the
   half of the domain with more roads.
 - **Forecast days.** v4-static was adopted after a gate on 2022-2024 and a check on 2025, a season with 3 recorded slides.

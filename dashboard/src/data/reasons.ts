@@ -5,7 +5,7 @@
  * as its own words rather than dropped, so a new backend code is visible before this table learns it.
  */
 import { formatDate } from './summary'
-import { GRID_FLAG, type PrecipPhase, type RainRule, type SecondOpinion } from './types'
+import { GRID_FLAG, type PrecipPhase, type RainRule, type SecondOpinion, type StationCheck } from './types'
 
 export interface CodeText {
   label: string
@@ -307,4 +307,18 @@ export function precipPhaseText(p: PrecipPhase): string | null {
   if (p.acc7 === null || p.liquidShare7 === null) return null
   const rain = Math.round(p.liquidShare7 * 100)
   return `Last 7 days: ${mm(p.acc7)} of precipitation, about ${rain}% rain and ${100 - rain}% snow (satellite estimate).`
+}
+
+/** What the nearest weather station measured in the 24 hours to 8:30 am, beside the satellite there; or that it is too far to say. */
+export function stationCheckText(s: StationCheck, day: string): string {
+  if (!s.near) {
+    const km = s.km < s.radiusKm + 1 ? s.km.toFixed(1) : Math.round(s.km)
+    const unread = s.allRead ? '' : ' Not every station bulletin could be read.'
+    return `No weather station within ${s.radiusKm} km has a rain total for this day. The nearest that has, ${s.station}, is ${km} km away, too far to check the rain here.${unread}`
+  }
+  const height =
+    s.higherM === null || Math.abs(s.higherM) < 100 ? '' : ` and ${Math.abs(s.higherM).toLocaleString('en-US')} m ${s.higherM > 0 ? 'higher' : 'lower'}`
+  const measured = s.trace ? 'only a trace of rain' : mm(s.measuredMm)
+  const satellite = s.satelliteMm === null ? '' : ` The satellite estimate the model used was ${mm(s.satelliteMm)} there.`
+  return `The weather station at ${s.station}, ${Math.round(s.km)} km away${height}, measured ${measured} in the 24 hours to 8:30 am on ${formatDate(day)}.${satellite}`
 }

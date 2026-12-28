@@ -49,11 +49,19 @@ reported. On 2007–2017, a map with a calendar and no weather reaches 94% of th
 only with other days of the same month at the same place, the model ranks the landslide day above 73% of them, about as well
 as the day's rain alone (73%) and NASA's LHASA v2 (74% on the days it covers) ([right-day study](reports/phase11_right_day.md)).
 
+**Does that hold in later years?** One final test on June–December 2018–2025, declared first, on 91 landslide cell-days in 71 storm
+clusters. Earlier model decisions had already used them, so these are not unseen events. Three of five claims were supported. The model ranks the
+landslide day above 74% of the month's other days, which repeats a result known before. Warning alerts hit 65 of the 91 cell-days, where the
+same alert days at a random date would hit 49, and the running score of the Emergency alerts passed its limit of 20; the hit counts behind
+these two were partly known. Two claims were not supported: that the map alone reaches at least 80% of the gain (86%, 98.75% interval 77% to 96%), and
+that the model equals one day of rain (0.026 lower, −0.060 to +0.006). The rain is the archived satellite record, not what had arrived by
+11:00 ([final test](reports/phase14_final_test.md)).
+
 **What is a warning worth?** In the Himalaya from June to September, a landslide was recorded on 1 in 4,129 district-days below
 Warning, 1 in 619 at Warning and 1 in 228 at Emergency. Each bulletin prints the record behind its warnings
 ([alert evidence](reports/phase12_alert_evidence.md)).
 
-The numbers of both studies are computed again by one command, and none of 36,611 differed
+The numbers of the right-day study and the alert evidence are computed again by one command, and none of 36,611 differed
 ([how to repeat it](docs/reproducing.md)). The [model card](docs/model-card.md) lists the training data, the limits and the
 declared claims that failed.
 

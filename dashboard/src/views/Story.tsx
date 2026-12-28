@@ -6,6 +6,7 @@ import { formatCount, formatDate, formatPer100k } from '../data/summary'
 import { thresholdsFor } from '../data/thresholds'
 import { LEVELS } from '../data/types'
 import { CHAPTERS, useStory } from '../state/story'
+import { chapterScroll } from './chapterScroll'
 import styles from './Story.module.css'
 
 const LEVEL_KEYS = ['watch', 'warning', 'emergency'] as const
@@ -26,6 +27,7 @@ const scroller = (): HTMLElement | null => document.getElementById('view')
  */
 export default function Story() {
   const root = useRef<HTMLDivElement>(null)
+  const scroll = useRef<ReturnType<typeof chapterScroll> | null>(null)
   const [current, setCurrent] = useState(0)
   const mode = useMode()
   const data = mode.data
@@ -49,20 +51,20 @@ export default function Story() {
       const position = i + Math.min(1, Math.max(0, (y - tops[i]!) / Math.max(1, tops[i + 1]! - tops[i]!)))
       setPosition(position)
       setCurrent(Math.round(position))
-      // Each chapter knows how far it is from the reading position, so its copy can settle in and lift away in CSS.
-      sections.forEach((s, k) => s.style.setProperty('--away', String(Math.min(1, Math.abs(position - k)))))
     }
     measure()
+    const chapters = (scroll.current = chapterScroll(view, sections))
     view.addEventListener('scroll', measure, { passive: true })
     window.addEventListener('resize', measure)
     return () => {
       view.removeEventListener('scroll', measure)
       window.removeEventListener('resize', measure)
+      chapters.dispose()
       leave()
     }
   }, [])
 
-  const goTo = (index: number) => root.current?.querySelector<HTMLElement>(`#${CHAPTERS[index]!.id}`)?.scrollIntoView({ block: 'start' })
+  const goTo = (index: number) => scroll.current?.goTo(index)
 
   return (
     <div className={styles.story} ref={root}>
@@ -79,7 +81,7 @@ export default function Story() {
         </ol>
       </nav>
 
-      <section id="chart" data-chapter className={styles.chapter} data-place="foot">
+      <section id="chart" data-chapter className={styles.chapter}>
         <div className={styles.text}>
           <h1 className={styles.wordmark}>AetherGuard</h1>
           <p className={styles.lede}>The daily landslide chart for the Himalaya and the Western Ghats, plotted every morning.</p>
@@ -94,7 +96,7 @@ export default function Story() {
         </div>
       </section>
 
-      <section id="ground" data-chapter className={styles.chapter} data-place="head">
+      <section id="ground" data-chapter className={styles.chapter}>
         <div className={styles.text}>
           <h2 className={styles.heading}>The ground decides where.</h2>
           {assessed !== null && (
@@ -110,7 +112,7 @@ export default function Story() {
         </div>
       </section>
 
-      <section id="rain" data-chapter className={styles.chapter} data-place="head" data-crop>
+      <section id="rain" data-chapter className={styles.chapter} data-crop>
         <div className={styles.text}>
           <h2 className={styles.heading}>The rain decides when.</h2>
           <p className={styles.body}>
@@ -138,7 +140,7 @@ export default function Story() {
         </div>
       </section>
 
-      <section id="levels" data-chapter className={styles.chapter} data-place="head">
+      <section id="levels" data-chapter className={styles.chapter}>
         <div className={styles.text}>
           <h2 className={styles.heading}>Three lines, each drawn on purpose.</h2>
           <p className={styles.body}>
@@ -182,7 +184,7 @@ export default function Story() {
         </div>
       </section>
 
-      <section id="today" data-chapter className={styles.chapter} data-place="foot">
+      <section id="today" data-chapter className={styles.chapter}>
         <div className={styles.text}>
           <h2 className={styles.heading}>{latest ? <>The chart for {formatDate(latest)}.</> : 'Today’s chart.'}</h2>
           {counts ? (

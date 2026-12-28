@@ -25,32 +25,48 @@
 }
 
 .chapter {
-  --away: 0;
   position: relative;
   display: flex;
   flex-direction: column;
-  /* One chapter fills the scrolling region exactly, however tall the bar above it has wrapped. */
+  justify-content: center;
+  /* One chapter fills the window exactly, so its copy rests in the middle of it. */
   min-height: 100cqh;
   padding: clamp(2.5rem, 7vh, 5rem) clamp(1.25rem, 5vw, 5.5rem);
   scroll-snap-align: start;
+  scroll-snap-stop: always;
+  view-timeline: --chapter block;
 }
 
-/* Copy sits high in some chapters and low in others, so the eye travels down the page as the camera travels the map. */
-.chapter[data-place='head'] {
-  justify-content: flex-start;
+/* The copy rises into place as its chapter arrives and lifts away as it leaves. The browser ties both to the scroll
+   itself; without scroll timelines the copy simply scrolls with its chapter. */
+@supports ((animation-timeline: scroll()) and (animation-range: 0% 100%)) {
+  @media (prefers-reduced-motion: no-preference) {
+    .text,
+    .pair {
+      /* The scroll stretches the second over its range; left out, the build writes 0s and the copy never shows. */
+      animation:
+        arrive 1s linear both,
+        depart 1s linear forwards;
+      animation-timeline: --chapter;
+      animation-range:
+        entry 30% entry 100%,
+        exit 0% exit 70%;
+    }
+  }
 }
 
-.chapter[data-place='foot'] {
-  justify-content: flex-end;
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(3rem);
+  }
 }
 
-/* The copy settles as its chapter reaches the reading position and lifts away as it leaves: one move, driven by scroll. */
-.text,
-.pair {
-  opacity: calc(1 - var(--away) * 1.6);
-  transform: translateY(calc(var(--away) * 2.25rem));
-  filter: blur(calc(var(--away) * 6px));
-  will-change: opacity, transform;
+@keyframes depart {
+  to {
+    opacity: 0;
+    transform: translateY(-3rem);
+  }
 }
 
 .text {
@@ -391,9 +407,7 @@ table + .note {
     );
   }
 
-  .chapter,
-  .chapter[data-place] {
-    justify-content: flex-end;
+  .chapter {
     padding: var(--sp-6) var(--sp-4);
   }
 
@@ -403,20 +417,12 @@ table + .note {
     font-stretch: 108%;
   }
 
-  .pair {
-    margin-bottom: 0;
+  .levels th,
+  .levels td {
+    padding-right: var(--sp-2);
   }
 
   .rail {
     display: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .text,
-  .pair {
-    opacity: 1;
-    transform: none;
-    filter: none;
   }
 }

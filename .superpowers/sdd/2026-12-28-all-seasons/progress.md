@@ -1,0 +1,27 @@
+# All-season levels: ledger
+
+Request (user, 28 December 2026): resolve the out-of-season limits behind the notice "Outside the tested season".
+
+- 2026-12-28 02:4x IST, background: IMERG Late half-hourly, January to May 2018-2025 (data only, no landslide read). Resumable; rerun the same command:
+  `PYTHONPATH=src AETHERGUARD_DATA_DIR=<data> python -m aetherguard.ingest.imerg_hh --run late --start 2018-01-01 --end 2025-05-31 --days 01-01:05-31 --workers 4`
+  Log: `<data>/logs/imerg_hh_jan_may.log`
+
+## Rulings
+- 28 Dec: spec docs/superpowers/specs/2026-12-28-aetherguard-all-season-levels.md committed before any number of the study was computed. The uniform
+  scales of reports/phase8_year_round.md had been read before.
+- 28 Dec: Zenodo 20084989 (Himalaya) is a supporting set only: no trigger, source or accuracy stated.
+- 28 Dec 03:0x: study module src/aetherguard/verify/all_seasons.py. `sums` done (22 files under data/processed/alerts/all_seasons). `levels` resumes from the files
+  present: `python <runner> aetherguard.verify.all_seasons levels --workers 2`, log data/logs/all_seasons_levels.log. In a worktree the runner must map
+  `data/...` to AETHERGUARD_DATA_DIR (live.sources.project_path does not).
+- 28 Dec: first treatment (one factor per period and one for snow) FAILED D3 as declared: 114 of 147 slides kept at Warning or above (77.6%, needed 80%). D1, D2,
+  D4 held. Not adopted. reports/phase13_all_season_levels.json holds it. Development years only; no held-out record read.
+- 28 Dec: stations (July-November 2026): a gauge tells more than the season's average up to 25 km (reports/phase13_station_agreement.json). 191 stations
+  report on most days; 6.5% of the scored cells have one within 25 km.
+- 28 Dec: second treatment (`weather`, spec section 2b) declared after the first one's development result and before its own. Run: `sample --workers 2`, then
+  `levels --treatment weather --workers 2` (both resume from the files present, log data/logs/all_seasons_weather.log), then `report --treatment weather`.
+- 28 Dec: before any check of the second treatment: risk capped at the calibration's measured maximum per region (one step of exactly 1 carried most of the summed risk). sums_* and sample_* recomputed.
+- 28 Dec RESULT, second treatment (weather, risk capped): D1 FALSE (pooled Warning ratio 0.60, lower bound 0.434 < 0.5; per period 0.80/0.52/0.51), D2 true, D3 true (130 of 147 = 88%), D4 true. Not adopted. No third treatment. Live levels unchanged; the notice stays, its words become the measured numbers.
+- 28 Dec station check wired (display only): live/station_check.py, run.json `station_check`, API field, drawer. Real try on 27 Dec: 177 of 254 stations with a total by 11:10 IST; Srinagar 111.0 mm, Jammu 88.8 mm.
+- 28 Dec: review of 8c50ebd running; full suite log scratchpad/full.log; preview served on 8795 from scratchpad/prev. Next: fix review findings, ask the user about main + laptop.
+- 28 Dec: all 9 review findings of 8c50ebd fixed (rerun keeps totals, wording, hosted import, trace, time limit, height). Station agreement report unchanged by the decoder fix. Full suite rerun after the fixes: scratchpad/full.log. Waiting on user: main + laptop.
+- 28 Dec 07:51 IST: IMERG Jan-May 2018-2025 download done: 1,130 written, 80 already present, 0 failed; all 1,210 day files on disk, readable. No held-out look taken; needs the user's yes and a new declared plan.

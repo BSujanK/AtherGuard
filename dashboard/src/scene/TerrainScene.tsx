@@ -104,12 +104,8 @@ function MapWorld({ terrain, model, onMap, onStory, reducedMotion }: WorldProps)
       <RiskLayer texture={riskMap} terrain={terrain} grid={grid} visible={visible} />
       {columns && columns.count > 0 && <AlertColumns columns={columns} reducedMotion={reducedMotion} />}
       {drops && drops.count > 0 && <RainParticles drops={drops} reducedMotion={reducedMotion} />}
-      {onMap && introDone && (
-        <>
-          <MapInteraction window={terrain} field={field} grid={grid} visible={visible} />
-          <QualityWatchdog />
-        </>
-      )}
+      {onMap && introDone && <MapInteraction window={terrain} field={field} grid={grid} visible={visible} />}
+      {(onMap || onStory) && introDone && <QualityWatchdog />}
       {introDone && !onStory && (
         <OrbitControls
           makeDefault

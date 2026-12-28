@@ -299,6 +299,25 @@ export interface CellDetail {
   season: { outside: boolean; months: number[]; words: string | null } | null
   /** Live lead 0: how much of the last 7 days' precipitation fell as snow (null for older runs and forecast leads). */
   precipPhase: PrecipPhase | null
+  /** Live lead 0: the nearest weather station with a total for the day (null for older runs and forecast leads). */
+  stationCheck: StationCheck | null
+}
+
+export interface StationCheck {
+  station: string
+  km: number
+  /** How much higher the station lies than the cell's mean, in m. */
+  higherM: number | null
+  measuredMm: number
+  /** Rain too little to measure was reported. */
+  trace: boolean
+  /** The satellite's rain at the station itself. */
+  satelliteMm: number | null
+  /** How far a station's total says anything about a place, and whether this one is that near. */
+  radiusKm: number
+  near: boolean
+  /** Whether every bulletin of the day was read. */
+  allRead: boolean
 }
 
 export interface PrecipPhase {

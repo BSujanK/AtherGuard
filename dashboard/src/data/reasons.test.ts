@@ -9,6 +9,7 @@ import {
   featureValueText,
   monthRange,
   precipPhaseText,
+  stationCheckText,
   raisedReasons,
   reasonCode,
   REASON_CODES,
@@ -221,5 +222,33 @@ describe('the rain and snow split of the last 7 days, in words', () => {
   it('says nothing when the run has no share for the cell', () => {
     expect(precipPhaseText({ ...phase, liquidShare7: null })).toBeNull()
     expect(precipPhaseText({ ...phase, acc7: null })).toBeNull()
+  })
+})
+
+describe('the nearest weather station, in words', () => {
+  const check = {
+    station: 'Srinagar', km: 4.2, higherM: -240, measuredMm: 111, trace: false, satelliteMm: 71.9, radiusKm: 25, near: true, allRead: true,
+  }
+
+  it('gives the measured total beside the satellite at the station', () => {
+    expect(stationCheckText(check, '2026-12-27')).toMatch(
+      /^The weather station at Srinagar, 4 km away and 240 m lower, measured 111 mm in the 24 hours to 8:30 am on .*27.*\. The satellite estimate the model used was 71.9 mm there\.$/,
+    )
+    const bare = stationCheckText({ ...check, satelliteMm: null, higherM: 40 }, '2026-12-27')
+    expect(bare).toContain('4 km away, measured')
+    expect(bare).not.toContain('satellite')
+  })
+
+  it('does not call a trace of rain zero', () => {
+    expect(stationCheckText({ ...check, measuredMm: 0, trace: true }, '2026-12-27')).toContain('measured only a trace of rain')
+  })
+
+  it('gives no reading from a station too far away to say anything', () => {
+    const far = { ...check, km: 63, near: false }
+    expect(stationCheckText(far, '2026-12-27')).toBe(
+      'No weather station within 25 km has a rain total for this day. The nearest that has, Srinagar, is 63 km away, too far to check the rain here.',
+    )
+    expect(stationCheckText({ ...far, km: 25.3 }, '2026-12-27')).toContain('is 25.3 km away')
+    expect(stationCheckText({ ...far, allRead: false }, '2026-12-27')).toContain('Not every station bulletin could be read.')
   })
 })

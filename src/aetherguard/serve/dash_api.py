@@ -49,7 +49,7 @@ from fastapi.responses import StreamingResponse
 
 from ..alerts.store import ALERTS_DIR, ReplayStore, StoreError
 from ..config import PROJECT_ROOT, data_root, load_config_file
-from ..grid import CELL_DEG
+from ..grid import CELL_DEG, haversine_km
 from . import places as pl
 from . import terrain_grid as tg
 from .jsonsafe import NullNaNJSONResponse, finite_or_none
@@ -548,6 +548,30 @@ def precip_phase_detail(live_dir: Path, day: str, cell_id: int) -> dict | None:
     share = _number(row["liquid_share_7"])
     return {"acc_7": _number(row["acc_7"]), "liquid_7": _number(row["liquid_7"]), "liquid_share_7": share,
             "mostly_snow_below": float(below), "mostly_snow": None if share is None else share < float(below)}
+
+
+def station_check_detail(live_dir: Path, day: str, cell_id: int, lat: float, lon: float) -> dict | None:
+    """The nearest weather station with a rain total for the day (`station_check.json`): its distance, how much higher it lies than
+    the cell's mean, what it measured, what the satellite gave there, whether it is near enough (`radius_km`) to say anything about
+    this place, and whether every bulletin was read. None when the run wrote no such file."""
+    try:
+        record = json.loads((live_dir / day / "station_check.json").read_text(encoding="utf-8"))
+        known = [s for s in record["stations"] if s["measured_mm"] is not None]
+        km = haversine_km(lat, lon, np.array([s["lat"] for s in known]), np.array([s["lon"] for s in known]))
+        k = int(np.argmin(km))
+        station, near = known[k], bool(km[k] <= record["radius_km"])
+        return {"station": station["name"], "km": round(float(km[k]), 1), "higher_m": _higher_m(live_dir / day, cell_id, station),
+                "measured_mm": station["measured_mm"], "trace": station["how"] == "trace", "satellite_mm": station["satellite_mm"],
+                "radius_km": record["radius_km"], "near": near, "all_read": record["all_read"]}
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def _higher_m(run_dir: Path, cell_id: int, station: dict) -> float | None:
+    features = run_dir / "features_D0.parquet"
+    row = _read_cell_row(features, cell_id, ["stat_elev_mean"]) if features.is_file() else None
+    cell = None if row is None or "stat_elev_mean" not in row.index else _number(row["stat_elev_mean"])
+    return None if cell is None or station["elev_m"] is None else round(station["elev_m"] - cell)
 
 
 def forecast_points(live_dir: Path, run_day: str, cell_id: int) -> list[dict]:

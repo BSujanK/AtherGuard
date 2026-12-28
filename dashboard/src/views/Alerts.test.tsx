@@ -894,7 +894,7 @@ describe('certainty, source and capped reasons (spec section 12)', () => {
   })
 
   it('shows what was validated for the season in place of the generic sentence when the run has it', async () => {
-    const words = 'October to December: alert levels were built on June to September.'
+    const words = 'October: a Warning or Emergency is weaker evidence than in June to September.'
     server.use(
       http.get('*/risk/cell/:id', ({ request }) =>
         new URL(request.url).searchParams.get('lead')
@@ -905,8 +905,8 @@ describe('certainty, source and capped reasons (spec section 12)', () => {
     renderAlerts(`/alerts-why?cell=${CELL}&date=2024-07-30`)
     const dialog = await screen.findByRole('dialog')
     const notice = await within(dialog).findByTestId('outside-season')
-    expect(notice).toHaveTextContent(`Outside the tested season. ${words}`)
-    expect(notice).not.toHaveTextContent('less certain than it looks')
+    expect(notice).toHaveTextContent(words)
+    expect(notice).not.toHaveTextContent('Outside the tested season')
   })
 
   it('gives the rain and snow split of the last 7 days and warns when a Warning or Emergency is mostly snow', async () => {
@@ -923,6 +923,20 @@ describe('certainty, source and capped reasons (spec section 12)', () => {
     )
     expect(within(dialog).getByTestId('snow-note')).toHaveTextContent('Most of it fell as snow.')
     expect(within(dialog).getByTestId('snow-note')).toHaveTextContent('this level counts it as rain')
+  })
+
+  it('shows the nearest weather station in place of the empty gauge line', async () => {
+    const station_check = { station: 'Srinagar', km: 4.2, measured_mm: 111, satellite_mm: 71.9, radius_km: 25, near: true }
+    const sensor_trust = { ...cellBody.sensor_trust, n_stations: 0 }
+    server.use(
+      http.get('*/risk/cell/:id', ({ request }) =>
+        new URL(request.url).searchParams.get('lead') ? undefined : HttpResponse.json({ ...cellBody, station_check, sensor_trust }),
+      ),
+    )
+    renderAlerts(`/alerts-why?cell=${CELL}&date=2024-07-30`)
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByTestId('station-check')).toHaveTextContent('The weather station at Srinagar, 4 km away, measured 111 mm')
+    expect(dialog).not.toHaveTextContent('No rain gauge reported')
   })
 
   it('keeps the snow warning for a Warning or Emergency of a mostly snow cell only', async () => {

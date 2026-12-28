@@ -54,7 +54,7 @@ STATE = "BSujanK/aetherguard-state"
 DAYS = int(os.environ.get("DASHBOARD_DAYS", "3"))    # /tmp holds about 250 MB next to the unpacked libraries
 REFRESH_SECONDS = 1800
 DAY_FILES = ("run.json", "freshness.json", "alerts.parquet", "risk_D1.parquet", "risk_D2.parquet", "risk_D3.parquet",
-             "features_D0.parquet", "precip_phase.parquet", "district_warnings.json", "alert_evidence.json")
+             "features_D0.parquet", "precip_phase.parquet", "station_check.json", "district_warnings.json", "alert_evidence.json")
 RECORD_FILES = ("accountability.json", "health.json")        # directly under data/live
 NEWEST_DAY_FILES = ("features_D1.parquet", "features_D2.parquet", "features_D3.parquet")   # forecast rain in the detail
 REPLAY = DATA / "processed" / "alerts" / "replay"     # the live set of the replay store: lead-0 detail and gauges
