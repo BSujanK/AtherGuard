@@ -86,6 +86,8 @@ py -3.13 -m venv .venv
 .venv/Scripts/python -m aetherguard.live run       # writes data/live/<date>/
 ```
 
+Run it after 11:00 IST, when the day's rain is in. Earlier than that, score the day before with `--date YYYY-MM-DD`.
+
 **3. Open the dashboard** at http://127.0.0.1:8790.
 
 ```bash
