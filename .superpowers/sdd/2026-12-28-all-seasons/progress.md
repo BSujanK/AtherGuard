@@ -36,4 +36,14 @@ Request (user, 28 December 2026): resolve the out-of-season limits behind the no
   alert panel, the hover card and the feed, with the "Firm only" filter; the Warnings & record view.
 - Unchanged: levels, the daily run, the API, the issue log. The season wording stays in the run record and the API.
 - Checks: 476 dashboard tests, typecheck, lint, build; smoke test 9 of 9 on the new build against the run of 29 December.
-- Not yet on `main` or the laptop's dashboard.
+- On the laptop's dashboard since 29 December (`4b42acd`); not on `main`.
+
+## 29 December 2026: speed, public dashboard, cloud run (owner's request)
+
+- `c96ece9`, `347bd48`: server answers from memory, cells fetched before they are clicked, no blurs, one fade between views. Click to chart 260-400 ms before, 43-75 ms after.
+- `4edebd1`: `aetherguard.serve.public_site` writes three live days as files (2,204 files, 59 MB); `npm run build:public` reads them; `deploy/vercel/stage.py` builds
+  the folder. Checked against the API: 12 maps, 144 cells, 48 histories, equal apart from IMD rain, which is left out.
+- `1de2557`: `live-daily.yml` waits for 11:00 IST instead of ending an early start (environment `wait-one-hour`, 60 minutes, set by the owner), makes up missed days (D-3..D-1),
+  tries again, fixes package versions (`deploy/cloud/constraints.txt`), publishes the site (secret `VERCEL_TOKEN`, set by the owner).
+  Measured from the run list: from 17 to 23 December no run started between 05:00 and 16:00 IST; first results came between 16:33 and 19:05. No day was lost.
+- Resume: `git log dashboard-landing`; stage with `python deploy/vercel/stage.py <dir>` and `AETHERGUARD_DATA_DIR` at a copy of the state dataset.
