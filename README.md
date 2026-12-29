@@ -46,7 +46,11 @@ three days, and gives each cell a level: Normal, Watch, Warning or Emergency.
 | Right place, on the day of the landslide | **0.911** | 0.790 | 0.772 |
 | Right day, at the place of the landslide | 0.727 | **0.736** | 0.727 |
 
-AetherGuard is clearly better at saying where. On which day, the three are level: the differences are within the uncertainty.
+AetherGuard is better at saying where. On which day, the three are level: the differences are within the uncertainty.
+
+Most of the skill at saying where is knowing the place and the season. On 2007 to 2017, a model given only the ground
+(terrain, land cover, soil) and the month, with no weather, scores 0.881 on the right place, against 0.908 for AetherGuard and 0.771 for one day of rain
+([report](reports/phase11_right_day.md)).
 
 **Landslides caught.** 87 independent landslides from 2018 to 2025, kept out of training ([report](reports/phase8_operating_point_options.md)).
 
@@ -59,8 +63,15 @@ AetherGuard is clearly better at saying where. On which day, the three are level
 The last column shows how much of the area is on alert to get there, measured on 2007 to 2017.
 
 **What an alert is worth.** In the Himalayan monsoon, a landslide was recorded on 1 in 228 district-days at Emergency and 1 in 4,129
-below Warning, which is 18 times as often ([report](reports/phase12_alert_evidence.md)). In the final test on 2018 to 2025, Warnings hit
-65 of 91 landslide cell-days, where the same alert days at random dates of the month would hit 49 ([report](reports/phase14_final_test.md)).
+below Warning, which is 18 times as often ([report](reports/phase12_alert_evidence.md)).
+
+**The final test.** Five claims were declared before one last test on June to December 2018 to 2025, with 91 landslide cell-days that earlier
+model decisions had already used. Three were supported and two were not ([report](reports/phase14_final_test.md)).
+
+- Supported: the score knows the day better than chance, Warnings hit 65 of the 91 where the same alert days at random dates of the month
+  would hit 49, and the running score of the Emergency alerts passed its mark.
+- Not supported: that place and month alone give at least 80% of the skill (86%, interval 77% to 96%), and that the model equals one day
+  of rain on the right day. It scored 0.738 against 0.763 for the rain, a gap within the uncertainty.
 
 **Know the limits.** The levels were tested on June to September. Landslide records are few and cluster near roads and towns.
 The live service began on 16 October 2026, too recently to judge its hit rate. The [model card](docs/model-card.md) has the full account.
