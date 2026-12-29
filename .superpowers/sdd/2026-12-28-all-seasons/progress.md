@@ -47,3 +47,12 @@ Request (user, 28 December 2026): resolve the out-of-season limits behind the no
   tries again, fixes package versions (`deploy/cloud/constraints.txt`), publishes the site (secret `VERCEL_TOKEN`, set by the owner).
   Measured from the run list: from 17 to 23 December no run started between 05:00 and 16:00 IST; first results came between 16:33 and 19:05. No day was lost.
 - Resume: `git log dashboard-landing`; stage with `python deploy/vercel/stage.py <dir>` and `AETHERGUARD_DATA_DIR` at a copy of the state dataset.
+
+### Same day, evening: deployed and rehearsed
+
+- Laptop dashboard on `050a0a7` (branch `hide-task-windows`), restarted, smoke test 9 of 9.
+- Public dashboard deployed by hand from the cloud run's results of 27-29 December: https://aetherguard-xi.vercel.app (Vercel project `aetherguard`, build 2b439779d2624219).
+  Smoke test 9 of 9 on the live address. It stays at 29 December until `live-daily.yml` is on `main` and `VERCEL_TOKEN` is set, or it is deployed by hand again.
+- Missed-day rehearsal: 28 December removed from a copy, then run on 29 December. Published with 4 leads, logged as line 25 with its real issue time, 0 CAP messages.
+  Against the day's own run: D0 and D+1 risks identical or nearly, levels equal in 99.87% (D0), 100% (D+1), 97.79% (D+2) and 98.56% (D+3) of cells.
+- Not tested: the new workflow on GitHub itself (it has to be on `main` first), the one-hour wait, the site job with a token.

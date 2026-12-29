@@ -19,6 +19,10 @@
   gap: var(--sp-1);
 }
 
+.region select {
+  min-width: 10rem;
+}
+
 .search span,
 .region span {
   color: var(--text-3);
