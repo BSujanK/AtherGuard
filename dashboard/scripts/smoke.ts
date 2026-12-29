@@ -93,7 +93,7 @@ await check('alerts: the feed has rows', async () => {
 
 await check('alerts: an alert opens its drawer with the reasons', async () => {
   // Closing the drawer cancels a history request still under way, so its answer is awaited first.
-  const history = page.waitForResponse((response) => /\/api\/cells\/\d+\/history/.test(response.url()), { timeout: SLOW })
+  const history = page.waitForResponse((response) => /\/history[/?]/.test(response.url()), { timeout: SLOW })
   await page.locator('[data-feed] button[data-index="0"]').click()
   const drawer = page.getByRole('dialog')
   await drawer.waitFor({ timeout: SLOW })

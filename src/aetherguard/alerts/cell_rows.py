@@ -2,7 +2,7 @@
 
 A run's tables are one parquet row group each, so a filtered read of a single cell unpacks about 70 MB of reasons and
 contributions. The first read of a file therefore keeps it in memory as compressed blocks of `BLOCK_ROWS` rows, and a lookup
-unpacks one block. A file that changes on disk is packed again.
+unpacks one block, which is kept for the next lookup: neighbouring cells lie together. A file that changes on disk is packed again.
 """
 from __future__ import annotations
 
@@ -31,21 +31,26 @@ class PackedTable:
     def __init__(self, path: Path) -> None:
         table = pq.read_table(path).combine_chunks()
         self.names = table.column_names
-        self.cells = table["cell_id"].to_numpy()
+        self.places = {int(cell): place for place, cell in reversed(list(enumerate(table["cell_id"].to_pylist())))}
+        self.open_block: tuple[int, list[dict]] = (-1, [])
         sink = pa.BufferOutputStream()
         with pa.ipc.new_file(sink, table.schema, options=pa.ipc.IpcWriteOptions(compression="zstd")) as writer:
             writer.write_table(table, max_chunksize=BLOCK_ROWS)
         self.buffer = sink.getvalue()
 
     def row(self, cell_id: int, columns: list[str] | None) -> pd.Series | None:
-        found = np.flatnonzero(self.cells == cell_id)
-        if not found.size:
+        place = self.places.get(int(cell_id))
+        if place is None:
             return None
-        block, offset = divmod(int(found[0]), BLOCK_ROWS)
-        batch = pa.ipc.open_file(self.buffer).get_batch(block).slice(offset, 1)
+        block, offset = divmod(place, BLOCK_ROWS)
+        held, rows = self.open_block                      # one assignment and one read, so threads may share the table
+        if held != block:
+            rows = pa.ipc.open_file(self.buffer).get_batch(block).to_pandas().to_dict("records")
+            self.open_block = (block, rows)
+        row = rows[offset]
         if columns is not None:
-            batch = batch.select(["cell_id", *(c for c in columns if c in self.names and c != "cell_id")])
-        return batch.to_pandas().iloc[0]
+            row = {c: row[c] for c in ("cell_id", *columns) if c in row}
+        return pd.Series(row, name=0)
 
 
 _tables: OrderedDict[str, tuple[Stamp, PackedTable]] = OrderedDict()

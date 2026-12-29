@@ -1,3 +1,4 @@
+import { getFromSite, PUBLIC_SITE } from './publicSite'
 import {
   type Basemap,
   type BasemapPayload,
@@ -220,6 +221,7 @@ export function countCodes(codes: Uint8Array, size: number): number[] {
 }
 
 export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
+  if (PUBLIC_SITE) return (await getFromSite(path, signal)) as T
   const url = new URL(path, window.location.origin)
   let res: Response
   try {

@@ -3,8 +3,10 @@ import { defineConfig } from 'vitest/config'
 
 const API_ORIGIN = process.env.AETHERGUARD_API_ORIGIN ?? 'http://127.0.0.1:8790'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react()],
+  // `--mode public`: the build for a file host, see src/data/publicSite.ts.
+  define: mode === 'public' ? { 'import.meta.env.VITE_PUBLIC_SITE': JSON.stringify('1') } : {},
   server: {
     proxy: {
       '/api': { target: API_ORIGIN, changeOrigin: true },
@@ -35,4 +37,4 @@ export default defineConfig({
     css: false,
     restoreMocks: true,
   },
-})
+}))

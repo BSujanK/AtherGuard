@@ -1,3 +1,4 @@
+import { PUBLIC_SITE } from '../data/publicSite'
 import { formatDayMonth } from '../data/summary'
 import type { CellHistory } from '../data/types'
 import type { ChartOption } from './EChart'
@@ -34,7 +35,7 @@ export function buildRainHistoryOption(history: CellHistory): ChartOption {
     xAxis: { type: 'category', data: history.dates.map(formatDayMonth), boundaryGap: false, axisLabel: { color: TEXT_3, fontSize: 11 } },
     yAxis: { type: 'value', name: 'mm/day', min: 0, axisLabel: { color: TEXT_3, fontSize: 11 }, nameTextStyle: { color: TEXT_3, fontSize: 11 } },
     series: [
-      line('IMD', SOURCE_COLORS.imd, 'circle', history.rain.imd),
+      ...(PUBLIC_SITE ? [] : [line('IMD', SOURCE_COLORS.imd, 'circle', history.rain.imd)]), // the public files carry no IMD rain
       line(satelliteName(history.set), SOURCE_COLORS.satellite, 'rect', history.rain.satellite),
       line('Trusted gauges', SOURCE_COLORS.gauges, 'triangle', history.rain.gauges),
     ],
@@ -45,7 +46,7 @@ export function rainHistorySummary(history: CellHistory): string {
   const last = history.dates.length - 1
   const at = (v: (number | null)[]) => (v[last] === null || v[last] === undefined ? 'not available' : `${v[last]!.toFixed(1)} mm`)
   return (
-    `${history.dates.length} days to ${history.dates[last] ?? 'n/a'}; latest IMD ${at(history.rain.imd)}, ` +
+    `${history.dates.length} days to ${history.dates[last] ?? 'n/a'}; latest ${PUBLIC_SITE ? '' : `IMD ${at(history.rain.imd)}, `}` +
     `${satelliteName(history.set)} ${at(history.rain.satellite)}, trusted gauges ${at(history.rain.gauges)}`
   )
 }

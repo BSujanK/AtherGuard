@@ -2,6 +2,7 @@ import { satelliteName } from '../../charts/rainHistoryOption'
 import type { RainBar } from '../../charts/sourcesOption'
 import { formatDate } from '../../data/summary'
 import { forecastShortName } from '../../data/forecastSource'
+import { PUBLIC_SITE } from '../../data/publicSite'
 import type { CellDetail, SourceEvidence } from '../../data/types'
 
 export interface RainRow extends RainBar {
@@ -41,7 +42,7 @@ export function rainRows(detail: RainInput): RainRow[] {
   const sources = forecast ? (detail.forecastRain?.observed ?? NO_EVIDENCE) : detail.sources
   const through = forecast ? ` on ${formatDate(detail.forecastRain?.observedDate ?? detail.issuedDate)}` : ' on this day'
   const target = forecast ? (detail.forecastRain?.days.find((d) => d.date === detail.targetDate) ?? null) : null
-  return [
+  const rows: RainRow[] = [
     {
       key: 'satellite',
       label: satellite,
@@ -75,4 +76,5 @@ export function rainRows(detail: RainInput): RainRow[] {
         : `${model} forecast rain is only used for the D+1 to D+3 forecasts and is not stored per cell`,
     },
   ]
+  return PUBLIC_SITE ? rows.filter((row) => row.key !== 'imd') : rows // the public files carry no IMD rain
 }

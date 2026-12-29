@@ -6,13 +6,15 @@ import './fonts.css'
 import './styles/tokens.css'
 import './styles/global.css'
 import { createAppRouter } from './app/router'
+import { PUBLIC_SITE, watchSite } from './data/publicSite'
 import { connectStream } from './data/stream'
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
 })
 
-connectStream(queryClient)
+if (PUBLIC_SITE) watchSite(queryClient)
+else connectStream(queryClient)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
