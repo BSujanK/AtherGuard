@@ -20,7 +20,7 @@ freezes the models, and a daily live run that scores today and the next three da
 4. **Alerts.** Risk thresholds set Normal, Watch, Warning and Emergency. A rain rule, hysteresis, a blind-sensor
    escalation and a confidence check are applied on top (`post_rules`), and every cell gets its reasons. From October to
    December the uncertain-high raise to Watch is off (`year_round`). Days outside June to September, the validated
-   season, are marked in the run and on the dashboard.
+   season, are marked in the run and in its bulletin.
 5. **Audit and publish.** The day is re-derived from its stored inputs by an independent audit
    (`src/aetherguard/live/audit*.py`); a broken rule is reported, not hidden. The run then writes `run.json`, the alert
    tables per lead, a bulletin and the API's store under `data/live/<date>/`.

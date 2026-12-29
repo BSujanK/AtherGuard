@@ -309,11 +309,3 @@
   color: var(--text);
   text-align: right;
 }
-
-.hoverFacts [data-certainty='firm'] {
-  color: var(--neon-lime);
-}
-
-.hoverFacts [data-certainty='depends'] {
-  color: var(--warn);
-}

@@ -80,7 +80,7 @@ export default function MapControls({ model }: { model: MapModel }) {
               <label
                 key={l}
                 className={styles.chip}
-                title={disabled ? status.reason : l > 0 ? 'Forecast: each cell is Firm or Depends on the rain forecast' : undefined}
+                title={disabled ? status.reason : l > 0 ? 'Forecast, not an observation' : undefined}
               >
                 <input
                   type="radio"

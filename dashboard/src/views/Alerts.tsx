@@ -178,7 +178,7 @@ export default function Alerts() {
           ? 'Lead D0: the day\u2019s observed rain.'
           : `Lead ${LEAD_LABELS[lead]}: forecast for ${formatWeekday(date === null ? null : addDays(date, lead))}, issued ${formatDayMonth(date)}.${
               grid.data?.forecast?.label ? ` Forecast rain: ${grid.data.forecast.label}.` : ''
-            } Each cell is Firm (rain already fallen sets the level) or Depends on the rain forecast.`}
+            }`}
         {counts && source && (
           <>
             {' '}

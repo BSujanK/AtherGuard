@@ -18,7 +18,7 @@ export default function LeadSwitch({ value, available, onChange, name }: LeadSwi
       {LEAD_LABELS.map((text, lead) => {
         const enabled = available.includes(lead)
         return (
-          <label key={text} className={styles.option} title={enabled ? (lead > 0 ? 'Forecast: each cell says whether its level is firm or depends on the rain forecast' : undefined) : `${text} was not published for this date`}>
+          <label key={text} className={styles.option} title={enabled ? (lead > 0 ? 'Forecast, not an observation' : undefined) : `${text} was not published for this date`}>
             <input type="radio" name={name} checked={value === lead} disabled={!enabled} onChange={() => onChange(lead)} />
             <span>{text}</span>
           </label>

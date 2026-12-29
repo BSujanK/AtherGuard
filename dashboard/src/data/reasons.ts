@@ -272,17 +272,6 @@ export function featureValueText(feature: string, value: number | null): string 
   return text
 }
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-
-/** "June to September" for consecutive months, else the months listed. */
-export function monthRange(months: readonly number[]): string {
-  const sorted = [...months].filter((m) => m >= 1 && m <= 12).sort((a, b) => a - b)
-  if (sorted.length === 0) return 'part of the year'
-  const consecutive = sorted.every((m, i) => i === 0 || m === sorted[i - 1]! + 1)
-  if (consecutive && sorted.length > 1) return `${MONTHS[sorted[0]! - 1]} to ${MONTHS[sorted[sorted.length - 1]! - 1]}`
-  return sorted.map((m) => MONTHS[m - 1]).join(', ')
-}
-
 const mm = (v: number) => `${v.toLocaleString('en-US', { maximumFractionDigits: 1 })} mm`
 const times = (v: number) => `${v.toLocaleString('en-US', { maximumSignificantDigits: 2 })}×`
 
@@ -299,8 +288,6 @@ export function secondOpinionText(s: SecondOpinion): string {
   const range = s.agreeLo !== null && s.agreeHi !== null ? `; anything from ${times(s.agreeLo)} to ${times(s.agreeHi)} counts as agreeing` : ''
   return `${when}: ${totals}${ratio}${range}.`
 }
-
-export const SNOW_NOTE = 'Most of it fell as snow. Fresh snow rarely triggers a landslide when it falls; this level counts it as rain.'
 
 /** The satellite's rain/snow split of the last 7 days' precipitation, in words; null when the run has no share for the cell. */
 export function precipPhaseText(p: PrecipPhase): string | null {

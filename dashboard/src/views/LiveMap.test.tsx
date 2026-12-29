@@ -377,7 +377,6 @@ describe('hover card content', () => {
     const grid = decodeGrid(gridPayload)
     expect(describeCell(grid, 109, null, null, true)!.odds!.sentence).toBe('About 1 in 1 chance of a landslide in this 5 km cell today')
     expect(describeCell(grid, 109)!.odds!.sentence).toMatch(/cell on Mon 5 Aug$/)
-    expect(describeCell(grid, 109)!.certainty).toBeNull()
   })
 
   it('gives no chance for a rain-capped cell, and shows its risk as the model estimate', () => {
@@ -402,19 +401,6 @@ describe('hover card content', () => {
     const grid = decodeGrid({ ...gridPayload, risk: f32ToBase64([0, 0.02, 0.03, 0.04, 0.2, 0.25, 0.3, 0.5, 0.6, NaN]) })
     expect(describeCell(grid, 100)!.odds).toBeNull()
     expect(describeCell(grid, 109)!.odds).toBeNull()
-  })
-
-  it('names Firm or Depends and the rain source for a forecast cell', () => {
-    const grid = decodeGrid({
-      ...gridPayload,
-      lead: 2,
-      certainty: bytesToBase64(new Uint8Array([1, 1, 1, 1, 1, 1, 1, 1, 2, 2])),
-      level_min: bytesToBase64(new Uint8Array([0, 0, 0, 0, 1, 1, 1, 2, 1, 1])),
-      level_max: bytesToBase64(new Uint8Array([0, 0, 0, 0, 1, 1, 1, 2, 2, 3])),
-      forecast: { source: 'ecmwf_hres', label: 'ECMWF IFS HRES (CC BY 4.0)', mapped: false, fallback: false, cycle: null, attribution: 'a' },
-    })
-    expect(describeCell(grid, 107)!.certainty).toMatchObject({ headline: 'Firm', why: 'set by rain already fallen' })
-    expect(describeCell(grid, 109)!.certainty!.headline).toBe('Depends on rain forecast (Watch–Emergency)')
   })
 
   it('is null for a cell the grid does not hold', () => {
