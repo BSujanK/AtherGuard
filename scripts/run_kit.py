@@ -68,12 +68,12 @@ be checked against the source before the file is redistributed or cited.
 
 | Files | Source | Licence | Required attribution | Read from |
 |---|---|---|---|---|
-| `processed/hazard/model_v3_live`, `model_v4_live`, `model_v4_static_live`, `processed/integrity/model`, `processed/alerts/**.json`, `processed/features/cell_regions.parquet`, `processed/features/samples/samples_manifest.json` | AetherGuard (this project) | MIT, the text below | The copyright notice below | `LICENSE` of the repository |
+| `processed/hazard/model_v3_live`, `model_v4_live`, `model_v4_static_live`, `processed/integrity/model`, `processed/alerts/**.json` except `district_cap/`, `processed/features/cell_regions.parquet`, `processed/features/samples/samples_manifest.json` | AetherGuard (this project) | MIT, the text below | The copyright notice below | `LICENSE` of the repository |
 | `processed/terrain/cell_terrain.parquet`; `ter_steep25`, `ter_steep35` of `cell_static.parquet` | Copernicus DEM GLO-90 (ESA / Copernicus) | Free with attribution | Credit ESA / Copernicus; the exact wording is unverified | `docs/data.md`, `static_w5.LICENCES` |
 | `lc_*` columns of `cell_static.parquet` | ESA WorldCover 2021 v200 | CC BY 4.0 | Credit ESA WorldCover; the exact wording is unverified | `docs/data.md`, `static_w5.LICENCES` |
 | `soil_*` columns of `cell_static.parquet` | ISRIC SoilGrids 2.0 | CC BY 4.0 | Credit ISRIC SoilGrids; the exact wording is unverified | `docs/data.md`, `static_w5.LICENCES` |
 | `road_density` column of `cell_static.parquet` | GRIP4 total road density | Not redistributed: the column is NaN in this kit. Public listings name different licences for it (CC0, CC BY 4.0) | none | `docs/data.md`, `static_w5.LICENCES` |
-| `processed/districts/cell_districts.parquet` | geoBoundaries (gbOpen) district polygons, from OpenStreetMap | ODbL 1.0 | Contains information from geoBoundaries (gbOpen) and OpenStreetMap contributors, made available under the ODbL 1.0 | `reports/phase8_operating_point_options.md` |
+| `processed/districts/cell_districts.parquet`, `processed/alerts/district_cap/rule_alternative.json` | geoBoundaries (gbOpen) district polygons: India (Pathways Data, lgdirectory.gov.in), Nepal and Bhutan (Wikimedia Commons) | ODbL 1.0; the boundaries of Nepal are in the public domain and those of Bhutan CC BY 3.0 | Contains information from geoBoundaries (gbOpen) and OpenStreetMap contributors, made available under the ODbL 1.0; Bhutan: credit to author 'Babbage' | `docs/data.md`, the `attribution` line of the rule file |
 | `processed/basemap/india_basemap.npz`, `.json` | NOAA NCEI ETOPO 2022 (elevation), Natural Earth (country outlines) | NOAA NCEI open data, public domain; Natural Earth, public domain | none stated | `india_basemap.json` (ETOPO), `samples_manifest.json` (Natural Earth) |
 | `processed/rain/imerg_late_*.npy`, `imerg_early_*.npy`, their `*_index.json`, `processed/imerg_intensity/late/**`, `live/cache/imerg_climatology.npz` | NASA GPM IMERG V07 (Late and Early runs) | NASA open data (a free Earthdata login is needed to download more of it) | Required wording unverified; cite NASA GPM IMERG V07 | `docs/data.md` |
 | `processed/rain/forecast_maps.json` | Quantile maps fitted from NOAA GFS and ECMWF IFS open-data forecasts against IMERG | GFS: public domain; ECMWF IFS open data: CC BY 4.0; IMERG as above | Credit ECMWF; the exact wording is unverified | `docs/data.md` |
@@ -106,8 +106,9 @@ MODELS = (
 GROUPS = (
     ("Models: v3-live, v4-live, v4-static-live", ("processed/hazard/",), "AetherGuard, MIT"),
     ("Sensor-integrity engine", ("processed/integrity/",), "AetherGuard, MIT"),
+    ("Districts: cell table and warning rule", ("processed/districts/", "processed/alerts/district_cap/"),
+     "geoBoundaries (gbOpen) and OpenStreetMap contributors, ODbL 1.0"),
     ("Alert configuration", ("processed/alerts/",), "AetherGuard, MIT"),
-    ("District of each cell", ("processed/districts/",), "geoBoundaries (gbOpen) and OpenStreetMap contributors, ODbL 1.0"),
     ("Cell regions and samples manifest", ("processed/features/cell_regions", "processed/features/samples/"),
      "AetherGuard, MIT"),
     ("Static layers per cell", ("processed/features/static_w5/",), "ESA WorldCover, ISRIC SoilGrids, Copernicus DEM"),
