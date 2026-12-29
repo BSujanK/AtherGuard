@@ -7,7 +7,6 @@ import {
   cappedExplanation,
   featureLabel,
   featureValueText,
-  monthRange,
   precipPhaseText,
   stationCheckText,
   raisedReasons,
@@ -190,7 +189,7 @@ describe('heavy-rain codes named after a cause', () => {
   })
 })
 
-describe('the rain comparison and the validated season, in words', () => {
+describe('the rain comparison, in words', () => {
   it('names the compared day, both totals, which source saw more and the agreeing range', () => {
     const text = secondOpinionText({ checkDay: '2026-11-28', imd3: 105.55, satellite3: 44.11, ratio3: 2.362, agreeLo: 0.1248, agreeHi: 13.47 })
     expect(text).toContain('3 days to 28 Nov 2026')
@@ -204,15 +203,10 @@ describe('the rain comparison and the validated season, in words', () => {
       'IMD had no value',
     )
   })
-
-  it('reads the validated months as a range', () => {
-    expect(monthRange([6, 7, 8, 9])).toBe('June to September')
-    expect(monthRange([7, 1])).toBe('January, July')
-  })
 })
 
 describe('the rain and snow split of the last 7 days, in words', () => {
-  const phase = { acc7: 46, liquid7: 34, liquidShare7: 0.74, mostlySnowBelow: 0.5, mostlySnow: false }
+  const phase = { acc7: 46, liquid7: 34, liquidShare7: 0.74 }
 
   it('gives the total and the rounded rain and snow shares, which add to 100', () => {
     expect(precipPhaseText(phase)).toBe('Last 7 days: 46 mm of precipitation, about 74% rain and 26% snow (satellite estimate).')

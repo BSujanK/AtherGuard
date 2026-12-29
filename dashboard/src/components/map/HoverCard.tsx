@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useMode, usePlaces } from '../../data/hooks'
 import { raisedReasons } from '../../data/reasons'
-import { gridCertainty, sourceName } from '../../data/certainty'
+import { sourceName } from '../../data/forecastSource'
 import { daysAgo, describeOdds, describePlace, describeRisk, MODEL_ESTIMATE, oddsOptions, oddsWhen } from '../../data/summary'
 import { CONFIDENCES, type Grid, LEVELS, type Places, type Thresholds } from '../../data/types'
 import { LEVEL_HEX } from '../../scene/levelColors'
@@ -30,8 +30,6 @@ export function describeCell(grid: Grid, cell: number, thresholds?: Thresholds |
     odds: describeOdds(grid.risk[index]!, oddsWhen(grid.date, grid.lead, today), oddsFor),
     /** The rain trigger capped this cell: its risk is shown only as the model's estimate. */
     capped: oddsFor.capped === true,
-    /** Forecast leads: "Firm" or "Depends on rain forecast (Watch–Warning)" with a line on why; null for D0. */
-    certainty: gridCertainty(grid, index),
     confidence: CONFIDENCES[grid.confidence[index]! as 0 | 1 | 2] ?? 'Unknown',
     /** Why the level is above the risk band, when the grid says so (blind escalation, hysteresis hold). */
     reasons: raisedReasons(grid.flags?.[index] ?? 0),
@@ -99,15 +97,7 @@ export default function HoverCard({ grid }: { grid: Grid | undefined }) {
             <dt>Forecast</dt>
             <dd>
               D+{grid!.lead}
-              {info.certainty ? (
-                <>
-                  {' '}
-                  <strong data-certainty={info.certainty.kind}>{info.certainty.headline}</strong>
-                  <span className={styles.hoverSub}>{info.certainty.why}</span>
-                </>
-              ) : (
-                <span className={styles.hoverSub}>a forecast, not an observation</span>
-              )}
+              <span className={styles.hoverSub}>a forecast, not an observation</span>
               {sourceName(grid!.forecast) && <span className={styles.hoverSub}>Rain: {sourceName(grid!.forecast)}</span>}
             </dd>
           </div>

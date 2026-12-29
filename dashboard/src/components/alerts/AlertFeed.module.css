@@ -367,21 +367,6 @@
   border: 1.5px solid var(--text-3);
 }
 
-.certaintyTag {
-  overflow: hidden;
-  font-size: var(--fs-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.certaintyTag[data-certainty='firm'] {
-  color: var(--neon-lime);
-}
-
-.certaintyTag[data-certainty='depends'] {
-  color: var(--warn);
-}
-
 .none {
   padding: var(--sp-7) var(--sp-5);
   color: var(--text-2);

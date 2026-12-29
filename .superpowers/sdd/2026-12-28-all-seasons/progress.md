@@ -29,3 +29,11 @@ Request (user, 28 December 2026): resolve the out-of-season limits behind the no
 - 29 Dec: the lead proposed a test of "count only the rain share" on 2007-2017 and the user said yes. NOT RUN: it exists. `phase9_liquid_rain_trigger.md` (rain minimum on liquid rain, 2 of 5 criteria) and `phase9_v5_phase_split.md` (model on liquid and solid inputs, 3 of 6) both failed, and spec section 2b rules out a third level correction on these years.
   Read from the saved sums (`phase13_all_season_levels_weather.json`, Himalaya, October to May, cell-days with risk at or above the Warning threshold; exact Poisson 95% intervals): mostly snow 11 landslides in 296,431 cell-days, 37 per million [19, 66]; mostly rain in November-February 14, 43 [24, 73]; in March-May 40, 30 [21, 40]; June-September 702, 115 [107, 124]. The slope on the liquid share in the weather fit is -0.05 per standard deviation. So mostly-snow alerts are not shown to be weaker than other out-of-season alerts; the season is what matters. No level change follows.
   Open for the user: the drawer's sentence "Fresh snow rarely triggers a landslide when it falls" suggests a discount these numbers do not show.
+
+## 29 December 2026: alert panel shows the final level only (owner's request)
+
+- Removed from the dashboard: the season and snow notices beside the level; the "Firm" / "Depends on rain forecast" tag in the
+  alert panel, the hover card and the feed, with the "Firm only" filter; the Warnings & record view.
+- Unchanged: levels, the daily run, the API, the issue log. The season wording stays in the run record and the API.
+- Checks: 476 dashboard tests, typecheck, lint, build; smoke test 9 of 9 on the new build against the run of 29 December.
+- Not yet on `main` or the laptop's dashboard.

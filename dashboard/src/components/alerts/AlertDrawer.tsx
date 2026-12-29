@@ -3,17 +3,15 @@ import { lazy, type ReactNode, Suspense, useCallback, useRef, useState } from 'r
 import { createPortal } from 'react-dom'
 import { ApiError } from '../../data/api'
 import { queryKeys, useCell, useCellHistory, useGrid, useMode, usePlaces } from '../../data/hooks'
-import { describeCertainty, forecastShortName, sourceName } from '../../data/certainty'
+import { forecastShortName, sourceName } from '../../data/forecastSource'
 import {
   cappedExplanation,
   confidenceCause,
   confidenceMeaning,
-  monthRange,
   precipPhaseText,
   stationCheckText,
   reasonCode,
   secondOpinionText,
-  SNOW_NOTE,
 } from '../../data/reasons'
 import {
   addDays,
@@ -91,7 +89,6 @@ function LevelSection({
     disagrees: detail.confidenceCauses.includes('ensemble_disagrees'),
     measuredMax: thresholds?.measured_max,
   })
-  const certainty = describeCertainty(detail.certainty, detail.levelMin, detail.levelMax)
   const capped = cappedExplanation(detail.reasonCodes, detail.rainRule)
   const phase = detail.lead === 0 && detail.precipPhase ? precipPhaseText(detail.precipPhase) : null
   return (
@@ -101,31 +98,14 @@ function LevelSection({
         <strong>{LEVELS[detail.level]}</strong>
         {held && <span className={styles.muted}>(risk alone gives {detail.rawLevel})</span>}
       </p>
-      {detail.season?.outside && (
-        <p className={styles.notice} data-testid="outside-season">
-          {detail.season.words ??
-            `Outside the tested season. The model and its alert levels were tested on ${monthRange(detail.season.months)} only; in other months a level is less certain than it looks.`}
-        </p>
-      )}
       {phase && (
         <p className={styles.muted} data-testid="precip-phase">
           {phase}
         </p>
       )}
-      {phase && detail.precipPhase?.mostlySnow && detail.level >= 2 && (
-        <p className={styles.notice} data-testid="snow-note">
-          {SNOW_NOTE}
-        </p>
-      )}
       {capped && (
         <p className={styles.capped} data-testid="capped-reason">
           {capped}
-        </p>
-      )}
-      {certainty && (
-        <p className={styles.certainty} data-certainty={certainty.kind} data-testid="certainty">
-          <strong>{certainty.headline}</strong>
-          <span className={styles.muted}>{certainty.why}</span>
         </p>
       )}
       {odds && (
@@ -184,16 +164,12 @@ function LevelSection({
   )
 }
 
-/** The header badge of a forecast: Firm, or Depends on rain forecast with the levels it can take. */
-function CertaintyBadge({ detail }: { detail: CellDetail | undefined }) {
-  const certainty = detail ? describeCertainty(detail.certainty, detail.levelMin, detail.levelMax) : null
-  if (!certainty) return <span className={styles.badge}>forecast</span>
-  return (
-    <span className={styles.badge} data-certainty={certainty.kind}>
-      {certainty.headline}
-    </span>
-  )
-}
+/** The header badge of a forecast: the level it comes to. */
+const LevelBadge = ({ level }: { level: CellDetail['level'] }) => (
+  <span className={styles.badge} style={{ background: `color-mix(in srgb, ${LEVEL_HEX[level]} 40%, transparent)` }}>
+    {LEVELS[level]}
+  </span>
+)
 
 function ConfidenceSection({ detail }: { detail: CellDetail }) {
   const trust = detail.sensorTrust
@@ -504,7 +480,7 @@ export default function AlertDrawer({
           <div className={styles.headText}>
             <p className={styles.kicker}>
               {lead > 0 ? 'Forecast detail' : 'Alert detail'}
-              {lead > 0 && <CertaintyBadge detail={detail.data} />}
+              {lead > 0 && detail.data && <LevelBadge level={detail.data.level} />}
             </p>
             <h2 id="drawer-title">{cell === null ? 'Unknown cell' : label ? where!.primary : `Cell ${cell}`}</h2>
             <p className={styles.muted}>

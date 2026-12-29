@@ -2,7 +2,7 @@ import { Fragment, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef
 import { usePlaces } from '../../data/hooks'
 import { describeOdds, describePlace, describeRisk, formatCount, MODEL_ESTIMATE, oddsOptions, oddsWhen, spokenRisk } from '../../data/summary'
 import { thresholdsAt } from '../../data/thresholds'
-import { CERTAINTY, LEVELS, type ModeResponse } from '../../data/types'
+import { LEVELS, type ModeResponse } from '../../data/types'
 import { LEVEL_HEX } from '../../scene/levelColors'
 import { REGION_LABELS, type RegionFilter } from '../../scene/geo'
 import {
@@ -58,7 +58,6 @@ export default function AlertFeed({ source, mode, fresh, today = false, announce
   const [region, setRegion] = useState<RegionFilter>('all')
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT)
-  const [firmOnly, setFirmOnly] = useState(false)
   const deferredQuery = useDeferredValue(query)
   const places = usePlaces().data
 
@@ -67,15 +66,9 @@ export default function AlertFeed({ source, mode, fresh, today = false, announce
     for (let i = 0; i < grid.n; i++) counts[grid.level[i]!]! += 1
     return counts
   }, [grid])
-  const hasCertainty = grid.lead > 0 && grid.certainty !== undefined
-  const firmCount = useMemo(() => {
-    let n = 0
-    if (grid.certainty) for (let i = 0; i < grid.n; i++) if (grid.certainty[i] === CERTAINTY.firm && levels[grid.level[i]!]) n++
-    return n
-  }, [grid, levels])
   const order = useMemo(
-    () => selectFeed(source, { levels, region, query: deferredQuery, places, firmOnly: hasCertainty && firmOnly }, sort),
-    [source, levels, region, deferredQuery, places, sort, hasCertainty, firmOnly],
+    () => selectFeed(source, { levels, region, query: deferredQuery, places }, sort),
+    [source, levels, region, deferredQuery, places, sort],
   )
 
   const scroller = useRef<HTMLDivElement>(null)
@@ -197,13 +190,6 @@ export default function AlertFeed({ source, mode, fresh, today = false, announce
           ))}
         </div>
 
-        {hasCertainty && (
-          <button type="button" className={styles.chip} aria-pressed={firmOnly} onClick={() => setFirmOnly((on) => !on)}
-            title="List only the cells whose level is the same with no more rain, with the forecast and with heavy rain">
-            Firm only <span className="num">{formatCount(firmCount)}</span>
-          </button>
-        )}
-
         <p className={styles.count}>
           <span className="num">{formatCount(count)}</span> of <span className="num">{formatCount(grid.n)}</span> cells
           {fresh.size > 0 && (
@@ -278,7 +264,7 @@ export default function AlertFeed({ source, mode, fresh, today = false, announce
                         data-level={row.level}
                         data-fresh={isFresh || undefined}
                         tabIndex={i === current ? 0 : -1}
-                        aria-label={`${level}, cell ${row.cell}, ${where.primary}, ${row.region}, ${odds ? `${odds.sentence}, ` : ''}risk ${spokenRisk(risk)}, ${row.confidenceName} confidence${row.certainty ? `, ${row.certainty.headline}` : ''}${isFresh ? ', new' : ''}. Open details`}
+                        aria-label={`${level}, cell ${row.cell}, ${where.primary}, ${row.region}, ${odds ? `${odds.sentence}, ` : ''}risk ${spokenRisk(risk)}, ${row.confidenceName} confidence${isFresh ? ', new' : ''}. Open details`}
                         onFocus={() => setActive(i)}
                         onClick={() => onOpen(row.cell)}
                       >
@@ -311,11 +297,6 @@ export default function AlertFeed({ source, mode, fresh, today = false, announce
                         </span>
                         <span className={styles.conf} data-confidence={row.confidence}>
                           {row.confidenceName}
-                          {row.certaintyShort && (
-                            <span className={styles.certaintyTag} data-certainty={row.certainty!.kind} title={row.certainty!.headline}>
-                              {row.certaintyShort}
-                            </span>
-                          )}
                         </span>
                         <svg className={styles.chevron} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
                           <path d="m9 5.5 6.5 6.5L9 18.5" />

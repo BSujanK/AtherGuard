@@ -119,9 +119,6 @@ export function decodeGrid(p: GridPayload): Grid {
     level: decodeUint8(p.level),
     confidence: decodeUint8(p.confidence),
     flags: p.flags === undefined ? undefined : decodeUint8(p.flags),
-    certainty: p.certainty === undefined ? undefined : decodeUint8(p.certainty),
-    levelMin: p.level_min === undefined ? undefined : decodeUint8(p.level_min),
-    levelMax: p.level_max === undefined ? undefined : decodeUint8(p.level_max),
     forecast: p.forecast === undefined ? undefined : parseForecastSource(p.forecast),
     lat0: p.lat0,
     lon0: p.lon0,
@@ -132,10 +129,7 @@ export function decodeGrid(p: GridPayload): Grid {
     grid.risk.length !== p.n ||
     grid.level.length !== p.n ||
     grid.confidence.length !== p.n ||
-    (grid.flags !== undefined && grid.flags.length !== p.n) ||
-    (grid.certainty !== undefined && grid.certainty.length !== p.n) ||
-    (grid.levelMin !== undefined && grid.levelMin.length !== p.n) ||
-    (grid.levelMax !== undefined && grid.levelMax.length !== p.n)
+    (grid.flags !== undefined && grid.flags.length !== p.n)
   ) {
     throw new RangeError(`Grid arrays do not all hold n=${p.n} entries`)
   }
@@ -433,13 +427,9 @@ export function parseCellDetail(raw: unknown): CellDetail {
     forecastRain: parseForecastRain(raw.rain),
     unavailable: textOrNull(raw.unavailable),
     detailMissing: textOrNull(raw.detail_missing),
-    certainty: raw.certainty === 'firm' || raw.certainty === 'depends_on_forecast' ? raw.certainty : null,
-    levelMin: levelOrNull(raw.level_min),
-    levelMax: levelOrNull(raw.level_max),
     forecastSource: parseForecastSource(raw.forecast_source),
     rainRule: parseRainRule(raw.rain_rule),
     secondOpinion: parseSecondOpinion(raw.second_opinion),
-    season: parseSeason(raw.season),
     precipPhase: parsePrecipPhase(raw.precip_phase),
     stationCheck: parseStationCheck(raw.station_check),
   }
@@ -457,20 +447,12 @@ function parseSecondOpinion(raw: unknown): SecondOpinion | null {
   }
 }
 
-function parseSeason(raw: unknown): { outside: boolean; months: number[]; words: string | null } | null {
-  if (!isObject(raw) || typeof raw.outside !== 'boolean') return null
-  const months = Array.isArray(raw.months) ? raw.months.filter((m): m is number => Number.isInteger(m)) : []
-  return { outside: raw.outside, months, words: textOrNull(raw.words) }
-}
-
 function parsePrecipPhase(raw: unknown): PrecipPhase | null {
   if (!isObject(raw)) return null
   return {
     acc7: finiteOrNull(raw.acc_7),
     liquid7: finiteOrNull(raw.liquid_7),
     liquidShare7: finiteOrNull(raw.liquid_share_7),
-    mostlySnowBelow: finiteOrNull(raw.mostly_snow_below),
-    mostlySnow: typeof raw.mostly_snow === 'boolean' ? raw.mostly_snow : null,
   }
 }
 
@@ -489,11 +471,6 @@ function parseStationCheck(raw: unknown): StationCheck | null {
     near: raw.near,
     allRead: raw.all_read !== false,
   }
-}
-
-const levelOrNull = (v: unknown): Level | null => {
-  const n = finiteOrNull(v)
-  return n !== null && Number.isInteger(n) && n >= 0 && n <= 3 ? (n as Level) : null
 }
 
 export function parseCellHistory(raw: unknown): CellHistory {

@@ -17,7 +17,7 @@ import {
   placeBody,
   syntheticGrid,
 } from '../test/alertFixtures'
-import { bytesToBase64, noDataMode, placesPayload, u32ToBase64 } from '../test/fixtures'
+import { noDataMode, placesPayload, u32ToBase64 } from '../test/fixtures'
 import Alerts from './Alerts'
 
 vi.mock('../charts/EChart', () => ({
@@ -565,7 +565,8 @@ describe('forecast leads', () => {
     const dialog = await screen.findByRole('dialog')
     expect(await within(dialog).findByText('Forecast for Fri 2 Aug (D+3), issued 30 Jul')).toBeInTheDocument()
     expect(askedCell[0]).toBe('?date=2024-07-30&set=live&lead=3')
-    expect(dialog).toHaveTextContent('Depends on rain forecast (Watch–Emergency)')
+    expect(dialog).toHaveTextContent('Forecast detailWarning')
+    expect(dialog).not.toHaveTextContent('Depends on')
     expect(within(dialog).getByTestId('odds')).toHaveTextContent('About 1 in 16,000 chance of a landslide in this 5 km cell on Fri 2 Aug.')
     await within(dialog).findByText('6.3 per 100k cell-days')
     expect(dialog).toHaveTextContent('Warning')
@@ -579,7 +580,6 @@ describe('forecast leads', () => {
     await within(dialog).findByText('45 per 100k cell-days')
     expect(askedCell[0]).toBe('?date=2024-07-30&set=live')
     expect(within(dialog).getByRole('radio', { name: 'D0' })).toBeChecked()
-    expect(dialog).not.toHaveTextContent('Depends on rain forecast')
     expect(within(dialog).getByTestId('odds')).toHaveTextContent('About 1 in 2,200 chance of a landslide in this 5 km cell today.')
   })
 
@@ -686,7 +686,7 @@ describe('forecast leads', () => {
     expect(router.state.location.search).toBe('?lead=3&date=2024-07-30')
     await waitFor(async () => expect(await rowCells()).toEqual([String(d3Cell), String(CELL)]))
     expect(askedGrid).toContain(3)
-    expect(screen.getByText(/Lead D\+3: forecast for Fri 2 Aug, issued 30 Jul\. Each cell is Firm/)).toBeInTheDocument()
+    expect(screen.getByText(/Lead D\+3: forecast for Fri 2 Aug, issued 30 Jul\. /)).toBeInTheDocument()
     expect(screen.queryByText('1 new')).toBeNull()
     await userEvent.click(screen.getByRole('radio', { name: 'D0' }))
     expect(router.state.location.search).toBe('?date=2024-07-30')
@@ -781,7 +781,7 @@ describe('place names', () => {
   })
 })
 
-describe('certainty, source and capped reasons (spec section 12)', () => {
+describe('the final level, source and capped reasons', () => {
   const forecastWith = (over: Record<string, unknown>) =>
     server.use(
       http.get('*/risk/cell/:id', ({ request }) =>
@@ -789,14 +789,13 @@ describe('certainty, source and capped reasons (spec section 12)', () => {
       ),
     )
 
-  it('calls a forecast cell Firm and says why, instead of "less certain"', async () => {
-    forecastWith({ certainty: 'firm', level_min: 2, level_max: 2 })
+  it('gives a forecast cell its final level, without how the level could change', async () => {
+    forecastWith({ level: 3, level_name: 'Emergency', certainty: 'depends_on_forecast', level_min: 1, level_max: 3 })
     renderAlerts(`/alerts-why?cell=${CELL}&date=2024-07-30&lead=2`)
     const dialog = await screen.findByRole('dialog')
-    const line = await within(dialog).findByTestId('certainty')
-    expect(line).toHaveTextContent('Firm')
-    expect(line).toHaveTextContent('set by rain already fallen')
-    expect(dialog).not.toHaveTextContent('less certain')
+    await within(dialog).findByTestId('odds')
+    expect(dialog).toHaveTextContent('Forecast detailEmergency')
+    expect(dialog).not.toHaveTextContent(/Depends on|Watch–Emergency|Firm/)
   })
 
   it('names the ECMWF source with its licence in the drawer', async () => {
@@ -875,41 +874,40 @@ describe('certainty, source and capped reasons (spec section 12)', () => {
     expect(dialog).toHaveTextContent('Likely range of the model estimate (not used for the level)')
   })
 
-  it('says when a day is outside the tested season and which IMD day the confidence compared', async () => {
+  it('says which IMD day the confidence compared', async () => {
     server.use(
       http.get('*/risk/cell/:id', ({ request }) =>
         new URL(request.url).searchParams.get('lead')
           ? undefined
           : HttpResponse.json({
               ...cellBody,
-              season: { outside: true, months: [6, 7, 8, 9] },
               second_opinion: { check_day: '2024-07-29', imd_acc_3: 105.5, satellite_acc_3: 44.1, ratio_3: 2.39, agree_lo: 0.12, agree_hi: 13.5 },
             }),
       ),
     )
     renderAlerts(`/alerts-why?cell=${CELL}&date=2024-07-30`)
     const dialog = await screen.findByRole('dialog')
-    expect(await within(dialog).findByTestId('outside-season')).toHaveTextContent('tested on June to September only')
-    expect(within(dialog).getByTestId('second-opinion')).toHaveTextContent('IMD measured 105.5 mm and the satellite 44.1 mm')
+    expect(await within(dialog).findByTestId('second-opinion')).toHaveTextContent('IMD measured 105.5 mm and the satellite 44.1 mm')
   })
 
-  it('shows what was validated for the season in place of the generic sentence when the run has it', async () => {
+  it('shows no season or snow notice beside the level, even when the run records them', async () => {
     const words = 'October: a Warning or Emergency is weaker evidence than in June to September.'
+    const phase = { acc_7: 46, liquid_7: 12, liquid_share_7: 0.26, mostly_snow_below: 0.5, mostly_snow: true }
     server.use(
       http.get('*/risk/cell/:id', ({ request }) =>
         new URL(request.url).searchParams.get('lead')
           ? undefined
-          : HttpResponse.json({ ...cellBody, season: { outside: true, months: [6, 7, 8, 9], words } }),
+          : HttpResponse.json({ ...cellBody, season: { outside: true, months: [6, 7, 8, 9], words }, precip_phase: phase }),
       ),
     )
     renderAlerts(`/alerts-why?cell=${CELL}&date=2024-07-30`)
     const dialog = await screen.findByRole('dialog')
-    const notice = await within(dialog).findByTestId('outside-season')
-    expect(notice).toHaveTextContent(words)
-    expect(notice).not.toHaveTextContent('Outside the tested season')
+    await within(dialog).findByTestId('precip-phase')
+    expect(dialog).not.toHaveTextContent(words)
+    expect(dialog).not.toHaveTextContent('fell as snow')
   })
 
-  it('gives the rain and snow split of the last 7 days and warns when a Warning or Emergency is mostly snow', async () => {
+  it('gives the rain and snow split of the last 7 days', async () => {
     const phase = { acc_7: 46, liquid_7: 12, liquid_share_7: 0.26, mostly_snow_below: 0.5, mostly_snow: true }
     server.use(
       http.get('*/risk/cell/:id', ({ request }) =>
@@ -921,8 +919,6 @@ describe('certainty, source and capped reasons (spec section 12)', () => {
     expect(await within(dialog).findByTestId('precip-phase')).toHaveTextContent(
       'Last 7 days: 46 mm of precipitation, about 26% rain and 74% snow (satellite estimate)',
     )
-    expect(within(dialog).getByTestId('snow-note')).toHaveTextContent('Most of it fell as snow.')
-    expect(within(dialog).getByTestId('snow-note')).toHaveTextContent('this level counts it as rain')
   })
 
   it('shows the nearest weather station in place of the empty gauge line', async () => {
@@ -939,26 +935,10 @@ describe('certainty, source and capped reasons (spec section 12)', () => {
     expect(dialog).not.toHaveTextContent('No rain gauge reported')
   })
 
-  it('keeps the snow warning for a Warning or Emergency of a mostly snow cell only', async () => {
-    const phase = { acc_7: 46, liquid_7: 12, liquid_share_7: 0.26, mostly_snow_below: 0.5, mostly_snow: true }
-    server.use(
-      http.get('*/risk/cell/:id', ({ request }) =>
-        new URL(request.url).searchParams.get('lead')
-          ? undefined
-          : HttpResponse.json({ ...cellBody, level: 1, level_name: 'Watch', raw_level: 'Watch', precip_phase: phase }),
-      ),
-    )
-    renderAlerts(`/alerts-why?cell=${CELL}&date=2024-07-30`)
-    const dialog = await screen.findByRole('dialog')
-    expect(await within(dialog).findByTestId('precip-phase')).toBeInTheDocument()
-    expect(within(dialog).queryByTestId('snow-note')).toBeNull()
-  })
-
-  it('shows neither note for a day inside the season without a comparison record', async () => {
+  it('shows no comparison or rain and snow split when the run has none', async () => {
     renderAlerts(`/alerts-why?cell=${CELL}&date=2024-07-30`)
     const dialog = await screen.findByRole('dialog')
     await within(dialog).findByTestId('odds')
-    expect(within(dialog).queryByTestId('outside-season')).toBeNull()
     expect(within(dialog).queryByTestId('second-opinion')).toBeNull()
     expect(within(dialog).queryByTestId('precip-phase')).toBeNull()
   })
@@ -984,49 +964,19 @@ describe('certainty, source and capped reasons (spec section 12)', () => {
     expect(within(dialog).queryByTestId('capped-reason')).toBeNull()
   })
 
-  it('offers "Firm only" on a forecast lead and lists just the firm cells', async () => {
-    const forecastGrid = {
-      ...baseGrid,
-      lead: 3,
-      certainty: Uint8Array.from(Array.from(baseGrid.cells, (c) => (c === CELL ? 1 : c === CELL + 1 ? 2 : 1))),
-      levelMin: Uint8Array.from(Array.from(baseGrid.cells, () => 1)),
-      levelMax: Uint8Array.from(Array.from(baseGrid.cells, (c) => (c === CELL + 1 ? 3 : 1))),
-    }
-    const bytes = (view: Uint8Array) => bytesToBase64(view)
+  it('credits the rain source of a forecast lead', async () => {
+    const forecast = { source: 'ecmwf_hres', label: 'ECMWF IFS HRES (CC BY 4.0)', mapped: false, fallback: false, cycle: null, attribution: 'Contains ECMWF open data (IFS), licensed CC BY 4.0' }
     server.use(
       http.get('*/api/mode', () => HttpResponse.json({ ...mode, leads: { '2024-07-30': [0, 3] } })),
       http.get('*/api/grid', ({ request }) =>
         HttpResponse.json(
-          new URL(request.url).searchParams.get('lead') === '3'
-            ? {
-                ...gridToPayload(forecastGrid),
-                certainty: bytes(forecastGrid.certainty),
-                level_min: bytes(forecastGrid.levelMin),
-                level_max: bytes(forecastGrid.levelMax),
-                forecast: { source: 'ecmwf_hres', label: 'ECMWF IFS HRES (CC BY 4.0)', mapped: false, fallback: false, cycle: null, attribution: 'Contains ECMWF open data (IFS), licensed CC BY 4.0' },
-              }
-            : gridToPayload(baseGrid),
+          new URL(request.url).searchParams.get('lead') === '3' ? { ...gridToPayload({ ...baseGrid, lead: 3 }), forecast } : gridToPayload(baseGrid),
         ),
       ),
     )
     renderAlerts('/alerts-why?lead=3&date=2024-07-30')
-    const before = await rowCells()
-    expect(before).toContain(String(CELL + 1))
-    const chip = await screen.findByRole('button', { name: /Firm only/ })
-    expect(chip).toHaveAttribute('aria-pressed', 'false')
-    await userEvent.click(chip)
-    expect(chip).toHaveAttribute('aria-pressed', 'true')
-    await waitFor(async () => expect(await rowCells()).not.toContain(String(CELL + 1)))
-    expect(await rowCells()).toContain(String(CELL))
+    await feedRows()
     expect(screen.getByText(/Forecast rain: ECMWF IFS HRES \(CC BY 4\.0\)\./)).toBeInTheDocument()
     expect(screen.getByText('Contains ECMWF open data (IFS), licensed CC BY 4.0.')).toBeInTheDocument()
-    const first = (await feedRows())[0]!
-    expect(first).toHaveTextContent('Firm')
-  })
-
-  it('has no Firm-only filter at lead 0', async () => {
-    renderAlerts()
-    await feedRows()
-    expect(screen.queryByRole('button', { name: /Firm only/ })).toBeNull()
   })
 })

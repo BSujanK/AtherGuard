@@ -114,17 +114,13 @@ describe('parseRegionalThresholds', () => {
 })
 
 describe('section 12 fields of a forecast cell', () => {
-  it('reads the certainty, the level range, the rain source and the rain rule', () => {
+  it('reads the rain source and the rain rule', () => {
     const d = parseCellDetail(
       forecastBody(2, {
-        certainty: 'firm',
-        level_min: 2,
-        level_max: 2,
         forecast_source: { source: 'ecmwf_hres', label: 'ECMWF IFS HRES (CC BY 4.0)', mapped: true, fallback: false, cycle: '2026-10-23T18:00:00+00:00', attribution: 'x' },
         rain_rule: { passed: false, exempt: false, capped: true, window_days: 7, rain_mm: 0, minimum_mm: 11.5, capped_to: 'Watch' },
       }),
     )
-    expect(d).toMatchObject({ certainty: 'firm', levelMin: 2, levelMax: 2 })
     expect(d.forecastSource).toEqual({
       source: 'ecmwf_hres',
       label: 'ECMWF IFS HRES (CC BY 4.0)',
@@ -138,11 +134,11 @@ describe('section 12 fields of a forecast cell', () => {
 
   it('has none of them for a lead-0 cell or an API that predates the fields', () => {
     const d = parseCellDetail(cellBody)
-    expect([d.certainty, d.levelMin, d.levelMax, d.forecastSource, d.rainRule]).toEqual([null, null, null, null, null])
+    expect([d.forecastSource, d.rainRule]).toEqual([null, null])
   })
 
-  it('ignores an unknown certainty word and a level outside 0 to 3', () => {
-    const d = parseCellDetail(forecastBody(1, { certainty: 'sure', level_min: 7, level_max: -1, forecast_source: 'gfs' }))
-    expect([d.certainty, d.levelMin, d.levelMax, d.forecastSource]).toEqual([null, null, null, null])
+  it('ignores a rain source that is not an object', () => {
+    const d = parseCellDetail(forecastBody(1, { forecast_source: 'gfs' }))
+    expect(d.forecastSource).toBeNull()
   })
 })

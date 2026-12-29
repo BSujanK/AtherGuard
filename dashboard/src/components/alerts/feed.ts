@@ -1,6 +1,5 @@
-import { type CertaintyText, certaintyShort, gridCertainty } from '../../data/certainty'
 import { cellCenter } from '../../data/summary'
-import { CERTAINTY, CONFIDENCES, type Grid, type Places } from '../../data/types'
+import { CONFIDENCES, type Grid, type Places } from '../../data/types'
 import { REGION_LABELS, type RegionFilter, regionOf, type RegionName } from '../../scene/geo'
 
 export type SortKey = 'level' | 'risk' | 'confidence' | 'region'
@@ -18,8 +17,6 @@ export interface FeedFilter {
   query: string
   /** The place names to search; without them only the cell id can match. */
   places?: Places | null
-  /** Forecast leads: list only the cells whose level is firm (the same under every rain scenario). */
-  firmOnly?: boolean
 }
 
 /** Watch and above, the cells that are alerts; Normal cells are listed only on request. */
@@ -65,10 +62,6 @@ export interface FeedRow {
   region: string
   lat: number
   lon: number
-  /** Forecast leads: how sure the level is; null at D0 and for a grid without the field. */
-  certainty: CertaintyText | null
-  /** `certainty` in a few words for the row ("Firm", "Depends (Watch–Warning)"). */
-  certaintyShort: string | null
 }
 
 export function rowAt(source: FeedSource, index: number): FeedRow {
@@ -76,7 +69,6 @@ export function rowAt(source: FeedSource, index: number): FeedRow {
   const cell = grid.cells[index]!
   const { lat, lon } = cellCenter(cell)
   const confidence = grid.confidence[index]!
-  const certainty = gridCertainty(grid, index)
   return {
     cell,
     level: grid.level[index]!,
@@ -87,8 +79,6 @@ export function rowAt(source: FeedSource, index: number): FeedRow {
     region: regionName(source.region[index]!),
     lat,
     lon,
-    certainty,
-    certaintyShort: certaintyShort(certainty, grid.levelMin?.[index], grid.levelMax?.[index]),
   }
 }
 
@@ -144,7 +134,6 @@ export function selectFeed(source: FeedSource, filter: FeedFilter, sort: Sort): 
     if (!filter.levels[grid.level[i]!]) continue
     if (filter.region !== 'all' && REGION_CODES[source.region[i]!] !== filter.region) continue
     if (!matchesSearch(grid.cells[i]!, filter.query, filter.places)) continue
-    if (filter.firmOnly && grid.certainty?.[i] !== CERTAINTY.firm) continue
     picked.push(i)
   }
   const out = Uint32Array.from(picked)

@@ -2,9 +2,6 @@
 export const LEVELS = ['Normal', 'Watch', 'Warning', 'Emergency'] as const
 export type Level = 0 | 1 | 2 | 3
 
-/** Scenario certainty codes as encoded in the `certainty` byte array of a forecast `/api/grid`. */
-export const CERTAINTY = { none: 0, firm: 1, depends: 2 } as const
-
 /** Where the rain behind a forecast lead came from (`/api/grid` `forecast`, `/risk/cell` `forecast_source`). */
 export interface ForecastSource {
   /** `gfs`, `ecmwf_hres` or `ecmwf_ens_mean`. */
@@ -80,10 +77,6 @@ export interface GridPayload {
   risk_hi?: string
   /** One byte per cell, see `GRID_FLAG`; absent from an API that predates the field. */
   flags?: string
-  /** Forecast leads: one `CERTAINTY` byte per cell, and the lowest and highest level over the rain scenarios. */
-  certainty?: string
-  level_min?: string
-  level_max?: string
   /** Forecast leads: the rain source behind the lead; null for a run that did not record one. */
   forecast?: ForecastSource | null
 }
@@ -112,10 +105,6 @@ export interface Grid {
   confidence: Uint8Array
   /** Per-cell `GRID_FLAG` bits; undefined when the API does not send them. */
   flags?: Uint8Array
-  /** Forecast leads only: per-cell `CERTAINTY` code and the level range over the dry / forecast / wet rain scenarios. */
-  certainty?: Uint8Array
-  levelMin?: Uint8Array
-  levelMax?: Uint8Array
   /** Forecast leads only: where the rain came from; null when the run did not record it. */
   forecast?: ForecastSource | null
   lat0: number
@@ -285,18 +274,11 @@ export interface CellDetail {
   unavailable: string | null
   /** Set when the run predates the per-lead detail (no contributions or forecast rain stored). */
   detailMissing: string | null
-  /** Forecast only: `firm` (the level is the same under no more rain, the forecast and its heavy-rain bound) or `depends_on_forecast`. */
-  certainty: 'firm' | 'depends_on_forecast' | null
-  /** Forecast only: the lowest and highest level over those three rain scenarios. */
-  levelMin: Level | null
-  levelMax: Level | null
   /** Forecast only: the rain source behind the forecast. */
   forecastSource: ForecastSource | null
   rainRule: RainRule | null
   /** Live lead 0: the IMD day the confidence compared (IMD publishes a day late) and the numbers it compared. */
   secondOpinion: SecondOpinion | null
-  /** Live runs: whether this day is outside the months the model and its alert levels were validated on, and, when the run has it, what was validated for this season. */
-  season: { outside: boolean; months: number[]; words: string | null } | null
   /** Live lead 0: how much of the last 7 days' precipitation fell as snow (null for older runs and forecast leads). */
   precipPhase: PrecipPhase | null
   /** Live lead 0: the nearest weather station with a total for the day (null for older runs and forecast leads). */
@@ -326,9 +308,6 @@ export interface PrecipPhase {
   liquid7: number | null
   /** liquid7 / acc7; null when the total is too small to split or a rainy day has no phase estimate. */
   liquidShare7: number | null
-  /** The liquid share under which the run calls a cell mostly snow, and whether this cell is. */
-  mostlySnowBelow: number | null
-  mostlySnow: boolean | null
 }
 
 export interface SecondOpinion {

@@ -178,27 +178,20 @@ describe('decodeGrid of a forecast lead', () => {
   const forecast = {
     ...gridPayload,
     lead: 2,
-    certainty: bytesToBase64(new Uint8Array([0, 1, 2, 2, 1, 0, 1, 2, 1, 2])),
-    level_min: bytesToBase64(new Uint8Array([0, 0, 0, 0, 1, 1, 1, 0, 2, 1])),
-    level_max: bytesToBase64(new Uint8Array([0, 0, 3, 3, 1, 1, 1, 3, 2, 3])),
     forecast: { source: 'ecmwf_hres', label: 'ECMWF IFS HRES (CC BY 4.0)', mapped: false, fallback: false, cycle: null, attribution: 'a' },
   }
 
-  it('carries the certainty bytes, the level range and the rain source', () => {
+  it('carries the rain source', () => {
     const grid = decodeGrid(forecast)
-    expect(Array.from(grid.certainty!)).toEqual([0, 1, 2, 2, 1, 0, 1, 2, 1, 2])
-    expect(Array.from(grid.levelMin!)).toEqual([0, 0, 0, 0, 1, 1, 1, 0, 2, 1])
-    expect(Array.from(grid.levelMax!)).toEqual([0, 0, 3, 3, 1, 1, 1, 3, 2, 3])
     expect(grid.forecast).toMatchObject({ source: 'ecmwf_hres', attribution: 'a', cycle: null })
   })
 
   it('is absent from a lead-0 grid and an older API', () => {
-    const grid = decodeGrid(gridPayload)
-    expect([grid.certainty, grid.levelMin, grid.levelMax, grid.forecast]).toEqual([undefined, undefined, undefined, undefined])
+    expect(decodeGrid(gridPayload).forecast).toBeUndefined()
   })
 
   it('reports a forecast the run did not record as null, and a length mismatch as an error', () => {
     expect(decodeGrid({ ...forecast, forecast: null }).forecast).toBeNull()
-    expect(() => decodeGrid({ ...forecast, certainty: bytesToBase64(new Uint8Array([1, 2])) })).toThrow(RangeError)
+    expect(() => decodeGrid({ ...forecast, flags: bytesToBase64(new Uint8Array([1, 2])) })).toThrow(RangeError)
   })
 })

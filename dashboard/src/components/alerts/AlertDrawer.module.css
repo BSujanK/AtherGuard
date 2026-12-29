@@ -67,16 +67,11 @@
 
 .badge {
   padding: 0 var(--sp-2);
-  color: var(--text-on-accent);
+  color: var(--text);
   font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: 0;
-  background: var(--neon-lime);
   border-radius: 999px;
-}
-
-.badge[data-certainty='depends'] {
-  background: var(--warn);
 }
 
 .head h2 {
@@ -166,16 +161,7 @@
   font-size: var(--fs-sm);
 }
 
-.notice {
-  margin-bottom: var(--sp-5);
-  padding: var(--sp-3) var(--sp-4);
-  color: var(--text);
-  font-size: var(--fs-sm);
-  background: color-mix(in srgb, var(--warn) 12%, transparent);
-  border-radius: var(--radius);
-}
-
-/* The loud facts: level, certainty, the odds line and the probability. */
+/* The loud facts: level, the odds line and the probability. */
 .levelLine {
   display: flex;
   flex-wrap: wrap;
@@ -196,22 +182,6 @@
   font-size: var(--fs-lg);
   font-weight: 650;
   line-height: var(--lh-tight);
-}
-
-.certainty {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--sp-1) var(--sp-3);
-  margin: 0;
-}
-
-.certainty strong {
-  font-weight: 600;
-}
-
-.certainty[data-certainty='firm'] strong {
-  color: var(--neon-lime);
 }
 
 .oddsLine {

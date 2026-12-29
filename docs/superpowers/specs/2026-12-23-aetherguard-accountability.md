@@ -82,8 +82,9 @@ the authority's decision. A run with an audit violation writes no message. Nothi
 
 **G. Health** (`python -m aetherguard.live health`). Exit 1 when today is missing, a lead is missing, the audit failed or the
 chain is broken. The daily workflow ends with it, so a failure reaches the owner. On the laptop (`--laptop`) it
-also expects a recent copy from the cloud run and a record written that day. The dashboard view "Warnings & record" shows the
-district warnings, the service day by day and the finding for every landslide (`/api/warnings`, `/api/record`).
+also expects a recent copy from the cloud run and a record written that day. The API serves the district
+warnings, the service day by day and the finding for every landslide (`/api/warnings`, `/api/record`). The dashboard view that
+showed them was removed on 29 December 2026 at the owner's request.
 
 **H. Gaps filled from the cloud** (F8). `cloud_state.py pull-live --missing` copies finished cloud days the laptop lacks. They
 keep the cloud's own issue log.

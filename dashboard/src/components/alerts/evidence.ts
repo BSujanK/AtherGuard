@@ -1,7 +1,7 @@
 import { satelliteName } from '../../charts/rainHistoryOption'
 import type { RainBar } from '../../charts/sourcesOption'
 import { formatDate } from '../../data/summary'
-import { forecastShortName } from '../../data/certainty'
+import { forecastShortName } from '../../data/forecastSource'
 import type { CellDetail, SourceEvidence } from '../../data/types'
 
 export interface RainRow extends RainBar {

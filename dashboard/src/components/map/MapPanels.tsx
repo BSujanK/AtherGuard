@@ -1,4 +1,4 @@
-import { sourceName } from '../../data/certainty'
+import { sourceName } from '../../data/forecastSource'
 import { useMode, usePlaces } from '../../data/hooks'
 import {
   daysAgo,
