@@ -38,19 +38,30 @@ published. Its settings are in `configs/live_run.yaml`: the lead-0 model (`lead0
 ## The daily run on GitHub Actions
 
 The workflow `.github/workflows/live-daily.yml` runs the same command. GitHub starts
-scheduled runs hours late or drops them, so the schedule tries every hour from 22:07 to 07:07 UTC, at 05:37 and 06:37, and at
-09:17, 12:47 and 16:17 UTC. A scheduled run that starts before 10:45 IST does nothing, so no run computes a day before its rain is
-out, and one that finds the day finished ends in about a minute. The data state (models, static tables, rain stores, the last 30 days of `data/live`, caches) lives in a
+scheduled runs up to nine hours late or drops them, so there are 13 schedules a day and each does what the clock asks for (`scripts/cloud_gate.py`):
+
+- Before 11:00 IST one run waits for the run time, in steps of an hour. The environment `wait-one-hour` holds each step; no
+  runner is in use meanwhile. Without its timer the early runs end at once and the day is computed when a later one starts.
+- After 11:00 a run computes the day, or ends in about a minute when the day is finished.
+- Every run first computes any of the three days before that have no finished run. The issue log records that such a day was made late, and it sends no CAP message.
+- The install, the copies of the state and the run itself are tried again when they fail. From 18:00 IST a day without a
+  result fails the job, and GitHub mails the owner.
+- Package versions are fixed in `deploy/cloud/constraints.txt`, which the tests on GitHub use too.
+
+The data state (models, static tables, rain stores, the last 30 days of `data/live`, caches) lives in a
 private Hugging Face dataset, `<hf-user>/aetherguard-state`; `scripts/cloud_state.py` copies it to the runner before the
 run and the changes back afterwards. The design is in `docs/superpowers/specs/2026-12-06-aetherguard-cloud-daily-run.md`.
 
-Set once, in the repository settings under Secrets and variables, Actions:
+Set once, in the repository settings: under Environments, a new environment `wait-one-hour` with a wait timer of 60 minutes; and
+under Secrets and variables, Actions:
 
 | Name | Kind | Holds |
 |---|---|---|
 | `EARTHDATA_USERNAME`, `EARTHDATA_PASSWORD` | secrets | the NASA Earthdata login (IMERG half-hourly days) |
 | `HF_TOKEN` | secret | a Hugging Face token that can write to the dataset |
 | `AETHERGUARD_STATE_REPO` | variable | `<hf-user>/aetherguard-state` |
+| `CLOUD_SCHEDULE_ENABLED` | variable | `true` to let the schedules run |
+| `VERCEL_TOKEN` | secret | a Vercel token for the public dashboard; without it the site is not updated |
 
 Seed the dataset once from the machine that holds the data tree, with `HF_TOKEN` and `AETHERGUARD_STATE_REPO` set in the
 shell and the `cloud` extra installed (`pip install -e ".[cloud]"`). Use the newest day the laptop has run:
@@ -150,18 +161,17 @@ Dashboard development: `cd dashboard`, then `npm ci`, `npm run dev` (Vite on `ht
 `npm run test` (Vitest), `npm run lint`, `npm run build`, and `npm run smoke -- http://127.0.0.1:8790` (headless Chromium
 checks every view shows real data with no console error).
 
-### The dashboard on Vercel (not deployed)
+### The dashboard on Vercel
 
-`deploy/vercel` runs the same API and dashboard as one Python function on Vercel. On a cold start it copies the newest
-three live runs, the replay store's live set for those days and the terrain, basemap and place tables from the private
-state dataset into `/tmp` (about 215 MB, next to the unpacked libraries), and fetches new days 30 minutes after the last
-copy. The Vercel project's `HF_TOKEN` variable gives it read access to the state dataset. It was deployed and checked on
-2026-12-12, then taken down; the dashboard runs on the laptop. To deploy it again:
+The public dashboard is `https://aetherguard.vercel.app`. It has no server: `aetherguard.serve.public_site` writes the answers of the API for the
+last three live days to compressed files, and the dashboard built with `npm run build:public` reads those. IMD rain, which
+may not be passed on, is left out of the files, with the row and the line that show it. The daily workflow publishes the site after every new
+result. To do it by hand, from a machine with the live days:
 
 ```bash
-cd dashboard && npm ci && npm run build && cd ..
-python deploy/vercel/stage.py <out dir>                             # the folder Vercel deploys
-cd <out dir> && vercel deploy --prod
+cd dashboard && npm ci && npm run build:public && cd ..
+python deploy/vercel/stage.py <out dir>                             # about 60 MB; a second call computes only changed days
+vercel deploy <out dir> --prod --yes --project aetherguard
 ```
 
 ## Verification

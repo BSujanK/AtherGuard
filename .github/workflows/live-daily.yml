@@ -6,9 +6,8 @@ name: live-daily
 # schedules are retries. The log of a public repository is public: nothing here prints data rows or secrets.
 
 on:
-  # GitHub delays or drops scheduled runs (none of the four 05:30-07:00 UTC runs started on 2026-12-07; on 21 and 22 December the
-  # 05:37 one started at 13:27 and 12:55). So hourly schedules begin long before the run time: the gate below ends one that starts
-  # before 10:45 IST at once, and one that starts late lands near 11:00. A run on a finished day exits in about a minute.
+  # GitHub delays or drops scheduled runs, so there are many of them: one that starts early waits for 11:00 IST
+  # (scripts/cloud_gate.py), one that starts late runs at once, and one that finds the day finished ends in about a minute.
   schedule:
     - cron: "7 22,23 * * *"
     - cron: "7 0-7 * * *"
@@ -27,10 +26,11 @@ on:
         required: false
         type: boolean
         default: false
-
-concurrency:
-  group: live-daily
-  cancel-in-progress: false
+      relay:
+        description: "Set by the workflow itself after an hour of waiting; leave it off"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,30 +38,66 @@ permissions:
 
 env:
   HF_HUB_DISABLE_PROGRESS_BARS: "1"
+  SITE_URL: https://aetherguard.vercel.app
 
 jobs:
   gate:
-    # Scheduled runs stay off until the repository variable CLOUD_SCHEDULE_ENABLED is "true" (after the parity check of
-    # the spec's section 6 and the user's yes). A scheduled run that GitHub starts before 10:45 IST (an evening retry
-    # started hours late, after midnight) would compute the new day before its rain is published, so it does nothing.
-    if: github.event_name == 'schedule' && vars.CLOUD_SCHEDULE_ENABLED == 'true'
+    # Scheduled runs stay off until the repository variable CLOUD_SCHEDULE_ENABLED is "true".
     runs-on: ubuntu-latest
+    timeout-minutes: 100
     outputs:
-      go: ${{ steps.clock.outputs.go }}
+      do: ${{ steps.clock.outputs.do }}
+      date: ${{ steps.clock.outputs.date }}
+      started: ${{ steps.clock.outputs.started }}
     steps:
+      - uses: actions/checkout@v4
       - id: clock
+        env:
+          EVENT: ${{ github.event_name }}
+          ENABLED: ${{ vars.CLOUD_SCHEDULE_ENABLED }}
+          RELAY: ${{ inputs.relay }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          now=$(TZ=Asia/Kolkata date +%H%M)
-          go=$( (( 10#$now >= 1045 )) && echo true || echo false )
-          echo "IST $now: run $go"
-          echo "go=$go" >> "$GITHUB_OUTPUT"
+          OLDER_RUNS=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/live-daily.yml/runs?per_page=30" \
+            --jq "[.workflow_runs[] | select(.status != \"completed\" and .id < $GITHUB_RUN_ID)] | length" || echo 0)
+          export OLDER_RUNS
+          python3 scripts/cloud_gate.py
+
+  hour:
+    # The environment has a wait timer of 60 minutes, which holds no runner. Then a new run looks at the clock again. An
+    # environment without the timer ends the waiting here, or the runs would follow each other without a pause.
+    needs: gate
+    if: needs.gate.outputs.do == 'hour'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: wait-one-hour
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STARTED: ${{ needs.gate.outputs.started }}
+        run: |
+          waited=$(( ($(date +%s) - STARTED) / 60 ))
+          if (( waited < 45 )); then
+            echo "::warning::the environment wait-one-hour has no wait timer (waited $waited minutes); see docs/running.md"
+            exit 0
+          fi
+          for pause in 0 30 120; do
+            sleep $pause
+            gh workflow run live-daily.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f relay=true && exit 0
+          done
+          exit 1
 
   live:
-    # Manual dispatches always run.
     needs: gate
-    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.gate.outputs.go == 'true') }}
+    if: needs.gate.outputs.do == 'run'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
+    concurrency:
+      group: live-daily
+      cancel-in-progress: false
+    outputs:
+      date: ${{ steps.when.outputs.date }}
+      publish: ${{ steps.site.outputs.publish }}
     steps:
       - name: Keep this workflow enabled
         continue-on-error: true
@@ -75,17 +111,24 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
-          cache-dependency-path: pyproject.toml
+          cache-dependency-path: deploy/cloud/constraints.txt
 
-      - run: python -m pip install -e ".[live,cloud]"
+      - name: Install
+        run: |
+          for pause in 0 30 120; do
+            sleep $pause
+            python -m pip install -q -c deploy/cloud/constraints.txt -e ".[live,cloud]" && exit 0
+          done
+          exit 1
 
       - name: Resolve the run date
         id: when
         env:
           INPUT_DATE: ${{ inputs.date }}
           INPUT_BACKTEST: ${{ inputs.backtest }}
+          GATE_DATE: ${{ needs.gate.outputs.date }}
         run: |
-          date="${INPUT_DATE:-$(TZ=Asia/Kolkata date +%F)}"
+          date="${INPUT_DATE:-$GATE_DATE}"
           if ! [[ "$date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || ! date -d "$date" >/dev/null 2>&1; then
             echo "::error::date must be YYYY-MM-DD"
             exit 1
@@ -102,6 +145,32 @@ jobs:
           umask 077
           printf 'machine urs.earthdata.nasa.gov login %s password %s\n' "$EARTHDATA_USERNAME" "$EARTHDATA_PASSWORD" > ~/.netrc
           chmod 600 ~/.netrc
+
+      # A day without a finished run is computed late from what the sources still hold: the issue log records when it was made, and
+      # it sends no CAP message. It comes first, because the levels of the day build on the days before it.
+      - name: Missed days
+        id: missed
+        if: github.event_name == 'schedule' || inputs.relay || (inputs.date == '' && !inputs.backtest)
+        continue-on-error: true
+        timeout-minutes: 45
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          AETHERGUARD_STATE_REPO: ${{ vars.AETHERGUARD_STATE_REPO }}
+          RUN_DATE: ${{ steps.when.outputs.date }}
+        run: |
+          days=$(python scripts/cloud_state.py missing --date "$RUN_DATE" --days 3)
+          for day in $days; do
+            echo "::warning::$day has no finished run; computing it now"
+            python scripts/cloud_state.py pull --date "$day"
+            code=0
+            python -m aetherguard.live run --date "$day" || code=$?
+            if [ "$code" -ne 0 ] && [ "$code" -ne 3 ]; then
+              echo "::warning::the late run of $day failed"
+              continue
+            fi
+            python scripts/cloud_state.py push --date "$day"
+            echo "days=yes" >> "$GITHUB_OUTPUT"
+          done
 
       - name: Pull the state
         id: pull
@@ -134,10 +203,18 @@ jobs:
           PY
             args+=(--backtest --config configs/live_run_backtest.yaml)
           fi
-          set +e
-          /usr/bin/time -v -o "$RUNNER_TEMP/time.txt" python -m aetherguard.live run "${args[@]}"
-          code=$?
-          set -e
+          summary="data/live/$RUN_DATE/run.json"
+          before=$(sha256sum "$summary" 2>/dev/null || true)
+          code=0
+          /usr/bin/time -v -o "$RUNNER_TEMP/time.txt" python -m aetherguard.live run "${args[@]}" || code=$?
+          if [ "$code" -ne 0 ] && [ "$code" -ne 3 ]; then
+            echo "::warning::the run stopped with code $code; one more try in two minutes"
+            sleep 120
+            python -m aetherguard.live restore
+            code=0
+            /usr/bin/time -v -o "$RUNNER_TEMP/time.txt" python -m aetherguard.live run "${args[@]}" || code=$?
+          fi
+          [ "$before" = "$(sha256sum "$summary" 2>/dev/null || true)" ] || echo "new=yes" >> "$GITHUB_OUTPUT"
           cat "$RUNNER_TEMP/time.txt"
           echo "peak_kb=$(awk '/Maximum resident set size/ {print $NF}' "$RUNNER_TEMP/time.txt")" >> "$GITHUB_OUTPUT"
           if [ "$code" -eq 3 ]; then
@@ -205,9 +282,72 @@ jobs:
           RUN_DATE: ${{ steps.when.outputs.date }}
         run: python -m aetherguard.live health --date "$RUN_DATE" --deadline 18:00
 
+      # The public site is written again after a new result, or when an earlier try left it without the day.
+      - name: Does the public site need this day
+        id: site
+        if: always() && steps.push.outcome == 'success' && steps.when.outputs.backtest != 'true'
+        env:
+          HAS_TOKEN: ${{ secrets.VERCEL_TOKEN != '' }}
+          NEW: ${{ steps.run.outputs.new }}${{ steps.missed.outputs.days }}
+          RUN_DATE: ${{ steps.when.outputs.date }}
+        run: |
+          shown=$(curl -fsS --max-time 30 "$SITE_URL/data/mode.json" | python -c 'import json, sys; print(json.load(sys.stdin)["dates"][-1])' || true)
+          echo "the site shows ${shown:-nothing}"
+          if [ "$HAS_TOKEN" = "true" ] && [ -f "data/live/$RUN_DATE/run.json" ] && { [ -n "$NEW" ] || [[ "$shown" < "$RUN_DATE" ]]; }; then
+            echo "publish=yes" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Squash the dataset history
         if: always() && github.event_name == 'schedule' && steps.when.outputs.first_of_month == 'true' && steps.push.outcome == 'success'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           AETHERGUARD_STATE_REPO: ${{ vars.AETHERGUARD_STATE_REPO }}
         run: python scripts/cloud_state.py squash
+
+  site:
+    # The dashboard as files on Vercel (deploy/vercel/stage.py). A failure here leaves the last version online.
+    needs: live
+    if: ${{ !cancelled() && needs.live.outputs.publish == 'yes' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency:
+      group: site
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: deploy/cloud/constraints.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: python -m pip install -q -c deploy/cloud/constraints.txt -e ".[live,cloud,serve]"
+      - run: npm ci && npm run build:public
+        working-directory: dashboard
+      - name: Pull the state
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          AETHERGUARD_STATE_REPO: ${{ vars.AETHERGUARD_STATE_REPO }}
+          RUN_DATE: ${{ needs.live.outputs.date }}
+        run: python scripts/cloud_state.py pull --date "$RUN_DATE"
+      # The days written by an earlier job; a day whose run did not change is not computed again.
+      - uses: actions/cache@v4
+        with:
+          path: site/data
+          key: site-${{ needs.live.outputs.date }}-${{ github.run_id }}
+          restore-keys: site-
+      - run: python deploy/vercel/stage.py site --jobs 4
+      - name: Deploy
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          RUN_DATE: ${{ needs.live.outputs.date }}
+        run: |
+          for pause in 0 60 180; do
+            sleep $pause
+            npx --yes vercel@69.1.0 deploy site --prod --yes --project aetherguard --token "$VERCEL_TOKEN" && break
+          done
+          curl -fsS --retry 5 --retry-delay 10 "$SITE_URL/data/mode.json" | grep -q "$RUN_DATE"

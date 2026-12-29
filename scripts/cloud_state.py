@@ -4,6 +4,8 @@
     python scripts/cloud_state.py push --date YYYY-MM-DD [--scratch NAME]
                                                               files the run created or changed -> dataset, one commit
     python scripts/cloud_state.py seed --date YYYY-MM-DD      the whole state set of the working tree -> dataset (first time)
+    python scripts/cloud_state.py missing --date YYYY-MM-DD [--days 3]
+                                                              the days before the date that have no finished run, one a line
     python scripts/cloud_state.py squash                      squash the dataset history (the year files are rewritten daily)
     python scripts/cloud_state.py pull-live [--since YYYY-MM-DD | --missing] [--before YYYY-MM-DD] [--live-dir DIR]
                                                               finished days of data/live newer than --since, or every one
@@ -26,6 +28,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -47,6 +50,8 @@ BEFORE_DAYS, AFTER_DAYS = 14, 4        # forecast and half-hourly day files near
 LIVE_FULL_DAYS = 3                     # the IMD real-time grids are looked up in the raw folders of D-3..D
 LIVE_HISTORY_DAYS = 30                 # hysteresis_history_days of configs/live_run.yaml; live/audit.py reads 30 as well
 LIVE_HISTORY_FILES = ("alerts.parquet", "run.json", "features_D0.parquet")
+
+RETRY_WAITS = (20, 60)                 # seconds; the Hub now and then refuses a request that works a minute later
 
 SCRATCH_PREFIX = f"aetherguard-sync-{os.getpid()}-"      # one per process: the time limit removes only its own
 LOG_FILES_AT_ONCE = 200
@@ -182,6 +187,17 @@ def push(root: Path, day: date, scratch: str | None = None) -> int:
     status = run_status(root, day, f"data/{scratch}" if scratch else LIVE_DIR)
     commit(HfApi(), repo, token, root, files, f"{day}: {'backtest, ' if scratch else ''}{status}", gone)
     print(f"pushed {len(files)} files for {day}" + (f", removed {len(gone)}" if gone else ""))
+    return 0
+
+
+def missing(day: date, days: int) -> int:
+    """Print the days before `day` without a finished run in the dataset, the oldest first."""
+    token, repo = settings()
+    api = HfApi()
+    api.repo_info(repo, repo_type=REPO_TYPE, token=token)       # file_exists answers False for a dataset it may not see
+    for d in _days(day, days, -1):
+        if not api.file_exists(repo, f"{LIVE_DIR}/{d.isoformat()}/run.json", repo_type=REPO_TYPE, token=token):
+            print(d.isoformat())
     return 0
 
 
@@ -328,6 +344,9 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
         command.add_argument("--root", type=Path, default=REPO_ROOT, help="the working tree (default: this repository)")
         if name == "push":
             command.add_argument("--scratch", help="folder name under data/ and reports/ that a backtest wrote to")
+    gaps = sub.add_parser("missing")
+    gaps.add_argument("--date", type=date.fromisoformat, required=True, help="the IST date whose earlier days are looked at")
+    gaps.add_argument("--days", type=int, default=3, help="how many of them (the sources hold a few days)")
     sub.add_parser("squash")
     live = sub.add_parser("pull-live")
     which = live.add_mutually_exclusive_group()
@@ -341,35 +360,46 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def execute(args: argparse.Namespace) -> int:
+    if args.command == "squash":
+        return squash()
+    if args.command == "missing":
+        return missing(args.date, args.days)
+    if args.command == "pull-live":
+        timer = stop_after(args.time_limit, args.live_dir) if args.time_limit else None
+        try:
+            return pull_live(args.live_dir, args.since, args.missing, args.before, args.replay_dir)
+        finally:
+            if timer:
+                timer.cancel()
+    if args.command == "push":
+        return push(args.root, args.date, args.scratch)
+    return {"pull": pull, "seed": seed}[args.command](args.root, args.date)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_arguments(argv)
     if args.command == "pull-live" and args.replay_dir is None and args.live_dir.resolve() == (REPO_ROOT / LIVE_DIR).resolve():
         args.replay_dir = REPO_ROOT / REPLAY_DIR
-    try:
-        if args.command == "squash":
-            return squash()
-        if args.command == "pull-live":
-            timer = stop_after(args.time_limit, args.live_dir) if args.time_limit else None
-            try:
-                return pull_live(args.live_dir, args.since, args.missing, args.before, args.replay_dir)
-            finally:
-                if timer:
-                    timer.cancel()
-        if args.command == "push":
-            return push(args.root, args.date, args.scratch)
-        return {"pull": pull, "seed": seed}[args.command](args.root, args.date)
-    except (RewrittenLog, lock.Locked) as exc:
-        record_sync(args.live_dir, str(exc), isinstance(exc, RewrittenLog))
-        print(f"cloud_state {args.command} failed: {exc}", file=sys.stderr)
-        return 1
-    except Exception as exc:
-        # The text of a Hub error names the repository: the log of a public repository must not.
-        status = getattr(getattr(exc, "response", None), "status_code", None)
-        text = type(exc).__name__ + (f" (HTTP {status})" if status else "")
-        if args.command == "pull-live":
-            record_sync(args.live_dir, text)
-        print(f"cloud_state {args.command} failed: {text}", file=sys.stderr)
-        return 1
+    # The laptop's copy comes round again by itself and must not hold up its run.
+    waits = [] if args.command == "pull-live" else list(RETRY_WAITS)
+    while True:
+        try:
+            return execute(args)
+        except (RewrittenLog, lock.Locked) as exc:
+            record_sync(args.live_dir, str(exc), isinstance(exc, RewrittenLog))
+            print(f"cloud_state {args.command} failed: {exc}", file=sys.stderr)
+            return 1
+        except Exception as exc:
+            # The text of a Hub error names the repository: the log of a public repository must not.
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            text = type(exc).__name__ + (f" (HTTP {status})" if status else "")
+            if args.command == "pull-live":
+                record_sync(args.live_dir, text)
+            print(f"cloud_state {args.command} failed: {text}" + (f"; again in {waits[0]} s" if waits else ""), file=sys.stderr, flush=True)
+            if not waits:
+                return 1
+            time.sleep(waits.pop(0))
 
 
 if __name__ == "__main__":
