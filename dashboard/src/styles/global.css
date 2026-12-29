@@ -171,7 +171,7 @@ input[type='number'] {
   color: var(--text);
   background: var(--surface-sunken);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   transition:
     border-color var(--dur-quick) var(--ease-out),
     background var(--dur-quick) var(--ease-out);
@@ -187,6 +187,109 @@ input[type='number']:hover {
 
 select {
   cursor: pointer;
+}
+
+/* The open list is ours to draw where the browser allows it (Chrome, Edge, Safari 27); Firefox keeps its own list. */
+@supports (appearance: base-select) {
+  select,
+  ::picker(select) {
+    appearance: base-select;
+  }
+
+  select {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-3);
+  }
+
+  select:open {
+    border-color: var(--border-strong);
+    background: var(--surface);
+  }
+
+  select::picker-icon {
+    content: '';
+    flex: none;
+    width: 0.75rem;
+    height: 0.75rem;
+    background: var(--text-2);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 4.25 4 4 4-4'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    transition: rotate var(--dur-base) var(--ease-out);
+  }
+
+  select:open::picker-icon {
+    rotate: 180deg;
+  }
+
+  ::picker(select) {
+    max-block-size: min(20rem, 40dvh);
+    margin-block: var(--sp-2);
+    padding: var(--sp-1);
+    color: var(--text);
+    background: var(--surface-raised);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-2);
+    /* A list too long for the box ends in a cut row, which says there is more; a bar would cut the round corner. */
+    scrollbar-width: none;
+    opacity: 0;
+    translate: 0 -0.375rem;
+    transition:
+      opacity var(--dur-quick) var(--ease-out),
+      translate var(--dur-quick) var(--ease-out),
+      display var(--dur-quick),
+      overlay var(--dur-quick);
+    transition-behavior: allow-discrete;
+  }
+
+  select:open::picker(select) {
+    opacity: 1;
+    translate: 0 0;
+  }
+
+  @starting-style {
+    select:open::picker(select) {
+      opacity: 0;
+      translate: 0 -0.375rem;
+    }
+  }
+
+  option {
+    justify-content: space-between;
+    gap: var(--sp-4);
+    min-height: 2.25rem;
+    padding: 0 var(--sp-3);
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: background-color var(--dur-quick) var(--ease-out);
+  }
+
+  option:hover,
+  option:focus-visible {
+    background: var(--surface-high);
+  }
+
+  option:focus-visible {
+    outline-offset: -2px;
+  }
+
+  option:checked {
+    color: var(--accent);
+    font-weight: var(--w-semibold);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+
+  option::checkmark {
+    order: 1;
+    content: '';
+    width: 0.875rem;
+    height: 0.875rem;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 7.5 3 3 6-7'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
 }
 
 ::placeholder {
