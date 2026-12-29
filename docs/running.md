@@ -163,7 +163,7 @@ checks every view shows real data with no console error).
 
 ### The dashboard on Vercel
 
-The public dashboard is `https://aetherguard.vercel.app`. It has no server: `aetherguard.serve.public_site` writes the answers of the API for the
+The public dashboard is `https://aetherguard-xi.vercel.app`. It has no server: `aetherguard.serve.public_site` writes the answers of the API for the
 last three live days to compressed files, and the dashboard built with `npm run build:public` reads those. IMD rain, which
 may not be passed on, is left out of the files, with the row and the line that show it. The daily workflow publishes the site after every new
 result. To do it by hand, from a machine with the live days:

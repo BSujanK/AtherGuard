@@ -38,7 +38,7 @@ permissions:
 
 env:
   HF_HUB_DISABLE_PROGRESS_BARS: "1"
-  SITE_URL: https://aetherguard.vercel.app
+  SITE_URL: https://aetherguard-xi.vercel.app
 
 jobs:
   gate:
