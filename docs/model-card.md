@@ -95,6 +95,17 @@ district-days below Warning, 1 in 619 at Warning and 1 in 228 at Emergency. Land
 often (1.16 to 1.34) as the same districts' usual share of warned days explains; in the Western Ghats 1.20 times (1.09 to 1.30).
 Most landslides are never recorded, so the rates are lower bounds ([alert evidence](../reports/phase12_alert_evidence.md)).
 
+## How each change was decided
+
+Each change was compared with the model it would replace at the same alert burden, on held-out landslides, by a rule written before the look.
+
+| Change | Compared with | Held-out test | Outcome | Report |
+|---|---|---|---|---|
+| v4 model for today's alerts | v4-int, the model then live | 2018–2025, 87 independent slides | Adopted: no detection lower, one higher | [phase7](../reports/phase7_static_susceptibility.md) |
+| v4-static for the D+1 to D+3 forecasts | v3 forecast leads | 2025, after a 2022–2024 gate | Adopted: gate passed, no-harm veto not triggered | [phase8 leads](../reports/phase8_leads_v5_heldout.md) |
+| No uncertain-high raise in October–December | Current levels, raise on all year | Oct–Dec 2018–2025 | Adopted: Watch cut 26% (Himalaya), 25% (Western Ghats), 0 of 3 slides lost | [phase8 year-round](../reports/phase8_year_round.md) |
+| Forecast leads with rain intensity (v4) | v3 forecast leads | 2021–2024 | Not adopted: 9 of 12 rows higher, 2 lower | [phase8 leads v4](../reports/phase8_leads_v4_heldout.md) |
+
 ## Declared claims that failed
 
 They were written down before the results and stay failed.

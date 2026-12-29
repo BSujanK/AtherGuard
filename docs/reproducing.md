@@ -34,7 +34,16 @@ pipeline, whose stages also download IMD, CHIRPS and NASA POWER.
 ## Building the study from the start
 
 1. Build the data tree: `python -m aetherguard.pipeline run` ([running.md](running.md#the-pipeline)). The half-hourly
-   rain intensity tables follow `scripts/w3_after_download.ps1`.
+   rain intensity tables come next, once `python -m aetherguard.ingest.imerg_hh --run late` has fetched every month of 2007-2017 and
+   June to December of 2018-2025:
+
+   ```bash
+   python -m aetherguard.ingest.imerg_hh --run late --start 2018-05-22 --end 2025-05-31 --days 05-22:05-31    # warm-up days
+   python -m aetherguard.ingest.imerg_hh --run early --live-window --start 2024-06-01 --end 2024-12-31
+   python -m aetherguard.features.imerg_intensity gap       # reports/phase7_rain_intensity_gap.json
+   python -m aetherguard.features.imerg_intensity tables
+   ```
+
 2. Fetch the landslide records: `python -m aetherguard.verify sources fetch gfld`, and the same for the other sources that command
    lists. The Global Fatal Landslide Database is free to use with an acknowledgement
    ([data.md](data.md)).

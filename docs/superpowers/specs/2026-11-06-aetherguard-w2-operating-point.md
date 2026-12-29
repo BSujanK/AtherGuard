@@ -1,6 +1,6 @@
 # W2: precision-optimal operating point (pre-declared)
 
-> **Status on 2026-11-30:** Held-out look taken; candidate C1 not adopted (reports/phase7_operating_point.md). Where the code now differs from this document: [drift report](../../egm/2026-11-30_DRIFT_REPORT.md#2026-11-06-aetherguard-w2-operating-pointmd).
+> **Status on 2026-11-30:** Held-out look taken; candidate C1 not adopted (reports/phase7_operating_point.md).
 
 Date: 2026-11-06. Status: pre-declared before any result. Roadmap: `2026-11-02-aetherguard-accuracy-roadmap.md` §4 W2.
 

@@ -1,6 +1,6 @@
 # AetherGuard accuracy and precision roadmap
 
-> **Status on 2026-11-30:** Adopted from it: rain intensity (v4-int), static inputs (v4), v4-static forecast leads, the October-December treatment. Not adopted: the W2 operating point, soil wetness (v5), v4 forecast leads. W8 is a decision document; the gates G1-G5 are evaluated by no code. Where the code now differs from this document: [drift report](../../egm/2026-11-30_DRIFT_REPORT.md#2026-11-02-aetherguard-accuracy-roadmapmd).
+> **Status on 2026-11-30:** Adopted from it: rain intensity (v4-int), static inputs (v4), v4-static forecast leads, the October-December treatment. Not adopted: the W2 operating point, soil wetness (v5), v4 forecast leads. W8 is a decision document; the gates G1-G5 are evaluated by no code.
 
 Date: 2026-11-02. Status: proposed. Applies to the Stage A pipeline (v3-live model, post-model rules of spec 2026-10-14 §11,
 forecast leads §12, integrity audit §13).

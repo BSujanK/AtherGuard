@@ -6,6 +6,23 @@ freezes the models, and a daily live run that scores today and the next three da
 
 ## The daily live run
 
+```mermaid
+flowchart LR
+    IMERG[NASA IMERG<br/>Late + Early] --> F[Features per cell and day]
+    DEM[Terrain and<br/>static layers] --> F
+    GH[Rain gauges] --> I[Sensor integrity<br/>trust per reading]
+    I --> C[Data confidence]
+    IMD[IMD real-time<br/>gauge grid] --> C
+    F --> M0[v4 model<br/>today, 41 inputs]
+    FC[GFS + ECMWF<br/>forecast rain] --> M1[v4-static model<br/>D+1 to D+3, 35 inputs]
+    F --> M1
+    M0 --> A[Alert engine]
+    M1 --> A
+    C --> A
+    A --> AU[Audit]
+    AU --> O[Bulletin, API, dashboard]
+```
+
 1. **Ingest.** Each source (NASA IMERG Late and Early, GFS and ECMWF forecast rain, the IMD real-time grid, rain gauges)
    is fetched, checked for freshness and aligned to the IMD rain day (08:30 to 08:30 IST). A missing source is named in
    the bulletin; the run still publishes.
@@ -38,7 +55,7 @@ corrector tables, models) are checksummed and replaced only by the owning stage'
 
 Development uses 2007–2017 with year-blocked cross-validation. Each change has a rule written before its single look at
 held-out landslides (2018–2025), and the look is recorded once. The decisions and their reports are listed in the
-[README](../README.md#results), each with its report in `reports/`; [the final report](../reports/FINAL_REPORT.md)
+[model card](model-card.md#how-each-change-was-decided); [the final report](../reports/FINAL_REPORT.md)
 covers the offline phases 0-4. The design is in
 [the system design](superpowers/specs/2026-09-30-aetherguard-design.md) and
 [the accuracy roadmap](superpowers/specs/2026-11-02-aetherguard-accuracy-roadmap.md).

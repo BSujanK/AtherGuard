@@ -1,6 +1,6 @@
 # W7b: the forecast leads on v4-static (leads v5)
 
-> **Status on 2026-11-30:** Held-out look taken on 2026-11-17; adopted. v4-static is the live forecast-lead model. Where the code now differs from this document: [drift report](../../egm/2026-11-30_DRIFT_REPORT.md#2026-11-17-aetherguard-leads-v5md).
+> **Status on 2026-11-30:** Held-out look taken on 2026-11-17; adopted. v4-static is the live forecast-lead model.
 
 Status: spec, written 2026-11-17 before any held-out number of this candidate (agent leads-v4, branch `sota-leads-v5`).
 Follows `2026-11-14-aetherguard-leads-v4.md`, whose one look (2021-2024) did not adopt v4 leads

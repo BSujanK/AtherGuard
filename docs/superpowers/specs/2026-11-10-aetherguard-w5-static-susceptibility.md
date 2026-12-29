@@ -1,6 +1,6 @@
 # W5 + W6: static susceptibility inputs and the combined model (pre-declared)
 
-> **Status on 2026-11-30:** Adopted: v4 is the live model for today's alerts (reports/phase7_static_susceptibility.md). Where the code now differs from this document: [drift report](../../egm/2026-11-30_DRIFT_REPORT.md#2026-11-10-aetherguard-w5-static-susceptibilitymd).
+> **Status on 2026-11-30:** Adopted: v4 is the live model for today's alerts (reports/phase7_static_susceptibility.md).
 
 Date: 2026-11-10. Status: pre-declared before any result. Roadmap §4 W5 and W6. Written while the W3 data steps run;
 no W3 development or held-out number exists yet.

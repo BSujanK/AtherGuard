@@ -1,6 +1,6 @@
 # W1b: second ground-truth expansion, held-out assembly v2 (pre-declared)
 
-> **Status on 2026-11-30:** Assembly v2 built and frozen: 72 licence-clean storm clusters (gate not met), 701 with BIPAD; its own held-out look not taken. Where the code now differs from this document: [drift report](../../egm/2026-11-30_DRIFT_REPORT.md#2026-11-13-aetherguard-w1b-ground-truthmd).
+> **Status on 2026-11-30:** Assembly v2 built and frozen: 72 licence-clean storm clusters (gate not met), 701 with BIPAD; its own held-out look not taken.
 
 Date: 2026-11-13. Status: pre-declared. Written after the source survey and after the per-source inventories were built
 (their admitted row counts per year are known), but before any record was assembled, deduplicated across sources,

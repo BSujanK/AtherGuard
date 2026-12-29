@@ -1,6 +1,6 @@
 # AetherGuard — Design Spec
 
-> **Status on 2026-11-30:** The original design. Built as phases 0-4; later work replaced parts of it (the React dashboard, IMERG-based live models, forecast leads). Where the code now differs from this document: [drift report](../../egm/2026-11-30_DRIFT_REPORT.md#2026-09-30-aetherguard-designmd).
+> **Status on 2026-11-30:** The original design. Built as phases 0-4; later work replaced parts of it (the React dashboard, IMERG-based live models, forecast leads).
 
 AI-powered sensor-integrity and landslide / extreme-weather early-warning prototype for vulnerable mountain regions.
 

@@ -1,6 +1,6 @@
 # W7: the forecast leads on the adopted model v4
 
-> **Status on 2026-11-30:** Held-out look taken on 2026-11-16; not adopted (reports/phase8_leads_v4_heldout.md). Where the code now differs from this document: [drift report](../../egm/2026-11-30_DRIFT_REPORT.md#2026-11-14-aetherguard-leads-v4md).
+> **Status on 2026-11-30:** Held-out look taken on 2026-11-16; not adopted (reports/phase8_leads_v4_heldout.md).
 
 Status: spec, written 2026-11-15 before any lead-skill number of a candidate (agent leads-v4, branch `sota-leads-v4`).
 Roadmap workstream W7 (`2026-11-02-aetherguard-accuracy-roadmap.md`). Protocol v3 applies.

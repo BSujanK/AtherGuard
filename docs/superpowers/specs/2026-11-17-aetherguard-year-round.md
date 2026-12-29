@@ -1,6 +1,6 @@
 # AetherGuard year-round alerts: per-season treatment outside June-September (round 2, workstream `year-round`)
 
-> **Status on 2026-11-30:** Held-out look taken on 2026-11-17; adopted and live (configs/live_run.yaml year_round). Where the code now differs from this document: [drift report](../../egm/2026-11-30_DRIFT_REPORT.md#2026-11-17-aetherguard-year-roundmd).
+> **Status on 2026-11-30:** Held-out look taken on 2026-11-17; adopted and live (configs/live_run.yaml year_round).
 
 Date: 2026-11-17. Status: development study; held-out look declared here, not taken. Branch `sota-year-round` (from
 `w5-static-susceptibility` 18955b2 with `sota-operating-point` e6b96bc merged in for its full-year development panels).

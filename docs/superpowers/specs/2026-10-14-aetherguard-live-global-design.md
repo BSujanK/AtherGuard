@@ -1,6 +1,6 @@
 # AetherGuard: live-ready best model, daily live run, AWS application (Stage A) — design spec
 
-> **Status on 2026-11-30:** Built and running daily. The live models are now v4 for today and v4-static for D+1 to D+3, with the October-December treatment. Where the code now differs from this document: [drift report](../../egm/2026-11-30_DRIFT_REPORT.md#2026-10-14-aetherguard-live-global-designmd).
+> **Status on 2026-11-30:** Built and running daily. The live models are now v4 for today and v4-static for D+1 to D+3, with the October-December treatment.
 
 Date: 2026-10-14. Status: approved in conversation ("go for it"), awaiting review of this written spec. No git in this project.
 Parent work: `docs/superpowers/specs/2026-09-30-aetherguard-design.md`, `docs/phase1-design.md` … `docs/phase4-design.md`, `reports/FINAL_REPORT.md`.
@@ -94,10 +94,7 @@ GFS forecast skill for the hazard model is measured on 2021-2024 with archived G
 
 ## 6. A3 — AWS application package (documents only)
 
-Files under `docs/aws/`:
-- `gpu-quota-request.md`: ready-to-paste Service Quotas justification for "Running On-Demand G and VT instances" and "All G and VT Spot Instance Requests", 8 vCPUs each. The case rests on the project's real results (data scale, models, test results) and a concrete training plan.
-- `credit-usage-plan.md`: how future GPU and storage work fits inside the existing $140 credit, with instance options, approximate hourly prices (to be verified with AWS pricing before any launch), hours per workload, region choice (near NASA Earthdata Cloud and the Copernicus DEM bucket), spot versus on-demand, S3 storage estimate, and guardrails: a budget alarm at $100 and $130, auto-stop, everything torn down after each job. Nothing is created until the user approves.
-- `gpu-requirements.md`: the future heavy-training workloads and their needs — Stage B worldwide training (LightGBM/CatBoost GPU on tens of millions of rows), deep spatio-temporal nowcasting on IMERG rain fields (ConvLSTM / U-Net), and large hyper-parameter sweeps — each with GPU memory, recommended instance (for example g4dn.xlarge with a 16 GB T4, or g5.xlarge with a 24 GB A10G), estimated hours, and why CPU is not enough for it.
+Written in October 2026 and never used: no GPU training was launched. Taken out of the repository on 30 December 2026.
 
 ## 7. Stage B (outline only; own spec later)
 Worldwide coverage: global NASA landslide catalog labels (same label rules, all countries), IMERG rain (already global), global terrain statistics computed from the Copernicus DEM read in place on AWS, region-aware calibration, and continent-blocked validation. Heavy steps are the candidates for the AWS GPU and compute plan in `docs/aws/`.

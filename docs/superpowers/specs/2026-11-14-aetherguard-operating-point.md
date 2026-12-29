@@ -1,6 +1,6 @@
 # AetherGuard operating point: options for the user (round 2, workstream `burden`)
 
-> **Status on 2026-11-30:** B_balanced was not confirmed by its look; scheme A stays live. Where the code now differs from this document: [drift report](../../egm/2026-11-30_DRIFT_REPORT.md#2026-11-14-aetherguard-operating-pointmd).
+> **Status on 2026-11-30:** B_balanced was not confirmed by its look; scheme A stays live.
 
 Date: 2026-11-14 (written 2026-11-15/16). Status: the user left the choice to the lead. B_balanced went to its one
 held-out look (2026-11-16) and was NOT confirmed: Western Ghats monsoon Emergency burden 3.38% against a limit of

@@ -1,6 +1,6 @@
 # Post-model rules for model v4 (pre-declared)
 
-> **Status on 2026-11-30:** Development done, held-out look not taken; the live run keeps post_rules_v3. Where the code now differs from this document: [drift report](../../egm/2026-11-30_DRIFT_REPORT.md#2026-11-13-aetherguard-post-rules-v4md).
+> **Status on 2026-11-30:** Development done, held-out look not taken; the live run keeps post_rules_v3.
 
 Date: 2026-11-13 (written 2026-11-14, before any held-out number of this comparison). Status: pre-declared, development done,
 held-out look not taken. Roadmap: `2026-11-02-aetherguard-accuracy-roadmap.md` protocol v3; structure of

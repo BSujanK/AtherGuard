@@ -30,7 +30,7 @@ configs:
 
 <p align="center"><a href="https://github.com/BSujanK/AtherGuard">GitHub repository</a> · <a href="LICENSE">LICENSE</a></p>
 
-<p align="center"><img src="https://raw.githubusercontent.com/BSujanK/AtherGuard/main/docs/images/live-map.png" width="720" alt="The AetherGuard live map of 29 November 2026: every scored cell coloured by its alert level"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/BSujanK/AtherGuard/main/docs/images/live-map.png" width="720" alt="The AetherGuard live map of 29 December 2026: every scored cell coloured by its alert level"></p>
 
 ## Quick start
 
