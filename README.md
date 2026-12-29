@@ -56,7 +56,7 @@ AetherGuard is clearly better at saying where. On which day, the three are level
 | Warning or above | 79 of 87 (91%) | 61 (70%) | 20% |
 | Emergency | 67 of 87 (77%) | 40 (46%) | 6% |
 
-The last column is the price of those catches, measured on 2007 to 2017.
+The last column shows how much of the area is on alert to get there, measured on 2007 to 2017.
 
 **What an alert is worth.** In the Himalayan monsoon, a landslide was recorded on 1 in 228 district-days at Emergency and 1 in 4,129
 below Warning, which is 18 times as often ([report](reports/phase12_alert_evidence.md)). In the final test on 2018 to 2025, Warnings hit
