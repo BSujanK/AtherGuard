@@ -1,9 +1,9 @@
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SensorStation } from '../../data/sources'
 import { formatDate } from '../../data/summary'
 import type { Basemap, Outline } from '../../data/types'
 import styles from './GaugeMap.module.css'
-import { renderRelief } from './relief'
+import { reliefOf } from './relief'
 import { faultName, stationLabel } from './stations'
 import { DOMAIN, formatTrust, inDomain, trustColor } from './trust'
 
@@ -22,6 +22,15 @@ const outlinePath = (rings: Outline['rings']): string =>
     .map((ring) => `M${ring.map(([lon, lat]) => `${x(lon).toFixed(1)} ${y(lat).toFixed(1)}`).join('L')}Z`)
     .join('')
 
+const outlines = new WeakMap<Basemap, { name: string; path: string }[]>()
+
+/** The country outlines as SVG paths, written once per base map. */
+export function outlinesOf(terrain: Basemap): { name: string; path: string }[] {
+  let paths = outlines.get(terrain)
+  if (!paths) outlines.set(terrain, (paths = terrain.outline.map(({ name, rings }) => ({ name, path: outlinePath(rings) }))))
+  return paths
+}
+
 const ticks = (min: number, max: number) => {
   const out: number[] = []
   for (let v = min; v <= max; v += TICK_DEG) out.push(v)
@@ -38,9 +47,9 @@ function Relief({ terrain }: { terrain: Basemap }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const el = canvas.current
-    const ctx = el?.getContext('2d')
+    const ctx = el?.getContext('2d', { willReadFrequently: true }) // one small still picture: kept off the GPU
     if (!el || !ctx) return
-    const img = renderRelief(terrain)
+    const img = reliefOf(terrain)
     el.width = img.width
     el.height = img.height
     ctx.putImageData(new ImageData(img.data, img.width, img.height), 0, 0)
@@ -150,12 +159,12 @@ export default function GaugeMap({ stations, terrain, highlight = null }: GaugeM
           </g>
           {terrain && (
             <g className={styles.countries} aria-hidden="true">
-              {terrain.outline.map((country) => (
-                <path key={country.name} data-country={country.name} d={outlinePath(country.rings)} />
+              {outlinesOf(terrain).map(({ name, path }) => (
+                <path key={name} data-country={name} d={path} />
               ))}
             </g>
           )}
-          {drawn.map((s, i) => {
+          {drawn.map((s) => {
             const missing = s.trust === null
             const cx = x(s.lon)
             const cy = y(s.lat)
@@ -167,7 +176,6 @@ export default function GaugeMap({ stations, terrain, highlight = null }: GaugeM
                 data-flagged={s.flagged}
                 data-missing={missing}
                 data-active={s.station === activeId}
-                style={{ '--i': i } as CSSProperties}
               >
                 {s.flagged && <circle className={styles.pulse} cx={cx} cy={cy} r={6} />}
                 <circle

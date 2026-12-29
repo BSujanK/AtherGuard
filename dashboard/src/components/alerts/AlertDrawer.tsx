@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { lazy, type ReactNode, Suspense, useCallback, useRef, useState } from 'react'
+import { lazy, type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ApiError } from '../../data/api'
-import { queryKeys, useCell, useCellHistory, useGrid, useMode, usePlaces } from '../../data/hooks'
+import { prefetchCell, queryKeys, useCell, useCellHistory, useGrid, useMode, usePlaces } from '../../data/hooks'
 import { forecastShortName, sourceName } from '../../data/forecastSource'
 import {
   cappedExplanation,
@@ -15,6 +15,7 @@ import {
 } from '../../data/reasons'
 import {
   addDays,
+  cellCenter,
   daysAgo,
   describeOdds,
   describePlace,
@@ -29,11 +30,12 @@ import {
   oddsWhen,
   type RiskText,
 } from '../../data/summary'
-import { type CellDetail, LEVELS, type PlaceLabel } from '../../data/types'
+import { type CellDetail, type Level, LEVELS, type PlaceLabel } from '../../data/types'
 import { type ScopedThresholds, thresholdsOfCell } from '../../data/thresholds'
 import { prefersReducedMotion } from '../../lib/motion'
 import { LEVEL_HEX } from '../../scene/levelColors'
-import { REGION_LABELS, type RegionName } from '../../scene/geo'
+import { REGION_LABELS, regionOf, type RegionName } from '../../scene/geo'
+import { findCell } from '../../scene/riskTexture'
 import EmptyState from '../EmptyState'
 import { rainRows } from './evidence'
 import LeadSwitch from './LeadSwitch'
@@ -54,6 +56,43 @@ function Section({ id, title, children }: { id: string; title: string; children:
       <h3 id={id}>{title}</h3>
       {children}
     </section>
+  )
+}
+
+/** The height the 30-day charts and the source bars are drawn at (src/charts). */
+const CHART_PX = 230
+/** Chart heights of the inputs section: five bars, the usual number. */
+const SHAP_PX = 238
+
+/** Holds the place of a chart whose code or data is on its way, so nothing below it moves when it lands. */
+const ChartSpace = ({ height = CHART_PX }: { height?: number }) => <div className={styles.bone} style={{ height }} aria-hidden="true" />
+
+/** The panel while a cell's explanation loads: the level the day's grid already gives, and the outline of what follows. */
+function DrawerSkeleton({ level }: { level: Level | null }) {
+  return (
+    <>
+      <p className="sr-only" role="status">
+        Loading the cell
+      </p>
+      {level !== null && (
+        <Section id="drawer-level" title="Level">
+          <p className={styles.levelLine}>
+            <i style={{ background: LEVEL_HEX[level] }} aria-hidden="true" />
+            <strong>{LEVELS[level]}</strong>
+          </p>
+        </Section>
+      )}
+      <div className={styles.skeleton} aria-hidden="true">
+        <span className={styles.line} />
+        <span className={styles.line} />
+        <span className={styles.line} />
+        <ChartSpace height={SHAP_PX} />
+        <span className={styles.line} />
+        <ChartSpace />
+        <ChartSpace />
+        <ChartSpace />
+      </div>
+    </>
   )
 }
 
@@ -224,7 +263,7 @@ function SourcesSection({ detail }: { detail: CellDetail }) {
   const { disagreement3, spread1day } = detail.sources
   return (
     <Section id="drawer-sources" title={detail.forecast ? 'Rain behind this forecast' : `Rain on ${formatDate(detail.issuedDate)}, by source`}>
-      <Suspense fallback={<Loading what="chart" />}>
+      <Suspense fallback={<ChartSpace />}>
         <SourcesCompare
           bars={rows}
           title={detail.forecast ? `Rain observed through the run date and forecast by ${forecastShortName(detail.forecastSource)}` : undefined}
@@ -294,7 +333,16 @@ function SourcesSection({ detail }: { detail: CellDetail }) {
 function HistorySection({ cell, date, set, scoped }: { cell: number; date: string; set: string | null; scoped: ScopedThresholds }) {
   const history = useCellHistory(cell, date, set)
   let body: ReactNode
-  if (history.isPending) body = <Loading what="the last 30 days" />
+  if (history.isPending)
+    body = (
+      <>
+        <p className="sr-only" role="status">
+          Loading the last 30 days
+        </p>
+        <ChartSpace />
+        <ChartSpace />
+      </>
+    )
   else if (history.isError) {
     body = (
       <p className={styles.hint} role="status">
@@ -314,7 +362,14 @@ function HistorySection({ cell, date, set, scoped }: { cell: number; date: strin
             ` The dashed line is the D+1 to D+${history.data.forecast.length} forecast of the run of ${formatDayMonth(history.data.issuedDate ?? history.data.dates[days - 1] ?? null)}.`}
           {scoped.thresholds && ` The horizontal lines are the ${scoped.scope} Watch, Warning and Emergency thresholds.`}
         </p>
-        <Suspense fallback={<Loading what="charts" />}>
+        <Suspense
+          fallback={
+            <>
+              <ChartSpace />
+              <ChartSpace />
+            </>
+          }
+        >
           <RainHistory history={history.data} />
           <RiskTrend history={history.data} thresholds={scoped.thresholds} />
         </Suspense>
@@ -377,8 +432,10 @@ export default function AlertDrawer({
   returnFocus,
 }: AlertDrawerProps) {
   const panel = useRef<HTMLElement>(null)
+  const scroller = useRef<HTMLDivElement>(null)
   const queryClient = useQueryClient()
   const detail = useCell(cell, date, set, lead)
+  const grid = useGrid(cell === null ? null : date, lead)
   const places = usePlaces().data
   // Closing slides the sheet out before it is removed; with reduced motion (or no animation support) it goes at once.
   const [closing, setClosing] = useState(false)
@@ -387,6 +444,28 @@ export default function AlertDrawer({
     else setClosing(true)
   }, [onClose])
   useDialog(panel, close, returnFocus)
+
+  // Once the cell is here, its other days follow, so the switch above changes the day at once.
+  const loaded = detail.isSuccess
+  const offered = leads.join()
+  useEffect(() => {
+    if (!loaded || cell === null || date === null) return
+    prefetchCell(queryClient, cell, date, set, offered.split(',').map(Number))
+  }, [loaded, queryClient, cell, date, set, offered])
+
+  // Another cell starts at the top; another day of the same cell stays where the reader was and fades over.
+  useLayoutEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = 0
+  }, [cell])
+  useLayoutEffect(() => {
+    if (prefersReducedMotion() || typeof scroller.current?.animate !== 'function') return
+    scroller.current.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' })
+  }, [cell, lead, loaded])
+
+  const known = cell !== null && grid.data ? findCell(grid.data, cell) : -1
+  const level = detail.data?.level ?? (known < 0 ? null : (grid.data!.level[known]! as Level))
+  const centre = cell === null ? null : cellCenter(cell)
+  const region = detail.data ? regionLabel(detail.data.region) : known >= 0 && centre ? regionLabel(regionOf(centre.lat, centre.lon)) : null
 
   const mode = useMode().data
   const scoped = thresholdsOfCell(detail.data, mode)
@@ -409,7 +488,7 @@ export default function AlertDrawer({
   } else if (date === null) {
     body = <EmptyState title="No date to look up">There is no date to read this cell on, because no data has landed yet.</EmptyState>
   } else if (detail.isPending) {
-    body = <Loading what="the cell" />
+    body = <DrawerSkeleton level={level} />
   } else if (detail.isError) {
     const missing = detail.error instanceof ApiError && detail.error.status === 404
     body = (
@@ -440,7 +519,7 @@ export default function AlertDrawer({
         <Section id="drawer-why" title="Why the model says this">
           {d.shap.length > 0 ? (
             <>
-              <Suspense fallback={<Loading what="chart" />}>
+              <Suspense fallback={<ChartSpace height={SHAP_PX} />}>
                 <ShapBars shap={d.shap} />
               </Suspense>
               <p className={styles.muted}>
@@ -480,14 +559,14 @@ export default function AlertDrawer({
           <div className={styles.headText}>
             <p className={styles.kicker}>
               {lead > 0 ? 'Forecast detail' : 'Alert detail'}
-              {lead > 0 && detail.data && <LevelBadge level={detail.data.level} />}
+              {lead > 0 && level !== null && !detail.isError && <LevelBadge level={level} />}
             </p>
             <h2 id="drawer-title">{cell === null ? 'Unknown cell' : label ? where!.primary : `Cell ${cell}`}</h2>
             <p className={styles.muted}>
               {[
                 label && cell !== null ? `Cell ${cell}` : null,
                 label ? where!.secondary : where?.primary,
-                detail.data ? regionLabel(detail.data.region) : null,
+                region,
               ]
                 .filter(Boolean)
                 .join(' · ')}
@@ -512,7 +591,9 @@ export default function AlertDrawer({
             <LeadSwitch name="drawer-lead" value={lead} available={leads} onChange={onLeadChange} />
           </div>
         )}
-        <div className={styles.body}>{body}</div>
+        <div ref={scroller} className={styles.body}>
+          {body}
+        </div>
       </aside>
     </div>,
     document.body,

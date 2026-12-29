@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, type QueryClient, queryOptions, useQuery } from '@tanstack/react-query'
 import { ApiError, getBasemap, getCell, getCellHistory, getGrid, getMode, getPlaces, getRain } from './api'
 
 export const queryKeys = {
@@ -10,6 +10,39 @@ export const queryKeys = {
   cell: (cell: number, date: string, set: string | null, lead = 0) => ['cell', cell, date, set, lead] as const,
   history: (cell: number, date: string, set: string | null) => ['history', cell, date, set] as const,
   sources: ['sources'] as const,
+}
+
+/** A dated answer changes only when a run lands, and the stream refreshes everything then (stream.ts). */
+export const DATED_STALE_MS = 10 * 60_000
+
+export const gridQuery = (date: string, lead: number) =>
+  queryOptions({
+    queryKey: queryKeys.grid(date, lead),
+    queryFn: ({ signal }) => getGrid(date, lead, signal),
+    staleTime: DATED_STALE_MS,
+    retry: retryUnlessMissing,
+  })
+
+const cellQuery = (cell: number, date: string, set: string | null, lead: number) =>
+  queryOptions({
+    queryKey: queryKeys.cell(cell, date, set, lead),
+    queryFn: ({ signal }) => getCell(cell, date, set, lead, signal),
+    staleTime: DATED_STALE_MS,
+    retry: retryUnlessMissing,
+  })
+
+const historyQuery = (cell: number, date: string, set: string | null) =>
+  queryOptions({
+    queryKey: queryKeys.history(cell, date, set),
+    queryFn: ({ signal }) => getCellHistory(cell, date, set, 30, signal),
+    staleTime: DATED_STALE_MS,
+    retry: retryUnlessMissing,
+  })
+
+/** Fetch what the panel of `cell` shows for each of `leads`, so opening it or changing its day finds the answer here. */
+export function prefetchCell(client: QueryClient, cell: number, date: string, set: string | null, leads: readonly number[]) {
+  for (const lead of leads) void client.prefetchQuery(cellQuery(cell, date, set, lead))
+  void client.prefetchQuery(historyQuery(cell, date, set))
 }
 
 export function useMode() {
@@ -26,11 +59,8 @@ export function useMode() {
  */
 export function useGrid(date: string | null | undefined, lead = 0, keepPrevious = false) {
   return useQuery({
-    queryKey: queryKeys.grid(date ?? '', lead),
-    queryFn: ({ signal }) => getGrid(date!, lead, signal),
+    ...gridQuery(date ?? '', lead),
     enabled: Boolean(date),
-    staleTime: 60_000,
-    retry: retryUnlessMissing,
     placeholderData: keepPrevious ? keepPreviousData : undefined,
   })
 }
@@ -46,20 +76,20 @@ export function useRain(date: string | null | undefined) {
     queryKey: queryKeys.rain(date ?? ''),
     queryFn: ({ signal }) => getRain(date!, signal),
     enabled: Boolean(date),
-    staleTime: 60_000,
+    staleTime: DATED_STALE_MS,
     retry: retryUnlessMissing,
   })
 }
 
 /** The whole-India relief, mask and outlines the map and the gauge map are drawn on; static for the life of a build. */
-export function useBasemap() {
-  return useQuery({
-    queryKey: queryKeys.basemap,
-    queryFn: ({ signal }) => getBasemap(signal),
-    staleTime: Infinity,
-    retry: 1,
-  })
-}
+const basemapQuery = queryOptions({
+  queryKey: queryKeys.basemap,
+  queryFn: ({ signal }) => getBasemap(signal),
+  staleTime: Infinity,
+  retry: 1,
+})
+
+export const useBasemap = (enabled = true) => useQuery({ ...basemapQuery, enabled })
 
 /**
  * The place names of the cells, fetched once per page load: hovering a cell reads this cached table and never asks the
@@ -80,22 +110,10 @@ export function usePlaces() {
  * later. A 404 (unknown cell or date) is an answer, so it is not retried.
  */
 export function useCell(cell: number | null, date: string | null | undefined, set: string | null, lead = 0) {
-  return useQuery({
-    queryKey: queryKeys.cell(cell ?? -1, date ?? '', set, lead),
-    queryFn: ({ signal }) => getCell(cell!, date!, set, lead, signal),
-    enabled: cell !== null && Boolean(date),
-    staleTime: 60_000,
-    retry: retryUnlessMissing,
-  })
+  return useQuery({ ...cellQuery(cell ?? -1, date ?? '', set, lead), enabled: cell !== null && Boolean(date) })
 }
 
 /** The 30 days of risk and rain ending at `date`; a cell with no rows in the window is a 404. */
 export function useCellHistory(cell: number | null, date: string | null | undefined, set: string | null) {
-  return useQuery({
-    queryKey: queryKeys.history(cell ?? -1, date ?? '', set),
-    queryFn: ({ signal }) => getCellHistory(cell!, date!, set, 30, signal),
-    enabled: cell !== null && Boolean(date),
-    staleTime: 60_000,
-    retry: retryUnlessMissing,
-  })
+  return useQuery({ ...historyQuery(cell ?? -1, date ?? '', set), enabled: cell !== null && Boolean(date) })
 }

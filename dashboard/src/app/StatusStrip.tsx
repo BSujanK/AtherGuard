@@ -34,7 +34,7 @@ export default function StatusStrip({ children }: { children?: ReactNode }) {
     <header className={styles.strip} aria-label="Data status">
       <div className={styles.bar}>
         {children}
-        <div className={styles.status}>
+        <div className={styles.status} data-pending={badge === 'loading'}>
         <span className={styles.mode} data-mode={badge}>
           <span className={styles.dot} aria-hidden="true" />
           <strong>{mode.isError ? 'API unreachable' : data ? modeLabel(data.mode) : 'Loading'}</strong>
@@ -71,8 +71,10 @@ export default function StatusStrip({ children }: { children?: ReactNode }) {
         </p>
       )}
 
+      {/* The row keeps its height while the grid is on its way, so the view under it never moves. */}
+      {!levels && !grid.isError && data?.mode !== 'none' && !mode.isError && <div className={styles.ledger} />}
       {levels && confidences && (
-        <div className={styles.ledger}>
+        <div className={styles.ledger} data-ready="">
           <span className={styles.ledgerLabel} aria-hidden="true">
             Cells
           </span>

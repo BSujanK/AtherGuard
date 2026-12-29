@@ -607,6 +607,27 @@ describe('forecast leads', () => {
     expect(dialog).not.toHaveTextContent('Forecast for')
   })
 
+  it('shows the level the grid gives while the reasons are on their way', async () => {
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    server.use(http.get('*/risk/cell/:id', async () => void (await held)))
+    renderAlerts(`/alerts-why?cell=${CELL}&date=2024-07-30&lead=3`)
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText('Loading the cell')).toBeInTheDocument()
+    expect(await within(dialog).findByText('Warning', { selector: 'strong' })).toBeInTheDocument()
+    answer()
+    expect(await within(dialog).findByText('6.3 per 100k cell-days')).toBeInTheDocument()
+    expect(within(dialog).queryByText('Loading the cell')).not.toBeInTheDocument()
+  })
+
+  it('fetches a cell when the pointer rests on its row, before it is opened', async () => {
+    renderAlerts('/alerts-why?date=2024-07-30&lead=3')
+    const row = (await screen.findAllByRole('button', { name: /Warning|Emergency/ })).find((b) => b.textContent?.includes(String(CELL)))!
+    await userEvent.hover(row)
+    await waitFor(() => expect(askedCell).toEqual(['?date=2024-07-30&set=live&lead=3']))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
   it('disables a lead the run did not publish', async () => {
     renderAlerts(`/alerts-why?cell=${CELL}&date=2024-07-29`)
     const dialog = await screen.findByRole('dialog')

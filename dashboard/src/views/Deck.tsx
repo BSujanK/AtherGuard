@@ -11,15 +11,15 @@ import styles from './Deck.module.css'
 
 const EASE = [0.16, 1, 0.3, 1] as const
 
-/** A slide's entrance: its parts arrive one after another, rising out of a blur; it leaves quickly, upward. */
+/** A slide's entrance: its parts arrive one after another, rising into place; it leaves quickly, upward. */
 const slide: Variants = {
   hidden: {},
   shown: { transition: { staggerChildren: 0.085, delayChildren: 0.12 } },
-  gone: { opacity: 0, y: -18, filter: 'blur(6px)', transition: { duration: 0.32, ease: [0.7, 0, 0.84, 0] } },
+  gone: { opacity: 0, y: -18, transition: { duration: 0.32, ease: [0.7, 0, 0.84, 0] } },
 }
 const part: Variants = {
-  hidden: { opacity: 0, y: 26, filter: 'blur(10px)' },
-  shown: { opacity: 1, y: 0, filter: 'blur(0px)', transition: { duration: 0.8, ease: EASE } },
+  hidden: { opacity: 0, y: 26 },
+  shown: { opacity: 1, y: 0, transition: { duration: 0.8, ease: EASE } },
 }
 
 function Part({ children, className, as = 'div' }: { children: ReactNode; className?: string; as?: 'div' | 'p' | 'h1' | 'h2' | 'li' }) {
@@ -353,7 +353,7 @@ const fromHash = () => {
 export default function Deck() {
   const [index, setIndex] = useState(fromHash)
   const navigate = useNavigate()
-  const go = useCallback((to: string) => void navigate(to, { viewTransition: true }), [navigate])
+  const go = useCallback((to: string) => void navigate(to), [navigate])
   const move = useCallback((by: number) => setIndex((i) => Math.min(SLIDES.length - 1, Math.max(0, i + by))), [])
 
   useEffect(() => {
@@ -441,7 +441,7 @@ export default function Deck() {
           </svg>
         </button>
       </nav>
-      <Link to="/" viewTransition className={styles.exit}>
+      <Link to="/" className={styles.exit}>
         Exit
       </Link>
     </div>

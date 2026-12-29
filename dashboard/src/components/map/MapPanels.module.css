@@ -118,6 +118,18 @@
   padding: 0 var(--sp-4) var(--sp-3);
 }
 
+/* Holds the list's place (its summary, twelve rows and the credit) while the day's grid loads. */
+.listSpace {
+  height: calc(min(19rem, 36vh) + 5.25rem);
+  animation: list-space var(--dur-base) var(--ease-out) 120ms backwards;
+}
+
+@keyframes list-space {
+  from {
+    opacity: 0;
+  }
+}
+
 .alerts {
   display: grid;
   gap: 2px;

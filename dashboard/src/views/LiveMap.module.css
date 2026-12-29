@@ -64,6 +64,17 @@
   transform: scale(0.97);
 }
 
+/* A grid that arrives at once needs no notice: the loading line shows only when there is a wait. */
+.notices[data-quiet='true'] {
+  animation: notice-late 200ms var(--ease-out) 600ms backwards;
+}
+
+@keyframes notice-late {
+  from {
+    opacity: 0;
+  }
+}
+
 /* Narrow: the controls become a strip across the top and the stack a bottom sheet, so the map keeps the middle. */
 @media (max-width: 1099px) {
   .root {

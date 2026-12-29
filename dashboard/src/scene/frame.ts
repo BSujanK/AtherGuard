@@ -12,6 +12,8 @@ export interface SceneNow extends IntroFrame {
 /** How fast the relief, rain and levels follow a change of view, per second: most of a change in about 0.3 s. */
 const FOLLOW_RATE = 7
 const EASED = ['fill', 'rain', 'risk'] as const
+/** The canvas does not draw while it stands still behind a view; the first frame after such a rest eases on from there. */
+const LONGEST_STEP_MS = 50
 
 let layersShown = true
 let chartShown = false
@@ -55,7 +57,7 @@ export function frameNow(): SceneNow {
     want.risk = 0
   }
   const now = performance.now()
-  const k = lastEased < 0 || prefersReducedMotion() ? 1 : 1 - Math.exp(-((now - lastEased) / 1000) * FOLLOW_RATE)
+  const k = lastEased < 0 || prefersReducedMotion() ? 1 : 1 - Math.exp(-(Math.min(now - lastEased, LONGEST_STEP_MS) / 1000) * FOLLOW_RATE)
   lastEased = now
   for (const key of EASED) eased[key] += (want[key] - eased[key]) * k
   return { ...want, fill: eased.fill, rain: eased.rain, risk: eased.risk }

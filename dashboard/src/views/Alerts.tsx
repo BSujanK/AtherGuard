@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import AlertDrawer from '../components/alerts/AlertDrawer'
 import AlertFeed from '../components/alerts/AlertFeed'
@@ -9,7 +9,8 @@ import { useNewAlerts } from '../components/alerts/useNewAlerts'
 import EmptyState from '../components/EmptyState'
 import ViewFrame from '../components/ViewFrame'
 import { ApiError } from '../data/api'
-import { queryKeys, useGrid, useMode, usePlaces } from '../data/hooks'
+import { gridQuery, prefetchCell, queryKeys, useGrid, useMode, usePlaces } from '../data/hooks'
+import { whenIdle } from '../lib/idle'
 import { addDays, daysAgo, formatCount, formatDate, formatDayMonth, formatWeekday, LEAD_LABELS, modeLabel, parseLead } from '../data/summary'
 import styles from './Alerts.module.css'
 
@@ -43,6 +44,23 @@ export default function Alerts() {
   const grid = useGrid(hasData && !dateMissing ? date : null, lead, true)
   const source = useMemo(() => (grid.data ? feedSource(grid.data) : undefined), [grid.data])
   const { fresh, announcement } = useNewAlerts(grid.data, pinned === null)
+
+  // The other days of the switch are fetched once this one is on screen.
+  const offered = leads.join()
+  const shown = grid.isSuccess
+  useEffect(() => {
+    if (!shown || date === null) return
+    return whenIdle(() => {
+      for (const l of offered.split(',').map(Number)) void queryClient.prefetchQuery(gridQuery(date, l))
+    })
+  }, [shown, date, offered, queryClient])
+  const set = hasData ? mode.data.set : null
+  const intend = useCallback(
+    (next: number) => {
+      if (date) prefetchCell(queryClient, next, date, set, [lead])
+    },
+    [queryClient, date, set, lead],
+  )
 
   const rawCell = params.get('cell')
   const cell = parseCell(rawCell)
@@ -145,6 +163,7 @@ export default function Alerts() {
         today={mode.data.mode === 'live' && date !== null && date === latest && daysAgo(date) === 0}
         announcement={announcement}
         onOpen={open}
+        onIntent={intend}
       />
     )
   }

@@ -1,4 +1,4 @@
-import { mixHex, PALETTE } from '../../charts/theme'
+import { hexToRgb, PALETTE } from '../../charts/theme'
 import { type Basemap, MASK } from '../../data/types'
 
 export interface ReliefImage {
@@ -21,9 +21,18 @@ const EXAGGERATION = 5
 /** Light from the north-west, 45 degrees up, as a unit vector (x east, y north, z up). */
 const LIGHT = [-0.5, 0.5, 0.7071].map((v, _, a) => v / Math.hypot(a[0]!, a[1]!, a[2]!)) as [number, number, number]
 
-const rgbOf = (hex: string): [number, number, number] => {
-  const n = parseInt(hex.slice(1), 16)
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+const INK = hexToRgb(PALETTE.ink)
+const BLUE = hexToRgb(PALETTE.blue)
+const CYAN = hexToRgb(PALETTE.cyan)
+
+const mixed = (from: number, to: number, share: number): number => Math.round(from + (to - from) * share)
+const drawn = new WeakMap<Basemap, ReliefImage>()
+
+/** The relief of `map`, worked out once: the sensors view is left and opened again, the base map stays the same. */
+export function reliefOf(map: Basemap): ReliefImage {
+  let image = drawn.get(map)
+  if (!image) drawn.set(map, (image = renderRelief(map)))
+  return image
 }
 
 /**
@@ -41,29 +50,30 @@ export function renderRelief(map: Basemap): ReliefImage {
     const y = rows - 1 - r // grid row 0 is the southern edge; the image's row 0 is the northern one
     for (let c = 0; c < cols; c++) {
       const e = elev[r * cols + c]!
-      let hex: string = PALETTE.ink
-      if (Number.isFinite(e)) {
+      const i = (y * cols + c) * 4
+      data[i + 3] = 255
+      if (!Number.isFinite(e)) {
+        for (let k = 0; k < 3; k++) data[i + k] = INK[k]!
+      } else {
         const here = Math.max(0, e)
-        const side = (rr: number, cc: number) => (Number.isFinite(at(rr, cc)) ? Math.max(0, at(rr, cc)) : here)
+        const side = (rr: number, cc: number) => {
+          const v = at(rr, cc)
+          return Number.isFinite(v) ? Math.max(0, v) : here
+        }
         const dzdx = (side(r, c + 1) - side(r, c - 1)) / (2 * CELL_M)
         const dzdy = (side(r + 1, c) - side(r - 1, c)) / (2 * CELL_M)
         const nx = -dzdx * EXAGGERATION
         const ny = -dzdy * EXAGGERATION
         const shade = (nx * LIGHT[0] + ny * LIGHT[1] + LIGHT[2]) / Math.hypot(nx, ny, 1) / flat
         const share = LOW_BLUE + (HIGH_BLUE - LOW_BLUE) * Math.min(1, here / FULL_RELIEF_M)
-        const base = mixHex(PALETTE.ink, PALETTE.blue, share)
-        hex =
-          shade >= 1
-            ? mixHex(base, PALETTE.cyan, Math.min(1, (shade - 1) * 0.5) * 0.3)
-            : mixHex(base, PALETTE.ink, Math.min(1, (1 - shade) * 0.8) * 0.6)
-        if (mask[r * cols + c] === MASK.other) hex = mixHex(hex, PALETTE.ink, OTHER_LAND_DIM)
+        const tone = shade >= 1 ? CYAN : INK
+        const toned = shade >= 1 ? Math.min(1, (shade - 1) * 0.5) * 0.3 : Math.min(1, (1 - shade) * 0.8) * 0.6
+        const other = mask[r * cols + c] === MASK.other
+        for (let k = 0; k < 3; k++) {
+          const lit = mixed(mixed(INK[k]!, BLUE[k]!, share), tone[k]!, toned)
+          data[i + k] = other ? mixed(lit, INK[k]!, OTHER_LAND_DIM) : lit
+        }
       }
-      const [red, green, blue] = rgbOf(hex)
-      const i = (y * cols + c) * 4
-      data[i] = red
-      data[i + 1] = green
-      data[i + 2] = blue
-      data[i + 3] = 255
     }
   }
   return { width: cols, height: rows, data }
