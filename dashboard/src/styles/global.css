@@ -250,51 +250,6 @@ select {
   border: 0;
 }
 
-/*
- * Moving between views: the frame (bar, terrain) holds still and only the view changes hands. The old view lifts
- * away fast, the new one settles in behind it. Browsers without view transitions swap at once.
- */
-#view {
-  view-transition-name: view;
-}
-
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-}
-
-/* The alert sheet changes hands without a cross-fade: it slides itself. */
-::view-transition-old(alert-drawer),
-::view-transition-new(alert-drawer) {
-  animation: none;
-}
-
-/* A crossfade with a small overlap: the old view eases out while the new one is already settling in, so there is never a
-   blank frame between them and nothing jumps. */
-::view-transition-old(view) {
-  animation: view-out 260ms cubic-bezier(0.4, 0, 1, 1) both;
-}
-
-::view-transition-new(view) {
-  animation: view-in 560ms var(--ease-out) 120ms both;
-}
-
-@keyframes view-out {
-  to {
-    opacity: 0;
-    transform: scale(0.992);
-    filter: blur(2px);
-  }
-}
-
-@keyframes view-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(1.004);
-    filter: blur(4px);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -304,11 +259,5 @@ select {
     animation-delay: 0s !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
-  }
-
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation: none !important;
   }
 }

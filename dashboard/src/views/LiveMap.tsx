@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import ViewFrame from '../components/ViewFrame'
 import HoverCard from '../components/map/HoverCard'
 import MapControls from '../components/map/MapControls'
 import { AlertList, MapLegend } from '../components/map/MapPanels'
+import { prefetchCell } from '../data/hooks'
 import { formatDate } from '../data/summary'
 import { prefersReducedMotion, webglAvailable } from '../lib/motion'
 import { FLY_MS } from '../scene/cameraEase'
@@ -22,6 +24,7 @@ const LEAD_NAMES = ['D0', 'D+1', 'D+2', 'D+3'] as const
 export default function LiveMap() {
   const model = useMapModel()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const [params] = useSearchParams()
   const opened = useMapState((s) => s.opened)
   const quality = useMapState((s) => s.quality)
@@ -43,23 +46,26 @@ export default function LiveMap() {
   }, [])
 
   // A click flies the camera to the cell first, then opens its detail: of the date and forecast lead on the map.
+  const set = model.mode?.set ?? null
   const target = useRef({ date: model.grid?.date ?? model.date, lead: model.grid?.lead ?? 0 })
   useEffect(() => {
     target.current = { date: model.grid?.date ?? model.date, lead: model.grid?.lead ?? 0 }
   }, [model.grid?.date, model.grid?.lead, model.date])
   useEffect(() => {
     if (!opened) return
+    const { date, lead: shown } = target.current
+    if (date) prefetchCell(queryClient, opened.cell, date, set, [shown])
     const id = setTimeout(
       () => {
         const q = new URLSearchParams({ cell: String(opened.cell) })
         if (target.current.date) q.set('date', target.current.date)
         if (target.current.lead > 0) q.set('lead', String(target.current.lead))
-        void navigate(`/alerts-why?${q}`, { viewTransition: true })
+        void navigate(`/alerts-why?${q}`)
       },
       prefersReducedMotion() ? 0 : FLY_MS,
     )
     return () => clearTimeout(id)
-  }, [opened, navigate])
+  }, [opened, navigate, queryClient, set])
 
   // A forecast lead that has no data for the date (or after a date change) falls back to D0 and says so.
   const unavailable = lead !== 0 && model.leadStatus[lead].state === 'unavailable'
@@ -109,7 +115,7 @@ export default function LiveMap() {
       <div className={styles.bottom}>
         <MapLegend model={model} degraded={quality > 0} />
         {messages.length > 0 && (
-          <section className={styles.notices} aria-label="Map status" role="status">
+          <section className={styles.notices} data-quiet={messages.every((m) => m.key === 'loading')} aria-label="Map status" role="status">
             {messages.map((m) => (
               <p key={m.key}>
                 {m.text}

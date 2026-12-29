@@ -89,7 +89,7 @@ export default function Story() {
             <button type="button" className={styles.primary} onClick={() => goTo(1)}>
               Read the chart
             </button>
-            <Link to="/map" viewTransition className={styles.quiet}>
+            <Link to="/map" className={styles.quiet}>
               Go straight to the live map
             </Link>
           </div>
@@ -209,10 +209,10 @@ export default function Story() {
             </p>
           )}
           <div className={styles.actions}>
-            <Link to="/map" viewTransition className={styles.primary}>
+            <Link to="/map" className={styles.primary}>
               Open the live map
             </Link>
-            <Link to="/alerts-why" viewTransition className={styles.quiet}>
+            <Link to="/alerts-why" className={styles.quiet}>
               See each alert and why
             </Link>
           </div>

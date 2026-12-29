@@ -191,3 +191,25 @@
     margin-left: 0;
   }
 }
+
+/* What the bar says about the data comes in as one piece; "Loading" shows only when there really is a wait. */
+.status,
+.ledger[data-ready] {
+  animation: appear var(--dur-base) var(--ease-out);
+}
+
+.status[data-pending='true'] {
+  animation: appear-late var(--dur-base) var(--ease-out) 500ms backwards;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes appear-late {
+  from {
+    opacity: 0;
+  }
+}

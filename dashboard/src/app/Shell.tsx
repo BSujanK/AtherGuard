@@ -1,5 +1,5 @@
 import { MotionConfig, motion } from 'framer-motion'
-import { lazy, Suspense, useEffect, useLayoutEffect } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from 'react'
 import { NavLink, Outlet, useLocation, useMatch } from 'react-router-dom'
 import { prefersReducedMotion, webglAvailable } from '../lib/motion'
 import Landing from '../scene/Landing'
@@ -7,6 +7,7 @@ import { useIntro } from '../state/intro'
 import { AlertIcon, MapIcon, PeakIcon, SensorIcon } from './icons'
 import styles from './Shell.module.css'
 import StatusStrip from './StatusStrip'
+import { useSceneWanted, useWarmViews } from './useWarmViews'
 
 const TerrainScene = lazy(() => import('../scene/TerrainScene'))
 
@@ -19,6 +20,7 @@ export const NAV_ITEMS = [
 const EASE_OUT = [0.16, 1, 0.3, 1] as const
 /** Length of the press glint (global.css keeps the same). */
 const GLINT_MS = 650
+const VIEW_IN_MS = 260
 
 export default function Shell() {
   const chrome = useIntro((s) => s.chrome)
@@ -27,6 +29,8 @@ export default function Shell() {
   const onHome = useMatch('/') !== null
   const bar = chrome && !onHome && !onDeck
   const { pathname } = useLocation()
+  const sceneWanted = useSceneWanted()
+  useWarmViews(sceneWanted)
 
   // Every press glints: a band of light crosses the control (global.css `[data-glint]`). One listener for the whole app.
   useEffect(() => {
@@ -43,16 +47,22 @@ export default function Shell() {
     return () => document.removeEventListener('pointerdown', onDown)
   }, [])
 
+  const openedAt = useRef(pathname)
   // The views share one scrolling region: each opens at its top, not where the last view was left.
   useLayoutEffect(() => {
     const view = document.getElementById('view')
-    if (view) view.scrollTop = 0
+    if (!view) return
+    view.scrollTop = 0
+    const opened = openedAt.current !== pathname
+    openedAt.current = pathname
+    // The new view fades in over the scene, which never stops: a view transition would freeze it for the snapshot.
+    if (opened && !prefersReducedMotion()) view.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: VIEW_IN_MS, easing: 'ease-out' })
   }, [pathname])
 
   return (
     <MotionConfig reducedMotion="user" transition={{ duration: 0.6, ease: EASE_OUT }}>
       <div className={styles.app}>
-        {webglAvailable() && (
+        {sceneWanted && webglAvailable() && (
           <Suspense fallback={null}>
             <TerrainScene />
           </Suspense>
@@ -69,13 +79,13 @@ export default function Shell() {
             inert={!bar}
           >
             <StatusStrip>
-              <NavLink to="/" end viewTransition className={styles.brand} aria-label="AetherGuard, the story of the chart">
+              <NavLink to="/" end className={styles.brand} aria-label="AetherGuard, the story of the chart">
                 <PeakIcon size={20} />
                 AetherGuard
               </NavLink>
               <nav className={styles.nav} aria-label="Views">
                 {NAV_ITEMS.map(({ to, label, Icon }) => (
-                  <NavLink key={to} to={to} viewTransition className={styles.link}>
+                  <NavLink key={to} to={to} className={styles.link}>
                     {({ isActive }) => (
                       <>
                         {/* One pill shared by the links: it slides to the view that is open. */}

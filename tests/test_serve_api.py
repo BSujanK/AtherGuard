@@ -192,6 +192,8 @@ def test_the_api_is_read_only(client):
 def test_main_binds_the_loopback_address_only(monkeypatch):
     calls = []
     monkeypatch.setattr(api.uvicorn, "run", lambda *a, **kw: calls.append((a, kw)))
+    monkeypatch.setattr(api.dash_api, "keep_warm", lambda *a: None)            # its thread would outlive the test
+    monkeypatch.setattr(api.pa, "set_memory_pool", lambda pool: None)
     assert api.main(["--port", "8123"]) == 0
     assert calls == [(("aetherguard.serve.api:app",), {"host": "127.0.0.1", "port": 8123})]
     assert api.HOST == "127.0.0.1"

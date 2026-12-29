@@ -39,14 +39,16 @@ from dataclasses import dataclass
 from datetime import date as Date, datetime, time as Time, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
+from time import sleep
 
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 import yaml
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 
+from ..alerts.cell_rows import cell_numbers, cell_row, file_stamp, packed
 from ..alerts.store import ALERTS_DIR, ReplayStore, StoreError
 from ..config import PROJECT_ROOT, data_root, load_config_file
 from ..grid import CELL_DEG, haversine_km
@@ -70,6 +72,8 @@ RAIN_STEP = 0.25
 RAIN_ROWS = round((tg.LAT1 - tg.LAT0) / RAIN_STEP)
 RAIN_COLS = round((tg.LON1 - tg.LON0) / RAIN_STEP)
 HISTORY_RAIN_COLUMNS = ("imd_acc_1", "chirps_acc_1", "station_trw_1")   # alert-table evidence: IMD, satellite, gauges
+HISTORY_DAYS = 30
+HISTORY_COLUMNS = ("cell_id", "risk", "level", *HISTORY_RAIN_COLUMNS)
 RAIN_COLUMNS = ("irain_acc_1", "rain_acc_1")   # IMERG-based when the table has it, else the frozen blend
 BASEMAP_NPZ, BASEMAP_JSON = "india_basemap.npz", "india_basemap.json"   # written by python -m aetherguard.serve.basemap
 BASEMAP_BUILD = "python -m aetherguard.serve.basemap build"
@@ -183,6 +187,22 @@ def _encode(values, dtype: str) -> str:
     return base64.b64encode(np.ascontiguousarray(values, dtype=dtype).tobytes()).decode("ascii")
 
 
+def _json_bytes(body: dict) -> bytes:
+    """`body` as the bytes a route sends: the large payloads are kept in this form, so a repeat costs a dictionary look-up."""
+    return NullNaNJSONResponse(body).body
+
+
+def _json(body: bytes) -> Response:
+    return Response(body, media_type="application/json")
+
+
+def _stamp_or_none(path: Path) -> tuple[int, int] | None:
+    try:
+        return file_stamp(path)
+    except OSError:
+        return None
+
+
 def _number(value) -> float | None:
     value = float(value)
     return value if np.isfinite(value) else None
@@ -229,6 +249,11 @@ def scrubbed(value):
 def configured_run_time(path: Path) -> str:
     """`schedule.run_time` ("HH:MM", IST) of the live runner config; the default when the file or the key is absent
     or the value is not a valid time (the dashboard must keep working while the runner config is being written)."""
+    return _run_time(path, _stamp_or_none(path))
+
+
+@lru_cache(maxsize=2)
+def _run_time(path: Path, stamp: tuple[int, int] | None) -> str:
     try:
         value = load_config_file(path)["schedule"]["run_time"]
     except (OSError, KeyError, TypeError, ValueError, yaml.YAMLError):
@@ -408,15 +433,21 @@ def grid_flags(frame: pd.DataFrame) -> np.ndarray:
 
 @router.get("/grid")
 def grid(request: Request, date: str = Query(pattern=DATE_PATTERN), lead: int = Query(0, ge=0, le=LEADS),
-         set: str | None = None) -> dict:
+         set: str | None = None) -> Response:
     day = _day(date)
     name, path = _alert_source(request, day, set)
+    live_dir = _config(request).live_dir
     if lead > 0:
         if name != LIVE_SET:
             raise HTTPException(404, f"replay set {name!r} holds lead 0 only (requested lead {lead})")
-        path = _config(request).live_dir / day / f"risk_D{lead}.parquet"
+        path = live_dir / day / f"risk_D{lead}.parquet"
         if not path.is_file():
             raise HTTPException(404, f"live run {day} has no lead-{lead} forecast ({path.name} not found)")
+    return _json(_grid_payload(path, _stamp_or_none(path), name, live_dir, day, lead, _stamp_or_none(live_dir / day / "run.json")))
+
+
+@lru_cache(maxsize=12)
+def _grid_payload(path: Path, stamp: tuple | None, name: str, live_dir: Path, day: str, lead: int, run_stamp: tuple | None) -> bytes:
     try:
         present = pq.read_schema(path).names
         columns = [*GRID_COLUMNS, *(c for c in (*FLAG_COLUMNS, *CERTAINTY_COLUMNS) if c in present)]
@@ -436,8 +467,8 @@ def grid(request: Request, date: str = Query(pattern=DATE_PATTERN), lead: int = 
             "risk_hi": _encode(frame["risk_hi"], "<f4"), "flags": _encode(grid_flags(frame), "u1"), "lat0": GRID_LAT0, "lon0": GRID_LON0, "step": CELL_DEG}
     if lead > 0:
         body.update(certainty_arrays(frame))
-        body["forecast"] = forecast_source(_config(request).live_dir, day, lead)
-    return body
+        body["forecast"] = forecast_source(live_dir, day, lead)
+    return _json_bytes(body)
 
 
 def certainty_arrays(frame: pd.DataFrame) -> dict:
@@ -453,11 +484,17 @@ def certainty_arrays(frame: pd.DataFrame) -> dict:
 
 
 def run_summary(live_dir: Path, day: str) -> dict | None:
-    """The run.json of a live run; None when the run has none or it cannot be read."""
+    """The run.json of a live run (shared between callers: read, never change); None when the run has none or it cannot be read."""
+    path = live_dir / day / "run.json"
     try:
-        return json.loads((live_dir / day / "run.json").read_text(encoding="utf-8"))
+        return _json_file(str(path), file_stamp(path))
     except (OSError, ValueError):
         return None
+
+
+@lru_cache(maxsize=16)
+def _json_file(path: str, stamp: tuple[int, int]) -> dict:
+    return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
 def forecast_source(live_dir: Path, day: str, lead: int) -> dict | None:
@@ -485,7 +522,7 @@ def rain_rule_detail(live_dir: Path, day: str, lead: int, cell_id: int, rule: di
     window, mm = next(iter(sorted(minimum.items(), key=lambda kv: int(kv[0]))))
     column = f"irain_acc_{int(window)}"
     try:
-        row = _read_cell_row(features, cell_id, [column])
+        row = cell_row(features, cell_id, [column])
     except (KeyError, ValueError, OSError):
         return rule
     if row is None or column not in row.index:
@@ -505,7 +542,7 @@ def second_opinion_detail(live_dir: Path, day: str, cell_id: int) -> dict | None
         return None
     columns = ["chk_imd_acc_3", "chk_chi_acc_3", "chk_dis_ratio_3"]
     try:
-        row = _read_cell_row(features, cell_id, columns)
+        row = cell_row(features, cell_id, columns)
     except (KeyError, ValueError, OSError):
         return None
     if row is None:
@@ -540,7 +577,7 @@ def precip_phase_detail(live_dir: Path, day: str, cell_id: int) -> dict | None:
     if below is None or not path.is_file():
         return None
     try:
-        row = _read_cell_row(path, cell_id, ["acc_7", "liquid_7", "liquid_share_7"])
+        row = cell_row(path, cell_id, ["acc_7", "liquid_7", "liquid_share_7"])
     except (KeyError, ValueError, OSError):
         return None
     if row is None or "liquid_share_7" not in row.index:
@@ -555,7 +592,8 @@ def station_check_detail(live_dir: Path, day: str, cell_id: int, lat: float, lon
     the cell's mean, what it measured, what the satellite gave there, whether it is near enough (`radius_km`) to say anything about
     this place, and whether every bulletin was read. None when the run wrote no such file."""
     try:
-        record = json.loads((live_dir / day / "station_check.json").read_text(encoding="utf-8"))
+        path = live_dir / day / "station_check.json"
+        record = _json_file(str(path), file_stamp(path))
         known = [s for s in record["stations"] if s["measured_mm"] is not None]
         km = haversine_km(lat, lon, np.array([s["lat"] for s in known]), np.array([s["lon"] for s in known]))
         k = int(np.argmin(km))
@@ -569,7 +607,7 @@ def station_check_detail(live_dir: Path, day: str, cell_id: int, lat: float, lon
 
 def _higher_m(run_dir: Path, cell_id: int, station: dict) -> float | None:
     features = run_dir / "features_D0.parquet"
-    row = _read_cell_row(features, cell_id, ["stat_elev_mean"]) if features.is_file() else None
+    row = cell_row(features, cell_id, ["stat_elev_mean"]) if features.is_file() else None
     cell = None if row is None or "stat_elev_mean" not in row.index else _number(row["stat_elev_mean"])
     return None if cell is None or station["elev_m"] is None else round(station["elev_m"] - cell)
 
@@ -583,7 +621,7 @@ def forecast_points(live_dir: Path, run_day: str, cell_id: int) -> list[dict]:
         if not path.is_file():
             continue
         try:
-            row = _read_cell_row(path, cell_id, ["risk", "risk_lo", "risk_hi", "level"])
+            row = cell_row(path, cell_id, ["risk", "risk_lo", "risk_hi", "level"])
         except (KeyError, ValueError, OSError):
             continue
         if row is not None:
@@ -594,7 +632,7 @@ def forecast_points(live_dir: Path, run_day: str, cell_id: int) -> list[dict]:
 
 
 @router.get("/cells/{cell_id}/history")
-def cell_history(request: Request, cell_id: int, days: int = Query(30, ge=1, le=366),
+def cell_history(request: Request, cell_id: int, days: int = Query(HISTORY_DAYS, ge=1, le=366),
                  date: str | None = Query(None, pattern=DATE_PATTERN), set: str | None = None) -> dict:
     store, config = _store(request), _config(request)
     chosen = resolve_mode(store, config.live_dir)
@@ -615,11 +653,9 @@ def cell_history(request: Request, cell_id: int, days: int = Query(30, ge=1, le=
     rows = []
     for day in (d for d in available if first <= d <= end):
         _, path = _alert_source(request, day, name)
-        present = pq.read_schema(path).names
-        columns = ["cell_id", "risk", "level", *(c for c in HISTORY_RAIN_COLUMNS if c in present)]
-        part = pd.read_parquet(path, columns=columns, filters=[("cell_id", "==", cell_id)])
-        if len(part):
-            rows.append((day, part.iloc[0]))
+        row = cell_numbers(path, cell_id, HISTORY_COLUMNS)
+        if row is not None:
+            rows.append((day, row))
     if not rows:
         raise HTTPException(404, f"cell {cell_id} has no rows in set {name!r} between {first} and {end}")
     rain = {c: [_number(r[c]) if c in r.index else None for _, r in rows] for c in HISTORY_RAIN_COLUMNS}
@@ -645,14 +681,6 @@ def _json_or_none(text) -> dict | list | None:
         return None
 
 
-def _read_cell_row(path: Path, cell_id: int, columns: list[str]) -> pd.Series | None:
-    """The row of `cell_id` in the parquet `path` with the wanted `columns` that it has; None when there is no such row."""
-    present = pq.read_schema(path).names
-    wanted = ["cell_id", *(c for c in columns if c in present)]
-    part = pd.read_parquet(path, columns=wanted, filters=[("cell_id", "==", cell_id)])
-    return part.iloc[0] if len(part) else None
-
-
 def forecast_cell(config: DashConfig, cell_id: int, day: str, lead: int) -> dict:
     """The explanation of one cell for forecast lead `lead` (1..3) of the live run of `day`, shaped like the lead-0
     explanation (`schemas.CellExplanation` fields). A run written before the per-lead detail has the risk row but no
@@ -662,7 +690,7 @@ def forecast_cell(config: DashConfig, cell_id: int, day: str, lead: int) -> dict
     if not path.is_file():
         raise HTTPException(404, f"live run {day} has no lead-{lead} forecast ({path.name} not found)")
     try:
-        row = _read_cell_row(path, cell_id, ["date", "lat", "lon", "region", "risk", "risk_lo", "risk_hi", "risk_per_100k",
+        row = cell_row(path, cell_id, ["date", "lat", "lon", "region", "risk", "risk_lo", "risk_hi", "risk_per_100k",
                                              "level", "level_name", "confidence", "confidence_causes", "widened",
                                              "shap_json", "reasons_json", *CERTAINTY_COLUMNS])
     except (KeyError, ValueError, OSError) as error:
@@ -675,7 +703,7 @@ def forecast_cell(config: DashConfig, cell_id: int, day: str, lead: int) -> dict
     gfs_row = None
     if features.is_file():
         try:
-            gfs_row = _read_cell_row(features, cell_id, [c for c in pq.read_schema(features).names if GFS_COLUMN.match(c)])
+            gfs_row = cell_row(features, cell_id, [c for c in packed(features).names if GFS_COLUMN.match(c)])
         except (KeyError, ValueError, OSError):
             gfs_row = None
     complete = isinstance(reasons, dict) and isinstance(shap, list) and gfs_row is not None
@@ -687,7 +715,7 @@ def forecast_cell(config: DashConfig, cell_id: int, day: str, lead: int) -> dict
                                   "mm": _number(gfs_row[name])})
     observed = {}
     try:
-        today = _read_cell_row(run / "alerts.parquet", cell_id, ["reasons_json"])
+        today = cell_row(run / "alerts.parquet", cell_id, ["reasons_json"])
         observed = (_json_or_none(today["reasons_json"]) or {}).get("sources", {}) if today is not None else {}
     except (KeyError, ValueError, OSError):
         observed = {}
@@ -723,11 +751,6 @@ def forecast_cell(config: DashConfig, cell_id: int, day: str, lead: int) -> dict
 PLACES_BUILD = "python -m aetherguard.serve.places build"
 
 
-def _file_stamp(path: Path) -> tuple[int, int]:
-    info = path.stat()
-    return info.st_mtime_ns, info.st_size
-
-
 @lru_cache(maxsize=2)
 def _places_table(path: str, stamp: tuple[int, int]) -> pd.DataFrame:
     return pl.read_table(Path(path)).set_index("cell_id", drop=False)
@@ -742,29 +765,29 @@ def _unique_index(values: pd.Series, reserve_empty: bool) -> tuple[list[str], np
 
 
 @lru_cache(maxsize=2)
-def _places_payload(path: str, stamp: tuple[int, int]) -> dict:
+def _places_payload(path: str, stamp: tuple[int, int]) -> bytes:
     table = _places_table(path, stamp)
     places, place = _unique_index(table["place"], reserve_empty=False)
     districts, district = _unique_index(table["district"], reserve_empty=True)
     states, state = _unique_index(table["state"], reserve_empty=True)
     countries, country = _unique_index(table["country"], reserve_empty=True)
-    return {"attribution": pl.ATTRIBUTION, "n": int(len(table)), "far_km": pl.FAR_KM, "places": places,
+    return _json_bytes({"attribution": pl.ATTRIBUTION, "n": int(len(table)), "far_km": pl.FAR_KM, "places": places,
             "districts": districts, "states": states, "countries": countries,
             "cells": _encode(table["cell_id"], "<u4"), "place": _encode(place, "<u4"), "district": _encode(district, "<u2"),
             "state": _encode(state, "<u2"), "country": _encode(country, "u1"),
-            "distance_km": _encode(np.minimum(table["distance_km"], 65535), "<u2")}
+            "distance_km": _encode(np.minimum(table["distance_km"], 65535), "<u2")})
 
 
 def _places_file(request_config: DashConfig) -> tuple[str, tuple[int, int]] | None:
     path = request_config.places_dir / pl.TABLE_NAME
     try:
-        return str(path), _file_stamp(path)
+        return str(path), file_stamp(path)
     except OSError:
         return None
 
 
 @router.get("/places")
-def places(request: Request) -> dict:
+def places(request: Request) -> Response:
     """Place names for the dashboard. A missing or unreadable table is a 404, never a 500: the dashboard falls back to
     coordinates."""
     config = _config(request)
@@ -772,7 +795,7 @@ def places(request: Request) -> dict:
     if found is None:
         raise HTTPException(404, f"no place names at {display_path(config.places_dir)}; build them ({PLACES_BUILD})")
     try:
-        return _places_payload(*found)
+        return _json(_places_payload(*found))
     except (pl.PlacesError, OSError, ValueError, KeyError, TypeError) as error:
         raise HTTPException(404, scrub(f"the place names in {display_path(config.places_dir)} cannot be read ({error}); "
                                        f"rebuild them ({PLACES_BUILD})", config.places_dir)) from None
@@ -794,25 +817,25 @@ def place_of(config: DashConfig, cell_id: int) -> dict | None:
 # ---- terrain and rain -----------------------------------------------------------------------------------------------
 
 @lru_cache(maxsize=2)
-def _terrain_payload(source: str, cache: str, stamp: tuple[int, int]) -> dict:
+def _terrain_payload(source: str, cache: str, stamp: tuple[int, int]) -> bytes:
     elev = tg.load_terrain_grid(Path(source), Path(cache))
-    return {"rows": tg.ROWS, "cols": tg.COLS, "lat0": tg.LAT0, "lon0": tg.LON0, "step": CELL_DEG,
-            "elev": _encode(elev, "<f2")}
+    return _json_bytes({"rows": tg.ROWS, "cols": tg.COLS, "lat0": tg.LAT0, "lon0": tg.LON0, "step": CELL_DEG,
+                        "elev": _encode(elev, "<f2")})
 
 
 @router.get("/terrain")
-def terrain(request: Request) -> dict:
+def terrain(request: Request) -> Response:
     config = _config(request)
     try:
         stamp = tg.source_stamp(config.terrain_source)
     except OSError:
         raise HTTPException(404, f"no terrain table at {display_path(config.terrain_source)}; build it "
                                  "(python -m aetherguard.ingest.terrain_build)") from None
-    return _terrain_payload(str(config.terrain_source), str(config.terrain_cache), stamp)
+    return _json(_terrain_payload(str(config.terrain_source), str(config.terrain_cache), stamp))
 
 
 @lru_cache(maxsize=2)
-def _basemap_payload(npz: str, meta: str, stamp: tuple) -> dict:
+def _basemap_payload(npz: str, meta: str, stamp: tuple) -> bytes:
     with open(npz, "rb") as handle, np.load(handle) as stored:   # our own handle: a damaged file must not leak one
         elev, mask = stored["elev"], stored["mask"]
         lat0, lon0, step = (float(stored[key]) for key in ("lat0", "lon0", "step"))
@@ -820,12 +843,12 @@ def _basemap_payload(npz: str, meta: str, stamp: tuple) -> dict:
         raise ValueError(f"elevation {elev.shape} and mask {mask.shape} are not the same 2-D grid")
     outline = json.loads(Path(meta).read_text(encoding="utf-8"))["outline"]
     rows, cols = elev.shape
-    return {"rows": rows, "cols": cols, "lat0": lat0, "lon0": lon0, "step": step,
-            "elev": _encode(elev, "<f2"), "mask": _encode(mask, "u1"), "outline": outline}
+    return _json_bytes({"rows": rows, "cols": cols, "lat0": lat0, "lon0": lon0, "step": step,
+                        "elev": _encode(elev, "<f2"), "mask": _encode(mask, "u1"), "outline": outline})
 
 
 @router.get("/basemap")
-def basemap(request: Request) -> dict:
+def basemap(request: Request) -> Response:
     """The whole-India relief the 3D map is drawn on. Row 0 is the southernmost row (latitude `lat0`) and column 0 the
     westernmost (longitude `lon0`) on the global grid, so a cell's id is `(lat_index0 + row) * 10000 + lon_index0 + col`
     as for `/api/grid`. `mask` is 0 sea, 1 India, 2 Nepal, 3 Bhutan, 4 other land; `outline` holds closed [lon, lat] rings."""
@@ -836,7 +859,7 @@ def basemap(request: Request) -> dict:
     except OSError:
         raise HTTPException(404, f"no base map at {display_path(directory)}; build it ({BASEMAP_BUILD})") from None
     try:
-        return _basemap_payload(str(npz), str(meta), stamp)
+        return _json(_basemap_payload(str(npz), str(meta), stamp))
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as error:   # JSONDecodeError is a ValueError
         raise HTTPException(500, scrub(f"the base map in {display_path(directory)} cannot be read ({error}); "
                                        f"rebuild it ({BASEMAP_BUILD})", directory)) from None
@@ -864,7 +887,7 @@ def _rain_sources(alert_path: Path) -> list[str]:
 
 
 @router.get("/rain")
-def rain(request: Request, date: str = Query(pattern=DATE_PATTERN), set: str | None = None) -> dict:
+def rain(request: Request, date: str = Query(pattern=DATE_PATTERN), set: str | None = None) -> Response:
     day = _day(date)
     name, alert_path = _alert_source(request, day, set)
     config = _config(request)
@@ -872,6 +895,11 @@ def rain(request: Request, date: str = Query(pattern=DATE_PATTERN), set: str | N
             else config.features_dir / f"{name}_features.parquet")
     if not path.is_file():
         raise HTTPException(404, f"no feature table for {day} in set {name!r} ({display_path(path)} not found)")
+    return _json(_rain_payload(path, file_stamp(path), alert_path, _stamp_or_none(alert_path), name, day))
+
+
+@lru_cache(maxsize=4)
+def _rain_payload(path: Path, stamp: tuple, alert_path: Path, alert_stamp: tuple | None, name: str, day: str) -> bytes:
     names = pq.read_schema(path).names
     column = next((c for c in RAIN_COLUMNS if c in names), None)
     if column is None:
@@ -882,9 +910,54 @@ def rain(request: Request, date: str = Query(pattern=DATE_PATTERN), set: str | N
     if frame.empty:
         raise HTTPException(404, f"{path.name} holds no rows for {day}")
     field = coarse_rain(frame["lat"], frame["lon"], frame[column])
-    return {"date": day, "set": name, "column": column, "unit": "mm/day", "n_cells": int(len(frame)),
+    return _json_bytes({"date": day, "set": name, "column": column, "unit": "mm/day", "n_cells": int(len(frame)),
             "rain_sources": _rain_sources(alert_path), "rows": RAIN_ROWS, "cols": RAIN_COLS, "lat0": tg.LAT0, "lon0": tg.LON0, "step": RAIN_STEP,
-            "rain": _encode(field, "<f4")}
+            "rain": _encode(field, "<f4")})
+
+
+# ---- warm-up --------------------------------------------------------------------------------------------------------
+
+def warm(store: ReplayStore, config: DashConfig) -> None:
+    """Read what the dashboard asks for on the newest day (grids, rain, cell tables, 30 days of history) into the caches."""
+    store.refresh()
+    shown = resolve_mode(store, config.live_dir)
+    if shown["mode"] != "live":
+        return
+    day = shown["latest_date"]
+    run = config.live_dir / day
+    alerts = run / "alerts.parquet"
+    if not alerts.is_file():
+        return
+    run_stamp = _stamp_or_none(run / "run.json")
+    for lead, path in enumerate([alerts, *(run / f"risk_D{k}.parquet" for k in range(1, LEADS + 1))]):
+        if path.is_file():
+            _grid_payload(path, file_stamp(path), LIVE_SET, config.live_dir, day, lead, run_stamp)
+    features = run / "features_D0.parquet"
+    if features.is_file():
+        _rain_payload(features, file_stamp(features), alerts, file_stamp(alerts), LIVE_SET, day)
+    for path in (store.root / LIVE_SET / ALERTS_DIR / f"{day}.parquet", *sorted(run.glob("risk_D[1-3].parquet")), alerts,
+                 *sorted(run.glob("features_D?.parquet")), run / "precip_phase.parquet"):
+        if path.is_file():
+            packed(path)
+    for past in shown["dates"][-HISTORY_DAYS:]:
+        path = config.live_dir / past / "alerts.parquet"
+        if path.is_file():
+            cell_numbers(path, 0, HISTORY_COLUMNS)
+
+
+def keep_warm(store: ReplayStore, config: DashConfig, interval: float = 5.0) -> None:
+    """Run `warm` now and again whenever a run lands; for a daemon thread next to the server. A failure is logged and the
+    routes read the files themselves."""
+    seen = None
+    while True:
+        try:
+            now = _snapshot(store, config.live_dir)[:2]
+            if now != seen:
+                seen = now
+                warm(store, config)
+        except Exception:
+            log.exception("the dashboard caches could not be filled")
+        sleep(interval)
 
 
 # ---- sources and stream ---------------------------------------------------------------------------------------------

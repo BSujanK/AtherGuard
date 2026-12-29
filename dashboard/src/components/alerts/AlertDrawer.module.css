@@ -4,9 +4,6 @@
   z-index: 20;
   display: flex;
   justify-content: flex-end;
-  /* Its own layer in a view transition, painted above the view's: arriving from the map's click-through, the page
-     snapshots would otherwise be drawn over the open sheet for the length of the transition. */
-  view-transition-name: alert-drawer;
 }
 
 .scrim {
@@ -310,5 +307,41 @@
 
   to {
     opacity: 1;
+  }
+}
+
+/* The outline of the panel while a cell loads. It waits a moment, so an answer that comes at once never flashes it. */
+.skeleton {
+  display: grid;
+  gap: var(--sp-4);
+  padding-block: var(--sp-5);
+  animation: fade var(--dur-base) var(--ease-out) 120ms backwards;
+}
+
+.bone,
+.line {
+  display: block;
+  background: color-mix(in oklab, var(--text) 6%, transparent);
+  border-radius: var(--radius);
+}
+
+.line {
+  width: 92%;
+  height: 0.75rem;
+  border-radius: 999px;
+}
+
+.line:nth-of-type(2) {
+  width: 78%;
+}
+
+.line:nth-of-type(3) {
+  width: 46%;
+}
+
+@media (forced-colors: active) {
+  .bone,
+  .line {
+    border: 1px solid GrayText;
   }
 }

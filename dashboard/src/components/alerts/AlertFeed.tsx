@@ -49,10 +49,15 @@ interface AlertFeedProps {
   /** Sentence for the live region. */
   announcement: string
   onOpen: (cell: number) => void
+  /** The pointer rests on a row, presses it, or focus reaches it: it is likely to be opened next. */
+  onIntent?: (cell: number) => void
 }
 
+/** How long the pointer rests on a row before it counts as interest; sweeping across the list does not. */
+const REST_MS = 60
+
 /** The cells of the day as a sortable, filterable, searchable list that renders only the rows in view. */
-export default function AlertFeed({ source, mode, fresh, today = false, announcement, onOpen }: AlertFeedProps) {
+export default function AlertFeed({ source, mode, fresh, today = false, announcement, onOpen, onIntent }: AlertFeedProps) {
   const { grid } = source
   const [levels, setLevels] = useState<readonly boolean[]>(DEFAULT_LEVELS)
   const [region, setRegion] = useState<RegionFilter>('all')
@@ -136,6 +141,13 @@ export default function AlertFeed({ source, mode, fresh, today = false, announce
     if (to === undefined || count === 0) return
     event.preventDefault()
     move(to)
+  }
+
+  const resting = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(resting.current), [])
+  const rest = (cell: number) => {
+    clearTimeout(resting.current)
+    resting.current = setTimeout(() => onIntent?.(cell), REST_MS)
   }
 
   const toggleLevel = (level: number) => setLevels((prev) => prev.map((on, i) => (i === level ? !on : on)))
@@ -265,7 +277,13 @@ export default function AlertFeed({ source, mode, fresh, today = false, announce
                         data-fresh={isFresh || undefined}
                         tabIndex={i === current ? 0 : -1}
                         aria-label={`${level}, cell ${row.cell}, ${where.primary}, ${row.region}, ${odds ? `${odds.sentence}, ` : ''}risk ${spokenRisk(risk)}, ${row.confidenceName} confidence${isFresh ? ', new' : ''}. Open details`}
-                        onFocus={() => setActive(i)}
+                        onPointerEnter={() => rest(row.cell)}
+                        onPointerLeave={() => clearTimeout(resting.current)}
+                        onPointerDown={() => onIntent?.(row.cell)}
+                        onFocus={() => {
+                          setActive(i)
+                          rest(row.cell)
+                        }}
                         onClick={() => onOpen(row.cell)}
                       >
                         <span className={styles.level}>

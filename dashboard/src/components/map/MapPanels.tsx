@@ -59,7 +59,7 @@ export function AlertList({ model }: { model: MapModel }) {
   const { grid, visible } = model
   const places = usePlaces().data
   const mode = useMode().data
-  if (!grid || !visible) return null
+  if (!grid || !visible) return model.gridLoading ? <div className={`${styles.panel} ${styles.listSpace}`} aria-hidden="true" /> : null
 
   const today = mode?.mode === 'live' && mode.latest_date === grid.date && daysAgo(grid.date) === 0
   const total = alertCount(grid, visible)

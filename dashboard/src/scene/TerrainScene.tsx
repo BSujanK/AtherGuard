@@ -1,7 +1,7 @@
 import { OrbitControls } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Bloom, EffectComposer } from '@react-three/postprocessing'
-import { Component, type ReactNode, useEffect, useMemo, useRef } from 'react'
+import { Component, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useMatch } from 'react-router-dom'
 import { MathUtils, type PerspectiveCamera, Vector3 } from 'three'
 import type { BloomEffect } from 'postprocessing'
@@ -21,6 +21,7 @@ import OutlineLayer from './OutlineLayer'
 import { QUALITY_STEPS } from './perf'
 import { PALETTE } from './levelColors'
 import { MAP, OVERVIEW } from './poses'
+import Precompiled from './Precompiled'
 import RainParticles from './RainParticles'
 import { buildRainDrops } from './rainField'
 import RiskLayer, { createRiskTexture } from './RiskLayer'
@@ -40,6 +41,9 @@ interface WorldProps {
   onStory: boolean
   reducedMotion: boolean
 }
+
+/** The landing waits for this: one frame after the terrain is shown, the canvas has it on screen. */
+const terrainShown = () => requestAnimationFrame(() => useIntro.getState().setReady())
 
 /** The terrain with everything the live map draws on it. */
 function MapWorld({ terrain, model, onMap, onStory, reducedMotion }: WorldProps) {
@@ -89,21 +93,26 @@ function MapWorld({ terrain, model, onMap, onStory, reducedMotion }: WorldProps)
     setLayersShown(layers)
     invalidate()
   }, [layers, invalidate])
-  // The landing waits for this: one frame after the terrain exists, the canvas has it on screen.
-  useEffect(() => {
-    const id = requestAnimationFrame(() => useIntro.getState().setReady())
-    return () => cancelAnimationFrame(id)
-  }, [geometry])
   // With reduced motion the canvas draws on demand, so the story's scroll has to ask for each frame.
   useEffect(() => useStory.subscribe(() => invalidate()), [invalidate])
 
   return (
     <>
-      <mesh geometry={geometry} material={material} frustumCulled={false} />
-      <OutlineLayer outline={terrain.outline} window={terrain} field={field} />
-      <RiskLayer texture={riskMap} terrain={terrain} grid={grid} visible={visible} />
-      {columns && columns.count > 0 && <AlertColumns columns={columns} reducedMotion={reducedMotion} />}
-      {drops && drops.count > 0 && <RainParticles drops={drops} reducedMotion={reducedMotion} />}
+      <Precompiled onReady={terrainShown}>
+        <mesh geometry={geometry} material={material} frustumCulled={false} />
+        <OutlineLayer outline={terrain.outline} window={terrain} field={field} />
+        <RiskLayer texture={riskMap} terrain={terrain} grid={grid} visible={visible} />
+      </Precompiled>
+      {columns && columns.count > 0 && (
+        <Precompiled>
+          <AlertColumns columns={columns} reducedMotion={reducedMotion} />
+        </Precompiled>
+      )}
+      {drops && drops.count > 0 && (
+        <Precompiled>
+          <RainParticles drops={drops} reducedMotion={reducedMotion} />
+        </Precompiled>
+      )}
       {onMap && introDone && <MapInteraction window={terrain} field={field} grid={grid} visible={visible} />}
       {(onMap || onStory) && introDone && <QualityWatchdog />}
       {introDone && !onStory && (
@@ -229,6 +238,23 @@ function Effects() {
   )
 }
 
+/** How long the canvas keeps drawing after its view is left: the camera's return and the layers' fade. */
+const REST_AFTER_MS = 2000
+
+/** True once `still` has held for `REST_AFTER_MS`. */
+function useAtRest(still: boolean): boolean {
+  const [rested, setRested] = useState(false)
+  useEffect(() => {
+    if (!still) return
+    const id = setTimeout(() => setRested(true), REST_AFTER_MS)
+    return () => {
+      clearTimeout(id)
+      setRested(false)
+    }
+  }, [still])
+  return still && rested
+}
+
 class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false }
 
@@ -263,13 +289,16 @@ export default function TerrainScene() {
   const quality = useMapState((s) => s.quality)
   const poses = useMemo(() => (terrain ? storyPoses(terrain) : null), [terrain])
   const introPlaying = useIntro((s) => s.status === 'playing')
+  const introDone = useIntro((s) => s.status === 'done')
+  // Behind the alerts and the sensors nothing in the scene moves: it draws only when something asks for a frame.
+  const atRest = useAtRest(terrain !== undefined && introDone && !onMap && !onStory)
 
   return (
     <div className={styles.stage} aria-hidden="true" data-testid="terrain-scene" data-terrain={terrain ? 'loaded' : 'pending'}>
       <SceneBoundary>
         <Canvas
           dpr={[1, QUALITY_STEPS[quality].dprMax]}
-          frameloop={reducedMotion ? 'demand' : 'always'}
+          frameloop={reducedMotion || atRest ? 'demand' : 'always'}
           gl={{ antialias: false, powerPreference: 'high-performance' }}
           camera={{ fov: 38, near: 0.1, far: 220, position: MAP.position.toArray() }}
           onCreated={({ camera }) => camera.lookAt(MAP.target)}
@@ -278,8 +307,16 @@ export default function TerrainScene() {
           <CameraDirector onStory={onStory} poses={poses} reducedMotion={reducedMotion} />
           {terrain && <MapWorld terrain={terrain} model={model} onMap={onMap} onStory={onStory} reducedMotion={reducedMotion} />}
           {terrain && !onStory && <OrbitStart />}
-          {terrain && <Graticule window={terrain} />}
-          {!reducedMotion && introPlaying && <Rain />}
+          {terrain && (
+            <Precompiled>
+              <Graticule window={terrain} />
+            </Precompiled>
+          )}
+          {!reducedMotion && introPlaying && (
+            <Precompiled>
+              <Rain />
+            </Precompiled>
+          )}
           <Effects />
         </Canvas>
       </SceneBoundary>

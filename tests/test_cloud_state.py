@@ -42,6 +42,9 @@ def hub(monkeypatch):
         def super_squash_history(self, repo_id, **kwargs):
             state["squashed"].append((repo_id, kwargs))
 
+        def file_exists(self, repo_id, filename, **kwargs):
+            return filename in state["files"]
+
         def list_repo_tree(self, repo_id, path_in_repo=None, **kwargs):
             names = sorted({p[len(path_in_repo) + 1:].split("/")[0] for p in state["files"] if p.startswith(path_in_repo + "/")})
             return [type("Folder", (), {"path": f"{path_in_repo}/{n}"})() for n in names]
@@ -55,6 +58,7 @@ def hub(monkeypatch):
                 target.write_bytes(content)
 
     monkeypatch.setattr(cloud_state, "HfApi", FakeApi)
+    monkeypatch.setattr(cloud_state.time, "sleep", state.setdefault("waited", []).append)
     monkeypatch.setattr(cloud_state, "snapshot_download", fake_download)
     return state
 
@@ -319,3 +323,30 @@ def test_a_copied_day_answers_the_cell_detail_and_the_gauges_too(hub, tmp_path, 
     held = ReplayStore(replay)
     assert held.cell(2, str(DAY))[1]["risk"] == 0.2 and held.sensors(str(DAY))[1]["trust"].tolist() == [0.9]
     assert held.manifest["sets"]["live"]["thresholds"] == {"watch": 1e-6}
+
+
+def test_missing_names_the_earlier_days_without_a_finished_run(hub, capsys):
+    hub["files"] = {f"data/live/{d}": b"{}" for d in ("2026-12-01/alerts.parquet", "2026-12-02/run.json", "2026-12-03/alerts.parquet",
+                                                      "2026-12-05/alerts.parquet")}
+    assert cloud_state.main(["missing", "--date", DAY.isoformat()]) == 0
+    assert capsys.readouterr().out.split() == ["2026-12-03", "2026-12-04"]
+
+
+def test_a_command_is_tried_again_when_the_hub_refuses_it(hub, monkeypatch, tmp_path, capsys):
+    works, refused = cloud_state.snapshot_download, []
+
+    def once(*args, **kwargs):
+        if not refused:
+            refused.append(1)
+            raise ConnectionError(REPO)
+        return works(*args, **kwargs)
+
+    monkeypatch.setattr(cloud_state, "snapshot_download", once)
+    hub["files"] = {f"data/live/{DAY}/run.json": b"{}"}
+    assert cloud_state.main(["pull", "--date", DAY.isoformat(), "--root", str(tmp_path)]) == 0
+    assert hub["waited"] == [20] and (tmp_path / f"data/live/{DAY}/run.json").is_file() and REPO not in capsys.readouterr().err
+
+
+def test_the_copy_to_the_laptop_is_not_tried_again(hub, tmp_path):
+    hub["unreachable"] = True
+    assert cloud_state.main(["pull-live", "--missing", "--live-dir", str(tmp_path)]) == 1 and hub["waited"] == []

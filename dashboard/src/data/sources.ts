@@ -1,6 +1,6 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { ApiError, getJson } from './api'
-import { queryKeys } from './hooks'
+import { DATED_STALE_MS, queryKeys } from './hooks'
 
 /** The daily pipeline run that writes freshness.json; before the first one there is no source health to show. */
 export const DAILY_RUN_LABEL = '11:00 IST'
@@ -274,21 +274,21 @@ export async function getSensors(date: string, signal?: AbortSignal): Promise<Se
 export const sourcesStatusKey = [...queryKeys.sources, 'status'] as const
 export const sensorsKey = (date: string) => ['sensors', date] as const
 
-export function useSourcesStatus() {
-  return useQuery({
-    queryKey: sourcesStatusKey,
-    queryFn: ({ signal }) => getSourcesStatus(signal),
-    staleTime: 30_000,
-  })
-}
+export const sourcesStatusQuery = queryOptions({
+  queryKey: sourcesStatusKey,
+  queryFn: ({ signal }) => getSourcesStatus(signal),
+  staleTime: 30_000,
+})
+
+export const useSourcesStatus = () => useQuery(sourcesStatusQuery)
 
 /** Gauge trust for one date; a date the store does not hold (404) is an answer, not worth retrying. */
-export function useSensors(date: string | null | undefined) {
-  return useQuery({
-    queryKey: sensorsKey(date ?? ''),
-    queryFn: ({ signal }) => getSensors(date!, signal),
-    enabled: Boolean(date),
-    staleTime: 60_000,
+export const sensorsQuery = (date: string) =>
+  queryOptions({
+    queryKey: sensorsKey(date),
+    queryFn: ({ signal }) => getSensors(date, signal),
+    staleTime: DATED_STALE_MS,
     retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 1,
   })
-}
+
+export const useSensors = (date: string | null | undefined) => useQuery({ ...sensorsQuery(date ?? ''), enabled: Boolean(date) })
