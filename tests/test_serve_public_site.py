@@ -103,3 +103,18 @@ def test_only_a_changed_day_is_computed_again_and_an_old_day_goes(client, tmp_pa
     changed = {p.relative_to(out).parts[0] for p, stamp in written.items() if p.stat().st_mtime_ns != stamp}
     assert changed == {DAYS[1]}
     assert public_site.build(out, days=1)["dates"] == DAYS[1:] and not (out / DAYS[0]).exists()
+
+
+def test_a_day_that_is_done_is_kept_when_a_later_one_fails(client, tmp_path, monkeypatch):
+    out, write_maps = tmp_path / "site", public_site.write_maps
+
+    def fails_on_the_second(folder, day, leads):
+        if day == DAYS[1]:
+            raise OSError(day)
+        write_maps(folder, day, leads)
+
+    monkeypatch.setattr(public_site, "write_maps", fails_on_the_second)
+    monkeypatch.setattr(Inline, "submit", lambda self, work, *args: type("Task", (), {"result": lambda task: work(*args)})())
+    with pytest.raises(OSError):
+        public_site.build(out)
+    assert (out / DAYS[0] / public_site.STAMP).is_file() and not (out / DAYS[1] / public_site.STAMP).exists()

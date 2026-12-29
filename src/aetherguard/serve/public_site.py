@@ -175,13 +175,12 @@ def build(out: Path, days: int = DAYS, jobs: int = 1) -> dict:
     for d in todo:
         shutil.rmtree(out / d, ignore_errors=True)
     with ProcessPoolExecutor(jobs) as pool:
-        work = [pool.submit(write_cells, out, d, lead, starts) for d in todo for lead in leads[d]]
-        work += [pool.submit(write_history, out, d, dates, starts) for d in todo]
-        work += [pool.submit(write_maps, out, d, leads[d]) for d in todo]
-        for task in work:
-            task.result()
-    for d in todo:                                           # last, so a build that was stopped is not taken for a whole one
-        (out / d / STAMP).write_text(json.dumps(stamps[d]), encoding="utf-8")
+        work = {d: [pool.submit(write_history, out, d, dates, starts), pool.submit(write_maps, out, d, leads[d]),
+                    *(pool.submit(write_cells, out, d, lead, starts) for lead in leads[d])] for d in todo}
+        for d, tasks in work.items():
+            for task in tasks:
+                task.result()
+            (out / d / STAMP).write_text(json.dumps(stamps[d]), encoding="utf-8")       # last: a day without it is written again
     for name, route in (("places", dash_api.places), ("basemap", dash_api.basemap)):
         if body := answer(route):
             write(out / f"{name}.bin", body)
