@@ -18,6 +18,7 @@ import pandas as pd
 
 from ..config import data_root
 from ..hazard.jsonio import dump_json
+from .cell_rows import cell_row
 
 MANIFEST_FILE = "store_manifest.json"
 ALERTS_DIR = "alerts"
@@ -165,11 +166,11 @@ class ReplayStore:
         return name, pd.read_parquet(self.root / name / SENSORS_DIR / f"{day}.parquet")
 
     def cell(self, cell_id: int, day: str, set_name: str | None = None) -> tuple[str, pd.Series]:
-        name, frame = self.alerts(day, set_name)
-        rows = frame[frame["cell_id"] == cell_id]
-        if rows.empty:
+        name = self.resolve_set(day, set_name)
+        row = cell_row(self.root / name / ALERTS_DIR / f"{iso(day)}.parquet", cell_id)
+        if row is None:
             raise StoreError(f"cell {cell_id} has no alert row on {iso(day)} in set {name!r}")
-        return name, rows.iloc[0]
+        return name, row
 
     def range(self, start: str, end: str, set_name: str | None = None, columns=None, filters=None) -> pd.DataFrame:
         """Alert rows of every stored day in [start, end] (of `set_name`, or of each day's default set)."""

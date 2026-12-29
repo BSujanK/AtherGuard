@@ -850,7 +850,9 @@ def test_dist_is_served_at_the_root_and_for_client_side_routes(dist_client):
     for path in ("/", "/index.html", "/map", "/some/deep/link"):
         response = dist_client.get(path)
         assert response.status_code == 200 and "AetherGuard" in response.text and "text/html" in response.headers["content-type"]
-    assert dist_client.get("/assets/app.js").text == "console.log(1)"
+    asset = dist_client.get("/assets/app.js")
+    assert asset.text == "console.log(1)" and "immutable" in asset.headers["cache-control"]
+    assert "immutable" not in dist_client.get("/").headers.get("cache-control", "")
 
 
 def test_dist_never_shadows_the_api_or_existing_routes(dist_client):

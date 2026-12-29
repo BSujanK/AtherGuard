@@ -23,10 +23,12 @@ import json
 import math
 import os
 import platform
+import threading
 from datetime import date as Date
 from pathlib import Path
 
 import pandas as pd
+import pyarrow as pa
 import uvicorn
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -141,7 +143,10 @@ class SinglePageApp(StaticFiles):
 
     async def get_response(self, path, scope):
         try:
-            return await super().get_response(path, scope)
+            response = await super().get_response(path, scope)
+            if path.replace("\\", "/").startswith("assets/"):         # Vite names these files by their content
+                response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            return response
         except StarletteHTTPException as error:
             parts = path.replace("\\", "/").split("/")             # StaticFiles hands over an OS-normalised path
             if error.status_code != 404 or parts[0] == "api" or "." in parts[-1]:
@@ -332,6 +337,8 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     args = parser.parse_args(argv)
+    pa.set_memory_pool(pa.system_memory_pool())          # gives the memory of each table read back at once
+    threading.Thread(target=dash_api.keep_warm, args=(ReplayStore(app.state.store.root), app.state.dash), daemon=True).start()
     uvicorn.run("aetherguard.serve.api:app", host=HOST, port=args.port)
     return 0
 
