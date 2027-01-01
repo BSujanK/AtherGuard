@@ -350,3 +350,24 @@ def test_a_command_is_tried_again_when_the_hub_refuses_it(hub, monkeypatch, tmp_
 def test_the_copy_to_the_laptop_is_not_tried_again(hub, tmp_path):
     hub["unreachable"] = True
     assert cloud_state.main(["pull-live", "--missing", "--live-dir", str(tmp_path)]) == 1 and hub["waited"] == []
+
+
+def test_the_landslide_check_gets_every_level_issued_by_both_hosts_and_returns_only_its_results(hub, tmp_path):
+    old, closed = "levels/2026-10-16/000001.parquet", "data/live/issued/running_score/closed.jsonl"
+    kept = ["data/live/issued/local/log.jsonl", f"data/live/issued/local/{old}", "data/live/issued/cloud/log.jsonl",
+            f"data/live/issued/cloud/{old}", "data/raw/manual/live_events/2026.csv", "data/processed/features/cell_regions.parquet", closed]
+    hub["files"] = dict.fromkeys([*kept, "data/live/issued/cloud/cap/2026-10-16/a.xml", "data/live/2026-12-05/run.json"], b"1")
+    assert cloud_state.main(["pull-record", "--root", str(tmp_path)]) == 0
+    assert sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*") if p.is_file()) == sorted([*kept, cloud_state.PULLED_RECORD])
+    write(tmp_path, "data/live/accountability.json")
+    write(tmp_path, "data/live/accountability.md")
+    write(tmp_path, kept[0], b"changed here")
+    assert cloud_state.main(["push-record", "--root", str(tmp_path)]) == 0
+    assert hub["commits"][-1]["paths"] == ["data/live/accountability.json", "data/live/accountability.md"]
+    write(tmp_path, closed, b"12")
+    cloud_state.main(["push-record", "--root", str(tmp_path)])
+    assert closed in hub["commits"][-1]["paths"]
+
+
+def test_the_daily_run_reads_the_closed_months_so_that_its_bulletin_names_the_last_hash():
+    assert "data/live/issued/running_score/closed.jsonl" in cloud_state.state_patterns(DAY)

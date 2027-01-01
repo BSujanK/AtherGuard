@@ -224,9 +224,10 @@ def import_days(live_dir: Path, issuer: str = "local", say=print) -> int:
 
 # -------------------------------------------------------------------------------------------------- verification
 
-def verify(live_dir: Path, issuer: str, files_since: date | None = None, files_until: date | None = None) -> dict:
+def verify(live_dir: Path, issuer: str, files_since: date | None = None, files_until: date | None = None, messages: bool = True) -> dict:
     """Recompute the chain and the checksums: {entries, head, problems}. The files of run days before `files_since` or after
-    `files_until` are not looked at (the cloud run holds only the days before the one it computes)."""
+    `files_until` are not looked at (the cloud run holds only the days before the one it computes), and without `messages` neither
+    are the CAP files."""
     problems, previous, last_issue = [], GENESIS, ""
     try:
         lines = entries(live_dir, issuer)
@@ -247,7 +248,7 @@ def verify(live_dir: Path, issuer: str, files_since: date | None = None, files_u
         if ((files_since is not None and entry["run_date"] < files_since.isoformat())
                 or (files_until is not None and entry["run_date"] > files_until.isoformat())):
             continue
-        for item in (entry["snapshot"], *entry["messages"]):
+        for item in (entry["snapshot"], *(entry["messages"] if messages else ())):
             path = folder / item["file"]
             if not path.is_file():
                 problems.append(f"{label}: {item['file']} is missing")

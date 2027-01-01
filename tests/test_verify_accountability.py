@@ -1,4 +1,5 @@
 """The live service is judged by what the issue log shows was said in time (spec 2026-12-23, section 4)."""
+import json
 from datetime import date, datetime, timedelta, timezone
 
 import numpy as np
@@ -371,3 +372,16 @@ def test_two_reports_of_one_slide_count_on_the_earlier_day_however_well_they_are
         rows = [(day(9), 11.55, 76.15, "a", first), (day(10), 11.55, 76.15, "b", second)]
         values.add(ghats(tmp_path / name, tmp_path, rows)["score"])
     assert len(values) == 1 and values.pop() > 1
+
+
+def test_a_changed_level_file_is_a_problem_and_a_missing_message_file_is_left_to_the_log_check(live, tmp_path):
+    publish(live, day(0), {0: 1})
+    log = issue_log.log_dir(live, "local") / issue_log.LOG_FILE
+    entry = issue_log.entries(live, "local")[0]
+    entry["messages"] = [{"file": "cap/a.xml", "sha256": "0"}]
+    entry["hash"] = issue_log.entry_hash(entry)
+    log.write_text(json.dumps(entry) + "\n", encoding="utf-8")
+    assert "cap/a.xml is missing" in issue_log.verify(live, "local")["problems"][0]
+    assert judge(live, tmp_path, [], day(0))["log"][0]["problems"] == []
+    (log.parent / entry["snapshot"]["file"]).write_bytes(b"other")
+    assert "differs from its checksum" in issue_log.verify(live, "local", messages=False)["problems"][0]

@@ -106,6 +106,16 @@ landslides come from `data/raw/manual/live_events/*.csv`, with the header given 
 report in `live_events/raw/<year>.csv` and run
 `python -m aetherguard.verify inventory --dir data/raw/manual/live_events`.
 
+On GitHub the job `record` of `live-daily` runs this check after every daily run. It reads the issue logs, the levels and the
+landslides from the private dataset and writes `data/live/accountability.{json,md}` and the closed months of the running
+score back to it; the job summary shows the counts and the score. Nothing collects landslides by itself: a new report counts once its file is in
+the dataset, and for the running score that must be within 30 days after the end of its month.
+
+```bash
+hf download <hf-user>/aetherguard-state --repo-type dataset --include "data/raw/manual/live_events/*" --local-dir .
+hf upload <hf-user>/aetherguard-state data/raw/manual/live_events data/raw/manual/live_events --repo-type dataset
+```
+
 On a machine that already holds published days, run `live log import` once before the first run with the log: it refuses a log
 that has lines. A state dataset that already holds days the cloud run computed needs the same, with those days only, under the
 issuer `cloud`; without it the health step fails until the next day is run (2026-12-23). A new state dataset needs the two files of the `district_warnings` block of `configs/live_run.yaml`

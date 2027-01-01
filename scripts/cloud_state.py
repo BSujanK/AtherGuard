@@ -6,6 +6,9 @@
     python scripts/cloud_state.py seed --date YYYY-MM-DD      the whole state set of the working tree -> dataset (first time)
     python scripts/cloud_state.py missing --date YYYY-MM-DD [--days 3]
                                                               the days before the date that have no finished run, one a line
+    python scripts/cloud_state.py pull-record                 what the landslide check reads: the issue logs, every level
+                                                              issued, the reported landslides and the closed months
+    python scripts/cloud_state.py push-record                 its report and the closed months -> dataset
     python scripts/cloud_state.py squash                      squash the dataset history (the year files are rewritten daily)
     python scripts/cloud_state.py pull-live [--since YYYY-MM-DD | --missing] [--before YYYY-MM-DD] [--live-dir DIR]
                                                               finished days of data/live newer than --since, or every one
@@ -34,7 +37,7 @@ from pathlib import Path
 
 from huggingface_hub import CommitOperationAdd, CommitOperationDelete, HfApi, snapshot_download
 
-from aetherguard.live import lock
+from aetherguard.live import issue_log, lock
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 REPO_TYPE = "dataset"
@@ -56,6 +59,13 @@ RETRY_WAITS = (20, 60)                 # seconds; the Hub now and then refuses a
 SCRATCH_PREFIX = f"aetherguard-sync-{os.getpid()}-"      # one per process: the time limit removes only its own
 LOG_FILES_AT_ONCE = 200
 ISSUE_LOG_DIR = f"{LIVE_DIR}/issued/cloud"         # live/issue_log.py: the lines and files the cloud run issued
+CLOSED_MONTHS = issue_log.closed_file(Path(LIVE_DIR)).as_posix()
+CELL_REGIONS = "data/processed/features/cell_regions.parquet"
+
+# The landslide check (`verify accountability`) looks at every day since the service began, not only at the last ones.
+RECORD_INPUTS = (*(f"{LIVE_DIR}/issued/{host}/{name}" for host in issue_log.HOSTS for name in ("log.jsonl", "levels/*")),
+                 "data/raw/manual/live_events/*", CELL_REGIONS, CLOSED_MONTHS)
+RECORD_RESULTS = (CLOSED_MONTHS, f"{LIVE_DIR}/accountability.json", f"{LIVE_DIR}/accountability.md")
 
 STATIC_PATTERNS = (
     "data/processed/alerts/alert_config_v3.json",
@@ -64,7 +74,7 @@ STATIC_PATTERNS = (
     "data/processed/alerts/year_round/levels_year_round.json",
     "data/processed/basemap/india_basemap.npz",
     "data/processed/districts/cell_districts.parquet",
-    "data/processed/features/cell_regions.parquet",
+    CELL_REGIONS,
     "data/processed/features/samples/samples_manifest.json",
     "data/processed/features/static_w5/cell_static.parquet",
     "data/processed/hazard/model_v3_live/*",
@@ -98,7 +108,7 @@ def state_patterns(day: date) -> list[str]:
     patterns += [f"{LIVE_DIR}/{d.isoformat()}/*" for d in _days(day, LIVE_FULL_DAYS, 0)]
     patterns += [f"{LIVE_DIR}/{(day - timedelta(days=k)).isoformat()}/{name}"
                  for k in range(LIVE_FULL_DAYS + 1, LIVE_HISTORY_DAYS + 1) for name in LIVE_HISTORY_FILES]
-    patterns.append(f"{ISSUE_LOG_DIR}/log.jsonl")
+    patterns += [f"{ISSUE_LOG_DIR}/log.jsonl", CLOSED_MONTHS]
     patterns += [f"{ISSUE_LOG_DIR}/{kind}/{d.isoformat()}/*" for kind in ("levels", "cap") for d in _days(day, LIVE_FULL_DAYS, 0)]
     patterns += [f"{REPLAY_DIR}/store_manifest.json", f"{REPLAY_DIR}/live/*",
                  f"reports/live/{day.isoformat()}.md", f"reports/live/audit/{day.isoformat()}.json"]
@@ -159,15 +169,29 @@ def commit(api: HfApi, repo: str, token: str, root: Path, files: list[str], mess
     api.create_commit(repo, operations, repo_type=REPO_TYPE, commit_message=message, token=token)
 
 
-def pull(root: Path, day: date) -> int:
+def pull(root: Path, patterns: list[str], what: str) -> int:
     token, repo = settings()
-    patterns = state_patterns(day)
     download(repo, token, root, patterns)
     pulled = {path: sha256_of(root / path) for path in local_files(root, patterns)}
     record = root / PULLED_RECORD
     record.parent.mkdir(parents=True, exist_ok=True)
     record.write_text(json.dumps(pulled), encoding="utf-8")
-    print(f"pulled {len(pulled)} files for {day}")
+    print(f"pulled {len(pulled)} files for {what}")
+    return 0
+
+
+def pulled_files(root: Path) -> dict[str, str]:
+    record = root / PULLED_RECORD
+    return json.loads(record.read_text(encoding="utf-8")) if record.is_file() else {}
+
+
+def push_record(root: Path) -> int:
+    """Upload the report of the landslide check and the closed months."""
+    token, repo = settings()
+    files = changed_files(root, list(RECORD_RESULTS), pulled_files(root))
+    if files:
+        commit(HfApi(), repo, token, root, files, "Landslide check")
+    print(f"pushed {len(files)} files of the landslide check")
     return 0
 
 
@@ -176,8 +200,7 @@ def push(root: Path, day: date, scratch: str | None = None) -> int:
     of an earlier run of the day would otherwise come back with the next pull). A backtest writes to `data/<scratch>` and `reports/<scratch>`
     instead of the live directories (a configuration override); those are uploaded too and its status is read there."""
     token, repo = settings()
-    record = root / PULLED_RECORD
-    pulled = json.loads(record.read_text(encoding="utf-8")) if record.is_file() else {}
+    pulled = pulled_files(root)
     patterns = state_patterns(day) + ([f"data/{scratch}/*", f"reports/{scratch}/*"] if scratch else [])
     files = changed_files(root, patterns, pulled)
     gone = sorted(path for path in pulled if path.startswith(f"{LIVE_DIR}/{day.isoformat()}/") and not (root / path).exists())
@@ -344,6 +367,8 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
         command.add_argument("--root", type=Path, default=REPO_ROOT, help="the working tree (default: this repository)")
         if name == "push":
             command.add_argument("--scratch", help="folder name under data/ and reports/ that a backtest wrote to")
+    for name in ("pull-record", "push-record"):
+        sub.add_parser(name).add_argument("--root", type=Path, default=REPO_ROOT, help="the working tree (default: this repository)")
     gaps = sub.add_parser("missing")
     gaps.add_argument("--date", type=date.fromisoformat, required=True, help="the IST date whose earlier days are looked at")
     gaps.add_argument("--days", type=int, default=3, help="how many of them (the sources hold a few days)")
@@ -374,7 +399,13 @@ def execute(args: argparse.Namespace) -> int:
                 timer.cancel()
     if args.command == "push":
         return push(args.root, args.date, args.scratch)
-    return {"pull": pull, "seed": seed}[args.command](args.root, args.date)
+    if args.command == "push-record":
+        return push_record(args.root)
+    if args.command == "seed":
+        return seed(args.root, args.date)
+    if args.command == "pull-record":
+        return pull(args.root, list(RECORD_INPUTS), "the landslide check")
+    return pull(args.root, state_patterns(args.date), args.date.isoformat())
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -342,7 +342,7 @@ def build(live_dir: Path, events_folder: Path, cells: pd.DataFrame, today: date,
     inside = events["date"].between(pd.Timestamp(record.days[0]), pd.Timestamp(today))
     slides = independent(events[inside].reset_index(drop=True))
     found = findings(record, slides)
-    chain = [issue_log.verify(live_dir, name) for name in issue_log.issuers(live_dir)]
+    chain = [issue_log.verify(live_dir, name, messages=False) for name in issue_log.issuers(live_dir)]
     return {"today": today.isoformat(), "log": chain, "service": service(record, today), "slides": found, "skill": skill(record, found),
             "running_score": running_score(live_dir, events_folder, cells, events, chain, today, close),
             "expected_slides": record.expected_slides,
@@ -379,7 +379,7 @@ def running_score_lines(r: dict) -> list[str]:
              "| Region | Closed months | Landslides counted | On file now for those months | Score | Highest so far |", "|---|---|---|---|---|---|"]
     lines += [f"| {k} | {e['months']} | {e['slides']} | {e['slides_on_file_now']} | {e['score']:.2f} | {e['highest']:.2f} |" for k, e in r["score"].items()]
     if r["head"]:
-        lines += ["", "Closed: " + ", ".join(f"{c['month']} on {c['closed_on']}" for c in r["closed"]) + f". Hash of the last closed month: `{r['head']}`; the daily bulletin of the laptop prints it too."]
+        lines += ["", "Closed: " + ", ".join(f"{c['month']} on {c['closed_on']}" for c in r["closed"]) + f". Hash of the last closed month: `{r['head']}`; the daily bulletin prints it too."]
     return lines
 
 
@@ -395,7 +395,7 @@ def markdown(r: dict) -> str:
              f"{s['latest_first_issue_ist']} IST. Days issued more than once by the same issuer: {s['reissued_days']}.", "", outage_line(s["outages"]), ""]
     for c in r["log"]:
         lines.append(f"- Issue log `{c['issuer']}`: {c['entries']} lines, head `{c['head']}`, "
-                     + ("intact." if not c["problems"] else f"**{len(c['problems'])} problems**: {c['problems'][0]}."))
+                     + ("intact: every line and every level issued." if not c["problems"] else f"**{len(c['problems'])} problems**: {c['problems'][0]}."))
     if r["imported_lines"]:
         lines.append(f"- {r['imported_lines']} lines were imported from days before the log existed; their time of issue is the time the stored files "
                      "were computed, and anything said earlier on such a day is lost.")

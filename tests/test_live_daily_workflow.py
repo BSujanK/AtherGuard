@@ -45,3 +45,12 @@ def test_the_waiting_job_starts_the_workflow_it_belongs_to_with_an_input_it_has(
 def test_the_public_site_cannot_stop_the_run():
     site = jobs()["site"]
     assert site["needs"] == "live" and not any("site" in str(job.get("needs", "")) for job in jobs().values())
+
+
+def test_the_landslide_check_follows_the_run_and_nothing_waits_for_it():
+    record = jobs()["record"]
+    assert record["needs"] == "live" and not any("record" in str(job.get("needs", "")) for job in jobs().values())
+    assert "!cancelled()" in record["if"] and "backtest != 'true'" in record["if"] and "backtest" in jobs()["live"]["outputs"]
+    commands = [s["run"] for s in record["steps"] if "run" in s]
+    order = [next(i for i, c in enumerate(commands) if word in c) for word in ("pull-record", "verify accountability --out data/live", "push-record", "no running score")]
+    assert order == sorted(order)
